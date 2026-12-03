@@ -40,6 +40,7 @@ function Manager(opts) {
   this.clock = opts.clock || function () { return Date.now(); };
   this.rng = opts.rng;
   this.observeMs = opts.observeMs;
+  this.graceMs = opts.graceMs;
   this.rooms = {};  // kode -> Room
   this.byConn = {}; // id koneksi -> kode
   this.failLimit = makeLimiter(FAIL_MAX, FAIL_WINDOW, this.clock);
@@ -78,7 +79,8 @@ M.create = function (connId, ip, nickname, listed, send) {
   if (this.count() >= MAX_ROOMS) return { ok: false, error: 'busy' };
   var code = this.newCode();
   if (!code) return { ok: false, error: 'busy' };
-  var room = new Room({ G: this.G, code: code, listed: listed === true, clock: this.clock, rng: this.rng, observeMs: this.observeMs });
+  var room = new Room({ G: this.G, code: code, listed: listed === true, clock: this.clock, rng: this.rng,
+    observeMs: this.observeMs, graceMs: this.graceMs });
   this.rooms[code] = room;
   var r = room.join(connId, nickname, send);
   if (!r.ok) { delete this.rooms[code]; return r; }
@@ -98,9 +100,32 @@ M.join = function (connId, ip, code, nickname, send) {
   return r;
 };
 
+/** Sambung ulang ke kursi lama lewat token. Hasilnya memuat `kicked` kalau ada koneksi lama yang harus diputus. */
+M.resume = function (connId, ip, code, token, send) {
+  if (this.roomOf(connId)) return { ok: false, error: 'joined' };
+  if (this.failLimit.blocked(ip)) return { ok: false, error: 'rate' };
+  var c = this.normalize(code);
+  if (!c) { this.failLimit.add(ip); return { ok: false, error: 'badcode' }; }
+  var room = this.rooms[c];
+  if (!room) { this.failLimit.add(ip); return { ok: false, error: 'notfound' }; }
+  var r = room.resume(connId, token, send);
+  if (!r.ok) { if (r.error === 'badtoken') this.failLimit.add(ip); return r; }
+  this.byConn[connId] = c;
+  if (r.kicked) delete this.byConn[r.kicked];
+  return r;
+};
+
+/** Pemain menekan keluar: pergi sekarang. */
 M.leave = function (connId) {
   var room = this.roomOf(connId);
   if (room) room.leave(connId);
+  delete this.byConn[connId];
+};
+
+/** Koneksi putus: kursi ditahan selama jendela reconnect. */
+M.drop = function (connId) {
+  var room = this.roomOf(connId);
+  if (room) room.drop(connId);
   delete this.byConn[connId];
 };
 

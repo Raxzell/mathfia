@@ -1,14 +1,26 @@
 /*
- * Satu room: dua pemain manusia (3b: banyak room, tiap room punya kode).
- * Tidak tahu soal socket: setiap anggota punya fungsi send(event, data).
+ * Satu room: 2 sampai 4 kursi, manusia dan bot (3c).
+ * Tidak tahu soal socket: tiap pemain punya fungsi send(event, data).
  * Server otoritatif: klien hanya mengirim aksi, room memanggil mesin game.
+ *
+ * Pemain manusia = objek `human` di this.humans (pid = indeks). Bot hanya ada di mesin game,
+ * duduk setelah semua manusia. Koneksi (connId) boleh berganti lewat resume(token).
  */
 'use strict';
+var crypto = require('crypto');
 
-var SEATS = 2;
 var MAX_TOKENS = 24;
 var NAME_MAX = 16;
-var RATE_MAX = 10, RATE_WINDOW = 1000; // paling banyak 10 pesan per detik per anggota
+var RATE_MAX = 10, RATE_WINDOW = 1000;   // paling banyak 10 pesan per detik per pemain
+var GRACE_MS = 45000;                    // jendela reconnect
+var EMOTE_COUNT = 4, EMOTE_COOLDOWN = 3000;
+var SPEEDS = { relax: 120000, normal: 90000, fast: 45000 };
+var LEAVE_MODES = ['bot', 'continue'];
+var BOTS = [
+  { name: 'Bot A', persona: 'honest' },
+  { name: 'Bot B', persona: 'bluffer' },
+  { name: 'Bot C', persona: 'medium' }
+];
 
 function cleanName(name, pid) {
   var s = typeof name === 'string' ? name : '';
@@ -38,15 +50,20 @@ function cleanTokens(x) {
   return out;
 }
 
+function inRange(v, a, b) { return Number.isInteger(v) && v >= a && v <= b; }
+
 function Room(opts) {
   opts = opts || {};
   this.G = opts.G;
   this.code = opts.code || '';
   this.listed = opts.listed === true; // true = public (tampil di daftar), false = private
   this.clock = opts.clock || function () { return Date.now(); };
-  this.members = {}; // id koneksi -> { pid, name, send, hits }
-  this.seats = [];   // pid -> id koneksi (null kalau sudah putus)
-  this.game = new this.G.Game({ rng: opts.rng, clock: this.clock, observeMs: opts.observeMs });
+  this.graceMs = opts.graceMs || GRACE_MS;
+  this.forceObserveMs = opts.observeMs || 0; // dipakai tes. Kosong = ikut pengaturan host.
+  this.humans = [];  // { name, token, connId, send, hits, graceUntil, gone, lastEmote }
+  this.members = {}; // id koneksi -> human
+  this.settings = { speed: 'normal', decks: 1, seats: 2, bots: 0, leaveMode: 'continue' };
+  this.game = new this.G.Game({ rng: opts.rng, clock: this.clock, observeMs: this.forceObserveMs || undefined });
   this.game.on(this.onGame.bind(this));
   this.endHandled = false;
   this.finished = false;   // sudah pernah main sampai selesai
@@ -55,19 +72,29 @@ function Room(opts) {
 var R = Room.prototype;
 
 R.running = function () { var ph = this.game.phase; return ph !== 'idle' && ph !== 'end'; };
-R.isEmpty = function () { return Object.keys(this.members).length === 0; };
+R.isEmpty = function () { return this.humans.length === 0; };
+/** Kursi manusia yang tersedia: kursi total dikurangi bot. */
+R.cap = function () { return this.settings.seats - this.settings.bots; };
+R.pidOf = function (h) { return this.humans.indexOf(h); };
+R.alive = function (h) { return !h.gone && (h.connId !== null || h.graceUntil !== null); };
+/** Tuan rumah = manusia tersambung yang paling awal masuk. */
+R.host = function () {
+  for (var i = 0; i < this.humans.length; i++) if (this.humans[i].connId !== null && !this.humans[i].gone) return this.humans[i];
+  return null;
+};
 /** Masih menunggu pemain dan belum penuh. */
-R.joinable = function () { return !this.running() && this.seats.length > 0 && this.seats.length < SEATS; };
+R.joinable = function () { return !this.running() && this.humans.length > 0 && this.humans.length < this.cap(); };
 
 /** Data ringkas untuk daftar room. Hanya yang boleh dilihat orang luar. */
 R.info = function () {
-  var h = this.members[this.seats[0]];
-  return { code: this.code, host: h ? h.name : '', count: this.seats.length, need: SEATS };
+  var h = this.host() || this.humans[0];
+  return { code: this.code, host: h ? h.name : '', count: this.humans.length, need: this.cap() };
 };
 
 R.nameTaken = function (n) {
-  var low = n.toLowerCase(), self = this;
-  return Object.keys(this.members).some(function (id) { return self.members[id].name.toLowerCase() === low; });
+  var low = n.toLowerCase();
+  return this.humans.some(function (h) { return h.name.toLowerCase() === low; }) ||
+    BOTS.some(function (b) { return b.name.toLowerCase() === low; });
 };
 
 R.uniqueName = function (name, pid) {
@@ -76,122 +103,226 @@ R.uniqueName = function (name, pid) {
   return n;
 };
 
+// ---------- masuk, keluar, sambung ulang ----------
+
 R.join = function (id, name, send) {
   if (this.members[id]) return { ok: false, error: 'joined' };
   if (this.running()) return { ok: false, error: 'started' };
-  if (this.seats.length >= SEATS) return { ok: false, error: 'full' };
-  var pid = this.seats.length;
-  this.seats.push(id);
-  this.members[id] = { pid: pid, name: this.uniqueName(name, pid), send: send, hits: [] };
+  if (this.humans.length >= this.cap()) return { ok: false, error: 'full' };
+  var pid = this.humans.length;
+  var h = {
+    name: this.uniqueName(name, pid), token: crypto.randomBytes(16).toString('hex'),
+    connId: id, send: send, hits: [], graceUntil: null, gone: false, lastEmote: -1e9
+  };
+  this.humans.push(h);
+  this.members[id] = h;
   this.idleSince = null;
-  if (this.seats.length === SEATS) this.start();
-  else this.broadcastLobby();
-  return { ok: true, pid: pid, code: this.code };
+  this.broadcastLobby();
+  return { ok: true, pid: pid, code: this.code, token: h.token };
 };
 
-R.start = function () {
-  var self = this;
-  this.endHandled = false;
-  this.game.newGame({
-    seats: this.seats.map(function (id) { return { human: true, name: self.members[id].name }; }),
-    decks: 1,
-    leaveMode: 'continue'
+R.findToken = function (token) {
+  if (typeof token !== 'string') return null;
+  var a = Buffer.from(token);
+  if (a.length !== 32) return null;
+  var found = null;
+  this.humans.forEach(function (h) {
+    if (crypto.timingSafeEqual(a, Buffer.from(h.token))) found = h;
   });
+  return found;
 };
 
-/** Koneksi putus. Belum ada reconnect: kursi hanya ditandai putus. */
+/** Pasang koneksi baru ke kursi lama. Koneksi lama (kalau masih hidup) diputus oleh pemanggil. */
+R.resume = function (id, token, send) {
+  if (this.members[id]) return { ok: false, error: 'joined' };
+  var h = this.findToken(token);
+  if (!h || h.gone) return { ok: false, error: 'badtoken' };
+  var kicked = null;
+  if (h.connId !== null) { kicked = h.connId; delete this.members[kicked]; }
+  h.connId = id; h.send = send; h.graceUntil = null;
+  this.members[id] = h;
+  var pid = this.pidOf(h);
+  if (this.running()) { this.game.setConnected(pid, true); this.broadcastState(); }
+  else this.broadcastLobby();
+  return { ok: true, pid: pid, code: this.code, kicked: kicked };
+};
+
+/** Pemain menekan keluar. Pergi sekarang juga. */
 R.leave = function (id) {
-  var m = this.members[id];
-  if (!m) return;
+  var h = this.members[id];
+  if (!h) return false;
   delete this.members[id];
+  h.connId = null; h.send = null; h.graceUntil = null;
+  this.remove(h);
+  return true;
+};
+
+/** Koneksi putus. Kursi ditahan selama jendela reconnect. */
+R.drop = function (id) {
+  var h = this.members[id];
+  if (!h) return;
+  delete this.members[id];
+  h.connId = null; h.send = null; h.graceUntil = this.clock() + this.graceMs;
+  if (this.running()) { this.game.setConnected(this.pidOf(h), false); this.broadcastState(); }
+  else this.broadcastLobby();
+};
+
+/** Pemain pergi untuk selamanya. Di lobby kursinya dihapus. Di tengah game dia diganti di batas ronde. */
+R.remove = function (h) {
   if (this.running()) {
-    this.seats[m.pid] = null;
-    this.game.setConnected(m.pid, false);
-    var anyone = this.seats.some(function (s) { return s !== null; });
-    if (!anyone) this.reset();
+    h.gone = true;
+    this.game.leave(this.pidOf(h));
+    if (!this.humans.some(this.alive)) this.reset();
+    else this.broadcastState();
   } else {
-    // Di lobby: susun ulang kursi. Pemain berikutnya jadi kursi 0 (tuan rumah).
-    var self = this;
-    this.seats = this.seats.filter(function (s) { return s !== id; });
-    this.seats.forEach(function (s, i) { self.members[s].pid = i; });
+    var i = this.humans.indexOf(h);
+    if (i >= 0) this.humans.splice(i, 1);
     this.broadcastLobby();
   }
 };
 
 R.reset = function () {
-  this.seats = [];
+  this.humans = [];
   this.members = {};
   this.game.stop();
 };
 
-R.limited = function (m) {
+R.tick = function () {
+  var now = this.clock(), self = this;
+  var expired = this.humans.filter(function (h) { return h.graceUntil !== null && now >= h.graceUntil; });
+  expired.forEach(function (h) { h.graceUntil = null; self.remove(h); });
+  if (this.running()) this.game.tick();
+};
+
+// ---------- pengaturan dan mulai (hanya tuan rumah) ----------
+
+R.limited = function (h) {
   var now = this.clock();
-  m.hits = m.hits.filter(function (t) { return now - t < RATE_WINDOW; });
-  if (m.hits.length >= RATE_MAX) return true;
-  m.hits.push(now);
+  h.hits = h.hits.filter(function (t) { return now - t < RATE_WINDOW; });
+  if (h.hits.length >= RATE_MAX) return true;
+  h.hits.push(now);
   return false;
 };
 
+R.hostCheck = function (id) {
+  var h = this.members[id];
+  if (!h) return { err: 'notjoined' };
+  if (this.limited(h)) return { err: 'rate' };
+  if (h !== this.host()) return { err: 'notHost' };
+  if (this.running()) return { err: 'started' };
+  return { h: h };
+};
+
+R.setSettings = function (id, p) {
+  var c = this.hostCheck(id);
+  if (c.err) return { ok: false, error: c.err };
+  if (!p || typeof p !== 'object') return { ok: false, error: 'bad' };
+  var s = Object.assign({}, this.settings), listed = this.listed;
+  if (p.speed !== undefined) { if (typeof p.speed !== 'string' || !SPEEDS.hasOwnProperty(p.speed)) return { ok: false, error: 'bad' }; s.speed = p.speed; }
+  if (p.decks !== undefined) { if (!inRange(p.decks, 1, 3)) return { ok: false, error: 'bad' }; s.decks = p.decks; }
+  if (p.seats !== undefined) { if (!inRange(p.seats, 2, 4)) return { ok: false, error: 'bad' }; s.seats = p.seats; }
+  if (p.bots !== undefined) { if (!inRange(p.bots, 0, 3)) return { ok: false, error: 'bad' }; s.bots = p.bots; }
+  if (p.leaveMode !== undefined) { if (LEAVE_MODES.indexOf(p.leaveMode) < 0) return { ok: false, error: 'bad' }; s.leaveMode = p.leaveMode; }
+  if (p.listed !== undefined) { if (typeof p.listed !== 'boolean') return { ok: false, error: 'bad' }; listed = p.listed; }
+  if (s.bots > s.seats - 1) return { ok: false, error: 'bad' };
+  if (s.bots === 0) s.leaveMode = 'continue'; // tanpa bot tidak ada yang bisa mengganti
+  if (this.humans.length > s.seats - s.bots) return { ok: false, error: 'toomany' };
+  this.settings = s;
+  this.listed = listed;
+  this.broadcastLobby();
+  return { ok: true };
+};
+
+R.startBy = function (id) {
+  var c = this.hostCheck(id);
+  if (c.err) return { ok: false, error: c.err };
+  if (this.humans.length < 1 || this.humans.length + this.settings.bots < 2) return { ok: false, error: 'needplayers' };
+  this.start();
+  return { ok: true };
+};
+
+R.start = function () {
+  var self = this, st = this.settings;
+  var seats = this.humans.map(function (h) { return { human: true, name: h.name }; });
+  for (var i = 0; i < st.bots; i++) seats.push({ human: false, name: BOTS[i].name, persona: BOTS[i].persona });
+  this.game.observeMs = this.forceObserveMs || SPEEDS[st.speed];
+  this.endHandled = false;
+  this.game.newGame({ seats: seats, decks: st.decks, leaveMode: st.leaveMode });
+  this.humans.forEach(function (h, pid) { if (h.connId === null) self.game.setConnected(pid, false); });
+  this.broadcastState();
+};
+
+// ---------- aksi dalam game ----------
+
 /** Aksi dari klien. Selalu mengembalikan objek kecil, tidak pernah melempar error. */
 R.action = function (id, type, payload) {
-  var m = this.members[id];
-  if (!m) return { ok: false, error: 'notjoined' };
-  if (this.limited(m)) return { ok: false, error: 'rate' };
+  var h = this.members[id];
+  if (!h) return { ok: false, error: 'notjoined' };
+  if (this.limited(h)) return { ok: false, error: 'rate' };
   if (!this.running()) return { ok: false, error: 'phase' };
-  var g = this.game;
+  var g = this.game, pid = this.pidOf(h);
   try {
     if (type === 'toggle') {
       if (typeof payload !== 'boolean') return { ok: false, error: 'bad' };
-      return { ok: g.setOn(m.pid, payload) };
+      return { ok: g.setOn(pid, payload) };
     }
     if (type === 'pick') {
       if (!Number.isInteger(payload)) return { ok: false, error: 'bad' };
-      return { ok: g.accuse(m.pid, payload) };
+      return { ok: g.accuse(pid, payload) };
     }
     if (type === 'submit') {
       var toks = cleanTokens(payload);
       if (!toks) return { ok: false, error: 'syntax' };
-      var r = g.submit(m.pid, toks);
+      var r = g.submit(pid, toks);
       if (!r.ok) return { ok: false, error: r.error };
       return { ok: true, is24: !!r.is24, value: this.G.Frac.toString(r.value) };
     }
+    if (type === 'emote') return this.emote(h, pid, payload);
     return { ok: false, error: 'bad' };
   } catch (e) {
     return { ok: false, error: 'server' };
   }
 };
 
-R.tick = function () { if (this.running()) this.game.tick(); };
+R.emote = function (h, pid, id) {
+  if (!inRange(id, 0, EMOTE_COUNT - 1)) return { ok: false, error: 'bad' };
+  var now = this.clock();
+  if (now - h.lastEmote < EMOTE_COOLDOWN) return { ok: false, error: 'cooldown' };
+  h.lastEmote = now;
+  this.sendAll('event', { type: 'emote', data: { pid: pid, id: id } });
+  return { ok: true };
+};
 
-R.memberOf = function (pid) { var id = this.seats[pid]; return id ? this.members[id] : null; };
+// ---------- kirim ke pemain ----------
 
 R.sendAll = function (ev, data) {
-  var self = this;
-  Object.keys(this.members).forEach(function (id) { self.members[id].send(ev, data); });
+  this.humans.forEach(function (h) { if (h.connId !== null && h.send) h.send(ev, data); });
+};
+
+R.lobbyState = function (h) {
+  var st = this.settings, host = this.host();
+  return {
+    phase: 'lobby', you: this.pidOf(h), host: host ? this.pidOf(host) : -1, need: this.cap(), bots: st.bots,
+    players: this.humans.map(function (x) { return { name: x.name, connected: x.connId !== null }; }),
+    settings: { speed: st.speed, decks: st.decks, seats: st.seats, bots: st.bots, leaveMode: st.leaveMode, listed: this.listed },
+    canStart: this.humans.length >= 1 && this.humans.length + st.bots >= 2,
+    serverNow: this.clock(), code: this.code, listed: this.listed
+  };
 };
 
 R.broadcastLobby = function () {
   var self = this;
-  var names = this.seats.map(function (id) { return self.members[id].name; });
-  Object.keys(this.members).forEach(function (id) {
-    var m = self.members[id];
-    m.send('state', {
-      phase: 'lobby', you: m.pid, need: SEATS, players: names, serverNow: self.clock(),
-      code: self.code, listed: self.listed
-    });
-  });
+  this.humans.forEach(function (h) { if (h.connId !== null && h.send) h.send('state', self.lobbyState(h)); });
 };
 
 R.broadcastState = function () {
-  for (var pid = 0; pid < this.seats.length; pid++) {
-    var m = this.memberOf(pid);
-    if (m) m.send('state', this.game.snapshotFor(pid));
-  }
+  var self = this;
+  this.humans.forEach(function (h, pid) { if (h.connId !== null && h.send) h.send('state', self.game.snapshotFor(pid)); });
   if (this.game.phase === 'end' && !this.endHandled) {
     // Game selesai: kursi dikosongkan, tapi kode room hidup sebentar supaya "Main lagi" bisa masuk lagi.
     this.endHandled = true;
     this.finished = true;
-    this.seats = [];
+    this.humans = [];
     this.members = {};
   }
 };
@@ -206,7 +337,11 @@ R.onGame = function (type, d, g) {
   else if (type === 'prove') data = { accuser: g.accuser, accused: g.accused };
   else if (type === 'result' || type === 'end') data = {};
   else if (type === 'connection') data = { pid: d.pid, connected: d.connected };
+  else if (type === 'replaced' || type === 'out') data = { pid: d.pid };
   if (data) this.sendAll('event', { type: type, data: data });
 };
 
-module.exports = { Room: Room, cleanTokens: cleanTokens, cleanName: cleanName, SEATS: SEATS };
+module.exports = {
+  Room: Room, cleanTokens: cleanTokens, cleanName: cleanName,
+  SPEEDS: SPEEDS, BOTS: BOTS, GRACE_MS: GRACE_MS, EMOTE_COOLDOWN: EMOTE_COOLDOWN
+};

@@ -4,9 +4,12 @@
  *   HOST=0.0.0.0 node index.js    -> bisa dibuka dari HP di Wi-Fi yang sama (jalankan sendiri)
  *
  * Klien -> server (semua pakai ack):
- *   create({nickname, listed})   buat room baru, listed=true = tampil di daftar
- *   join({code, nickname})       masuk room lewat kode
- *   toggle(bool), pick(pid), submit(tokens)
+ *   create({nickname, listed})   buat room baru, listed=true = tampil di daftar. Balasan memuat token.
+ *   join({code, nickname})       masuk room lewat kode. Balasan memuat token.
+ *   resume({code, token})        sambung ulang ke kursi lama
+ *   leave()                      keluar sekarang (beda dengan koneksi putus)
+ *   settings({...})  start()     hanya tuan rumah, hanya di lobby
+ *   toggle(bool), pick(pid), submit(tokens), emote(id)
  * Server -> klien: state(snapshot), event({type, data}), fail({error}).
  * HTTP: GET /api/rooms (daftar room public), GET /r/<kode> (halaman undangan).
  *
@@ -90,13 +93,35 @@ function createServer(opts) {
       var o = obj(p);
       reply(ack, mgr.join(socket.id, ip, o.code, o.nickname, send));
     });
-    ['toggle', 'pick', 'submit'].forEach(function (type) {
+    socket.on('resume', function (p, ack) {
+      var o = obj(p);
+      var r = mgr.resume(socket.id, ip, o.code, o.token, send);
+      if (r.ok) {
+        // Koneksi lama (tab lain atau koneksi setengah mati) diputus. Kursinya sudah pindah ke koneksi ini.
+        if (r.kicked) {
+          var old = io.sockets.sockets.get(r.kicked);
+          if (old) { old.emit('fail', { error: 'replaced' }); old.disconnect(true); }
+        }
+        r = { ok: true, pid: r.pid, code: r.code }; // tanpa token: klien sudah punya
+      }
+      reply(ack, r);
+    });
+    socket.on('leave', function (p, ack) { mgr.leave(socket.id); reply(ack, { ok: true }); });
+    ['toggle', 'pick', 'submit', 'emote'].forEach(function (type) {
       socket.on(type, function (payload, ack) {
         var room = mgr.roomOf(socket.id);
         reply(ack, room ? room.action(socket.id, type, payload) : { ok: false, error: 'notjoined' });
       });
     });
-    socket.on('disconnect', function () { mgr.leave(socket.id); });
+    socket.on('settings', function (payload, ack) {
+      var room = mgr.roomOf(socket.id);
+      reply(ack, room ? room.setSettings(socket.id, payload) : { ok: false, error: 'notjoined' });
+    });
+    socket.on('start', function (p, ack) {
+      var room = mgr.roomOf(socket.id);
+      reply(ack, room ? room.startBy(socket.id) : { ok: false, error: 'notjoined' });
+    });
+    socket.on('disconnect', function () { mgr.drop(socket.id); });
   });
 
   var timer = setInterval(function () { mgr.tick(); }, TICK_MS);

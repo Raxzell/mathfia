@@ -412,7 +412,7 @@
       // Skor akhir hanya muncul di fase end.
       standings: end ? this.standings() : [],
       players: (this.players || []).map(function (p) {
-        var o = { id: p.id, name: p.name, human: p.human, on: p.on, penalty: p.penalty, out: p.out };
+        var o = { id: p.id, name: p.name, human: p.human, on: p.on, penalty: p.penalty, out: p.out, connected: p.connected };
         if (end) o.persona = p.persona;
         return o;
       })

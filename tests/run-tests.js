@@ -351,8 +351,8 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
 (function () {
   var TOP = ['you', 'phase', 'round', 'totalRounds', 'cards', 'deckLeft', 'accuser', 'accused', 'candidates',
     'deadline', 'phaseTotal', 'serverNow', 'result', 'standings', 'players'];
-  var PL = ['id', 'name', 'human', 'on', 'penalty', 'out'];
-  var FORBID = ['"plan"', '"deck"', '"botPick"', '"onOrder"', '"actions"', '"knows"', '"leaving"', '"connected"'];
+  var PL = ['id', 'name', 'human', 'on', 'penalty', 'out', 'connected'];
+  var FORBID = ['"plan"', '"deck"', '"botPick"', '"onOrder"', '"actions"', '"knows"', '"leaving"', '"token"'];
   var t = mk({ seats: [B('A', 'bluffer'), B('B', 'honest'), H('X')] }, 81, false), g = t.g;
 
   function checkSnap(label, allowSolution, allowPersona) {
