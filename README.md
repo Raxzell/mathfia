@@ -104,6 +104,8 @@ That makes the server reachable by every device on the network, so only do it on
 |   |-- rooms.js             Room manager: codes, limits, cleanup
 |   |-- room.js              One room: seats, settings, actions, snapshots
 |   |-- feedback.js          POST /api/feedback: validation, Discord, file storage
+|   |-- clientip.js          Player address behind proxies (TRUST_PROXY)
+|   |-- scripts/test-webhook.js  Sends one sample feedback to your Discord webhook
 |   |-- engine.js            Loads the shared engine from ../js
 |   |-- dev-client.html      Bare test page served at /dev
 |   `-- test/server-test.js  Server tests
@@ -174,10 +176,12 @@ Online, the browser keeps a per-tab token (`sessionStorage`) so a refresh can re
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `3024` | Port to listen on |
-| `HOST` | `127.0.0.1` | Address to bind. Use `0.0.0.0` to accept outside connections. |
+| `HOST` | `127.0.0.1` (`0.0.0.0` when the `RENDER` variable is set) | Address to bind. Use `0.0.0.0` to accept outside connections. `HOST` always wins. |
+| `TRUST_PROXY` | `0` | How many proxies sit in front of the server (0 to 5). `0` ignores the `X-Forwarded-For` header. See "Deploying". |
 | `FEEDBACK_WEBHOOK_URL` | empty | Discord webhook for feedback. Empty means feedback is written to `server/data/feedback.jsonl`. |
 
-`npm run dev` also loads `server/.env` if it exists (needs a recent Node, 22.9 or newer). `server/.env` and `server/data/` are ignored by git.
+`npm run dev` and `npm run test-webhook` also load `server/.env` if it exists (needs Node 22.9 or newer; `npm start` works on older versions but does not read `.env`). `server/.env` and `server/data/` are ignored by git.
+On start the server prints which address it binds, how many proxies it trusts, and where feedback goes.
 
 ### HTTP
 
@@ -211,6 +215,8 @@ Server to client: `state` (a snapshot), `event` (small notices such as `emote`, 
 
 ### Limits
 
+Per-IP limits use the player's address as seen by the server (see `TRUST_PROXY`).
+
 | Limit | Value |
 |---|---|
 | Messages per player | 10 per second |
@@ -240,7 +246,16 @@ To use Discord locally, create `server/.env`:
 FEEDBACK_WEBHOOK_URL=https://discord.com/api/webhooks/...
 ```
 
-Never put the webhook address in code or in a commit. Anyone who has it can post to your channel.
+Check that the webhook works before you rely on it:
+
+```
+cd server
+npm run test-webhook
+```
+
+It posts one sample feedback card (5 stars, marked as a test) and prints the result. It never prints the webhook address.
+
+Never put the webhook address in code or in a commit. Anyone who has it can post to your channel. If it leaks, delete the webhook in Discord and make a new one.
 After changing server code, restart the server. A server started before the feedback code existed answers `404` and the form shows "could not send".
 
 ---
@@ -270,21 +285,35 @@ cd server && npm test        # rooms, sockets, feedback
 | Suite | Checks |
 |---|---|
 | Engine | Deck, parser (including hostile input), solver, accusation rules, 2 to 4 seats, 1 to 3 decks, bot replacement, snapshot whitelist, bot levels |
-| Server | Rooms and settings, host rules, reconnect and leave, characters, emotes, rate limits, static file whitelist, room list, feedback validation and storage, real Socket.IO round trips |
+| Server | Rooms and settings, host rules, reconnect and leave, characters, emotes, rate limits, player address behind a proxy, static file whitelist, room list, feedback validation and storage, real Socket.IO round trips |
 
 Test names are written in Indonesian. Both suites print `N lulus, M gagal` (N passed, M failed) and exit with an error code on any failure.
 
 ---
 
-## Before you deploy
+## Deploying
 
-The server serves the game and the API from one address. Hosting the pages somewhere else would need a configurable server URL and CORS, which are not built yet.
+Deploy the whole repository as one Node web service. The server serves the game pages, the API, and the WebSocket from the same address.
+Hosting the pages on a separate static host is not supported: the browser code calls `/socket.io`, `/api/rooms` and `/api/feedback` on its own origin, and the server does not send CORS headers.
 
-- Bind address: set `HOST=0.0.0.0` and `PORT` as your host requires.
-- Player IPs: the rate limits read the address of the direct connection. Behind a proxy or platform router every player looks like the same IP, so the limits would apply to everyone together. Trust only the platform's `X-Forwarded-For` before going public.
-- Storage: free hosting disks are usually wiped on restart. Set `FEEDBACK_WEBHOOK_URL` so feedback is not lost.
-- Dependencies: run `npm audit` in `server/` and update `socket.io` / `ws` if it reports problems.
+The steps below are written for Render. Other hosts need the same four things (build, start, env, proxy count).
+
+| Setting | Value |
+|---|---|
+| Build command | `cd server && npm ci --omit=dev` |
+| Start command | `cd server && node index.js` |
+| Environment | `FEEDBACK_WEBHOOK_URL` (secret), `TRUST_PROXY` (see below). `PORT` is set by the host. `HOST` is `0.0.0.0` automatically on Render. |
+
+1. Run `npm run test-webhook` locally to confirm the Discord webhook works.
+2. Deploy once with `TRUST_PROXY` unset. Open the site yourself and read the server log. It prints one warning with the number of addresses in `X-Forwarded-For`. That number is how many proxies are in front of the server.
+3. Set `TRUST_PROXY` to that number and redeploy. Now the rate limits count each player separately. Without this, every player behind the platform's proxy looks like one IP and shares one set of limits.
+4. Open the site on a phone, create a room, join it from a second device, and send one feedback.
+
+Notes:
+- Free hosting disks are wiped on restart, and free services may sleep when idle, so the first visit can be slow. Feedback written to `server/data/feedback.jsonl` is lost on restart, so always set the webhook.
+- Production dependencies have no known advisories (`npm audit --omit=dev`). The test client `socket.io-client` still has one; it is a dev dependency and is not installed with `--omit=dev`.
 - The `/dev` test page is also served. Remove it from the file list in `server/index.js` if you do not want it public.
+- The feedback endpoint rejects a request whose `Origin` differs from the `Host` header. If your proxy rewrites `Host`, feedback will fail.
 
 ---
 

@@ -2,12 +2,13 @@
   "name": "mathfia-server",
   "version": "0.1.0",
   "private": true,
-  "description": "Server game Mathfia (Langkah 2: satu room, dua pemain)",
+  "description": "Mathfia game server: rooms, Socket.IO, feedback endpoint, and the static game files",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
     "dev": "node --env-file-if-exists=.env index.js",
-    "test": "node test/server-test.js"
+    "test": "node test/server-test.js",
+    "test-webhook": "node --env-file-if-exists=.env scripts/test-webhook.js"
   },
   "engines": {
     "node": ">=18"

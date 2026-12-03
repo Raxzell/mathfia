@@ -137,6 +137,8 @@ function Store(opts) {
   this.file = opts.file || DEFAULT_FILE;
   this.clock = opts.clock || function () { return Date.now(); };
 }
+/** 'webhook' kalau diteruskan ke Discord, 'file' kalau ditulis ke berkas. */
+Store.prototype.mode = function () { return this.webhookUrl ? 'webhook' : 'file'; };
 Store.prototype.save = function (fb, cb) {
   var self = this, at = new Date(this.clock()).toISOString();
   var record = Object.assign({ receivedAt: at }, fb);
@@ -195,6 +197,6 @@ function handle(req, res, ip, store, limiter) {
 }
 
 module.exports = {
-  validate: validate, toDiscord: toDiscord, Store: Store, handle: handle,
+  validate: validate, toDiscord: toDiscord, postWebhook: postWebhook, Store: Store, handle: handle,
   FB_MAX: FB_MAX, FB_WINDOW: FB_WINDOW, MAX_BODY: MAX_BODY, DEFAULT_FILE: DEFAULT_FILE
 };

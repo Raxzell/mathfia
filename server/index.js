@@ -15,8 +15,11 @@
  * HTTP: GET /api/rooms (daftar room public), GET /r/<kode> (halaman undangan),
  *       POST /api/feedback (masukan pemain, lihat feedback.js; webhook dari env FEEDBACK_WEBHOOK_URL).
  *
- * Catatan hosting: IP pemain dibaca dari koneksi langsung. Di belakang proxy, IP itu milik proxy,
- * jadi pembatas per IP perlu header X-Forwarded-For yang dipercaya (Langkah 4).
+ * Hosting:
+ *   PORT                  port (bawaan 3024)
+ *   HOST                  alamat. Bawaan 127.0.0.1, atau 0.0.0.0 kalau env RENDER ada.
+ *   TRUST_PROXY           jumlah proxy di depan server (lihat clientip.js). Bawaan 0 = tidak percaya X-Forwarded-For.
+ *   FEEDBACK_WEBHOOK_URL  webhook Discord untuk masukan pemain.
  */
 'use strict';
 var http = require('http');
@@ -27,6 +30,7 @@ var G = require('./engine');
 var Manager = require('./rooms').Manager;
 var makeLimiter = require('./rooms').makeLimiter;
 var Feedback = require('./feedback');
+var ClientIp = require('./clientip');
 
 var TICK_MS = 100;
 var ROOT = path.join(__dirname, '..');
@@ -50,10 +54,21 @@ function createServer(opts) {
     file: opts.feedbackFile, clock: opts.clock
   });
   var fbLimit = makeLimiter(Feedback.FB_MAX, Feedback.FB_WINDOW, opts.clock || function () { return Date.now(); });
+  // Jumlah proxy tepercaya di depan server (env TRUST_PROXY). 0 = header X-Forwarded-For diabaikan.
+  var hops = opts.trustProxy !== undefined ? ClientIp.parseHops(opts.trustProxy) : ClientIp.parseHops(process.env.TRUST_PROXY);
+  var warnedProxy = false;
+  /** Satu peringatan di log kalau ada header proxy tapi TRUST_PROXY belum diatur (batas laju jadi per proxy, bukan per pemain). */
+  function noteProxy(xff) {
+    if (hops > 0 || warnedProxy || typeof xff !== 'string' || !xff) return;
+    warnedProxy = true;
+    console.warn('Peringatan: ada header X-Forwarded-For (' + xff.split(',').length + ' alamat) tapi TRUST_PROXY belum diatur. ' +
+      'Batas laju memakai alamat proxy, jadi semua pemain berbagi jatah. Kalau server ini di belakang proxy, atur TRUST_PROXY ke jumlah proxy.');
+  }
 
   var httpServer = http.createServer(function (req, res) {
     var url = (req.url || '').split('?')[0];
-    var ip = req.socket.remoteAddress || '?';
+    noteProxy(req.headers['x-forwarded-for']);
+    var ip = ClientIp.clientIp(req.socket.remoteAddress, req.headers['x-forwarded-for'], hops);
 
     if (url === '/api/feedback') {
       if (req.method !== 'POST') { res.writeHead(405, { 'Content-Type': 'text/plain', Allow: 'POST' }); res.end('POST only'); return; }
@@ -93,7 +108,9 @@ function createServer(opts) {
   var io = new SocketIO.Server(httpServer, { maxHttpBufferSize: 10000, serveClient: true });
 
   io.on('connection', function (socket) {
-    var ip = (socket.handshake && socket.handshake.address) || '?';
+    var hs = socket.handshake || {};
+    noteProxy(hs.headers && hs.headers['x-forwarded-for']);
+    var ip = ClientIp.clientIp(hs.address, hs.headers && hs.headers['x-forwarded-for'], hops);
     function send(ev, data) { socket.emit(ev, data); }
     function reply(ack, r) {
       if (typeof ack === 'function') ack(r);
@@ -148,19 +165,31 @@ function createServer(opts) {
 
   return {
     httpServer: httpServer, io: io, mgr: mgr,
+    info: { trustProxy: hops, feedback: fbStore.mode(), feedbackFile: fbStore.file },
     listen: function (port, host, cb) { httpServer.listen(port, host, cb); },
     close: function (cb) { clearInterval(timer); io.close(); httpServer.close(function () { if (cb) cb(); }); }
   };
 }
 
+/**
+ * Alamat yang dibuka server. HOST kalau diatur. Di Render (env RENDER ada) layanan wajib membuka 0.0.0.0,
+ * jadi itu bawaannya di sana. Di tempat lain bawaannya hanya komputer sendiri (127.0.0.1).
+ */
+function resolveHost(env) {
+  return env.HOST || (env.RENDER ? '0.0.0.0' : '127.0.0.1');
+}
+
 if (require.main === module) {
-  var HOST = process.env.HOST || '127.0.0.1';
+  var HOST = resolveHost(process.env);
   var PORT = parseInt(process.env.PORT, 10) || 3024;
   var srv = createServer();
   srv.listen(PORT, HOST, function () {
     console.log('Mathfia server jalan di http://' + HOST + ':' + PORT);
-    if (HOST === '0.0.0.0') console.log('Peringatan: server terbuka untuk semua perangkat di jaringan ini.');
+    if (HOST !== '127.0.0.1' && HOST !== 'localhost') console.log('Peringatan: server terbuka untuk perangkat lain.');
+    console.log('Proxy tepercaya (TRUST_PROXY): ' + srv.info.trustProxy + (srv.info.trustProxy ? '' : ' (header X-Forwarded-For diabaikan)'));
+    if (srv.info.feedback === 'webhook') console.log('Masukan: diteruskan ke webhook Discord.');
+    else console.log('Masukan: webhook belum diatur, disimpan ke ' + srv.info.feedbackFile + '. Di hosting gratis berkas ini hilang saat server mulai ulang.');
   });
 }
 
-module.exports = { createServer: createServer };
+module.exports = { createServer: createServer, resolveHost: resolveHost };

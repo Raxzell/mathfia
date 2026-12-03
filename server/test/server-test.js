@@ -663,7 +663,87 @@ async function feedbackTest() {
   }
 }
 
+// ---------------------------------------------------------------
+// 4. Alamat pemain di balik proxy (TRUST_PROXY)
+// ---------------------------------------------------------------
+var Cip = require('../clientip');
+(function () {
+  var rh = require('../index').resolveHost;
+  ok(rh({}) === '127.0.0.1', 'host: bawaan hanya komputer sendiri');
+  ok(rh({ RENDER: 'true' }) === '0.0.0.0', 'host: di Render membuka 0.0.0.0');
+  ok(rh({ RENDER: 'true', HOST: '127.0.0.1' }) === '127.0.0.1' && rh({ HOST: '0.0.0.0' }) === '0.0.0.0', 'host: HOST selalu menang');
+  ok(rh({ PORT: '10000' }) === '127.0.0.1', 'host: PORT saja tidak membuka ke jaringan');
+  ok(Cip.clientIp('::ffff:10.0.0.5', '', 0) === '10.0.0.5', 'ip: ::ffff: dibuang');
+  ok(Cip.clientIp('10.0.0.5', '1.1.1.1', 0) === '10.0.0.5', 'ip: TRUST_PROXY 0 mengabaikan header');
+  ok(Cip.clientIp('10.0.0.5', '1.1.1.1', 1) === '1.1.1.1', 'ip: 1 proxy, alamat pemain = entri terakhir');
+  ok(Cip.clientIp('10.0.0.5', '6.6.6.6, 1.1.1.1', 1) === '1.1.1.1', 'ip: entri palsu di kiri tidak dipakai');
+  ok(Cip.clientIp('10.0.0.5', '1.1.1.1, 172.16.0.1', 2) === '1.1.1.1', 'ip: 2 proxy, alamat pemain = entri ke-2 dari kanan');
+  ok(Cip.clientIp('10.0.0.5', '', 1) === '10.0.0.5' && Cip.clientIp('10.0.0.5', undefined, 1) === '10.0.0.5' && Cip.clientIp('10.0.0.5', '1.1.1.1', 2) === '10.0.0.5', 'ip: header hilang atau terlalu pendek, pakai alamat langsung');
+  ok(Cip.clientIp('10.0.0.5', ' , ,1.1.1.1', 1) === '1.1.1.1' && Cip.clientIp(undefined, '', 0) === '?', 'ip: entri kosong dilewati, tanpa alamat jadi "?"');
+  ok(Cip.parseHops('1') === 1 && Cip.parseHops(2) === 2 && Cip.parseHops('') === 0 && Cip.parseHops(undefined) === 0 && Cip.parseHops('abc') === 0 && Cip.parseHops('-1') === 0 && Cip.parseHops('1.5') === 0 && Cip.parseHops('99') === 0, 'ip: TRUST_PROXY hanya angka 0..5');
+})();
+
+async function proxyTest() {
+  var os = require('os'), fs = require('fs'), path = require('path'), http = require('http');
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mathfia-ip-'));
+  var file = path.join(dir, 'fb.jsonl');
+  async function withServer(opts, fn) {
+    var s = createServer(Object.assign({ feedbackUrl: '', feedbackFile: file }, opts));
+    await new Promise(function (r) { s.listen(0, '127.0.0.1', r); });
+    try { await fn('http://127.0.0.1:' + s.httpServer.address().port, s); } finally { await new Promise(function (r) { s.close(r); }); }
+  }
+  function postFb(base, xff) {
+    return new Promise(function (res) {
+      var data = JSON.stringify({ rating: 4, dev: 'no' }), u = new URL(base + '/api/feedback');
+      var h = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) };
+      if (xff) h['X-Forwarded-For'] = xff;
+      var req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: h }, function (r) { r.resume(); r.on('end', function () { res(r.statusCode); }); });
+      req.on('error', function () { res(0); });
+      req.end(data);
+    });
+  }
+  async function socketCreate(base, xff, n) {
+    var results = [];
+    for (var i = 0; i < n; i++) {
+      var s = ioc(base, { transports: ['websocket'], forceNew: true, reconnection: false, extraHeaders: xff ? { 'x-forwarded-for': xff } : {} });
+      await new Promise(function (r) { s.on('connect', r); });
+      results.push((await call(s, 'create', { nickname: 'P' + i, listed: false })).error || 'ok');
+      s.disconnect();
+    }
+    return results;
+  }
+  var warn = [], origWarn = console.warn;
+  try {
+    // Tanpa TRUST_PROXY: header diabaikan, semua permintaan dianggap satu alamat (perilaku lama, aman).
+    await withServer({ trustProxy: 0 }, async function (base) {
+      console.warn = function (m) { warn.push(String(m)); };
+      var codes = [await postFb(base, '5.5.5.1'), await postFb(base, '5.5.5.2'), await postFb(base, '5.5.5.3'), await postFb(base, '5.5.5.4')];
+      console.warn = origWarn;
+      ok(codes.join() === '200,200,200,429', 'proxy 0: header palsu tidak memberi jatah baru (' + codes.join() + ')');
+      ok(warn.length === 1 && /TRUST_PROXY/.test(warn[0]) && warn[0].indexOf('5.5.5') < 0, 'proxy 0: satu peringatan di log, tanpa mencetak alamat');
+    });
+    // Dengan 1 proxy tepercaya: tiap pemain punya jatah sendiri.
+    await withServer({ trustProxy: 1 }, async function (base) {
+      var a = [await postFb(base, '5.5.5.1'), await postFb(base, '5.5.5.1'), await postFb(base, '5.5.5.1'), await postFb(base, '5.5.5.1')];
+      ok(a.join() === '200,200,200,429', 'proxy 1: satu pemain tetap dibatasi 3 (' + a.join() + ')');
+      ok(await postFb(base, '5.5.5.2') === 200, 'proxy 1: pemain lain punya jatah sendiri');
+      ok(await postFb(base, '9.9.9.9, 5.5.5.1') === 429, 'proxy 1: entri palsu di kiri tidak membuat jatah baru');
+      ok(await postFb(base) === 200, 'proxy 1: tanpa header, dipakai alamat langsung (jatah terpisah)');
+      // Lewat Socket.IO: batas buat room 10 per menit per pemain
+      var r1 = await socketCreate(base, '7.7.7.7', 11);
+      ok(r1.slice(0, 10).every(function (x) { return x === 'ok'; }) && r1[10] === 'rate', 'proxy 1 socket: pemain yang sama kena batas buat room ke-11 (' + r1.slice(8).join() + ')');
+      var r2 = await socketCreate(base, '8.8.8.8', 1);
+      ok(r2[0] === 'ok', 'proxy 1 socket: pemain lain tidak ikut terblokir');
+    });
+  } finally {
+    console.warn = origWarn;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 socketTest().catch(function (e) { failN++; console.log('FAIL: socket test error', e && e.stack || e); })
+  .then(function () { return proxyTest(); })
+  .catch(function (e) { failN++; console.log('FAIL: proxy test error', e && e.stack || e); })
   .then(function () { return feedbackTest(); })
   .catch(function (e) { failN++; console.log('FAIL: feedback test error', e && e.stack || e); })
   .then(function () {
