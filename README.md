@@ -318,3 +318,13 @@ Nama "Mathfia" masih nama sementara.
 - Kursi ditahan 45 detik saat putus. Ronde berikutnya diisi bot (medium) atau pemain dianggap keluar, sesuai pilihan host.
 - Host (pemain terhubung paling awal) mengatur kecepatan, jumlah dek 1-3, kursi 2-4, bot 0-3, mode keluar, dan daftar publik. Hanya host yang bisa menekan Mulai.
 - Emote: 4 ikon (yakin, curiga, tertawa, GG), jeda 3 detik.
+
+## Tampilan baru (UI tahap 1 dan 2)
+
+- Tema luar angkasa: garis tepi tebal, tombol yang turun saat ditekan, font Fredoka dan Nunito.
+- 9 tokoh penyamar: Kitsune, Tanuki, Babi Ngepet, Kelpie, Selkie, Nagual, Kartu, Mochi, Topeng. Pemain memilih tokoh di menu atau di lobby (pesan `char(k)`, 0..8). Server menolak tokoh yang sudah dipakai manusia lain (`taken`) dan memberi tokoh sisa ke bot.
+- Menu hanya punya Main solo, Main online, dan Cara main. Bahasa, suara, dan waktu mengamati ada di lembar Pengaturan (ikon roda gigi).
+- Di dalam game, ikon menu membuka lembar yang sama dengan Mulai ulang dan Keluar ke menu.
+- Lobby: kode dan Bagikan di depan. Pengaturan room dilipat, ringkasannya tampil di judul lipatan.
+- Emote: satu tombol yang membuka 4 pilihan.
+- HP: header satu baris, hasil ronde muncul dari bawah, layar bergeser ke panelmu saat giliranmu.

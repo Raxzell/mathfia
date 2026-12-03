@@ -38,7 +38,7 @@
   }
   var ICON = {
     close: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
-    gear: icon('<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/>'),
+    gear: icon('<circle cx="12" cy="12" r="2.8"/><circle cx="12" cy="12" r="6.6"/><path stroke-width="3.4" d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5"/>'),
     menu: icon('<path d="M4 7h16M4 12h16M4 17h16"/>'),
     smile: icon('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5q3.5 3 7 0"/><path d="M9 9.5v.5M15 9.5v.5"/>'),
     share: icon('<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>'),
@@ -214,8 +214,11 @@
     document.documentElement.lang = I.lang;
     document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = T(el.getAttribute('data-i18n')); });
     document.querySelectorAll('[data-i18n-ph]').forEach(function (el) { el.setAttribute('placeholder', T(el.getAttribute('data-i18n-ph'))); });
+    document.querySelectorAll('[data-i18n-aria]').forEach(function (el) { el.setAttribute('aria-label', T(el.getAttribute('data-i18n-aria'))); });
+    document.querySelectorAll('[data-icon]').forEach(function (el) { el.innerHTML = ICON[el.getAttribute('data-icon')] || ''; });
     document.querySelectorAll('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === I.lang)); });
-    $('sound').textContent = T(S.muted ? 'soundOff' : 'soundOn');
+    $('sound').textContent = T(S.muted ? 'sndOff' : 'sndOn');
+    $('sound').setAttribute('aria-pressed', String(!S.muted));
     document.querySelectorAll('.howtoHtml').forEach(function (el) { el.innerHTML = T('howtoHtml'); });
     renderLineup();
     renderSpeed();
@@ -240,7 +243,6 @@
         '<div><div class="name">' + esc(p.name || '') + '</div>' +
         '<span class="lamp" id="lamp' + i + '"><i></i><span></span></span></div>' +
         '<div class="pen" id="penw' + i + '"><b id="pen' + i + '">0</b><em>' + T('penalty') + '</em></div>' +
-        '<button class="btn danger accuse hidden" id="acc' + i + '" data-pick="' + i + '"></button>' +
         '</div>';
     });
     var box = $('bots');
@@ -279,10 +281,6 @@
       lamp.lastChild.textContent = T(p.on ? 'on' : 'off');
       $('pen' + i).textContent = p.penalty;
       bumpPen($('penw' + i), i);
-      var btn = $('acc' + i);
-      var showBtn = isCand && game.accuser === game.you;
-      btn.classList.toggle('hidden', !showBtn);
-      if (showBtn) btn.textContent = T('accuseBtn', { n: p.name });
     });
   }
 
@@ -388,12 +386,14 @@
     }
     if (humanProving()) h += '<div class="sub">' + renderCalc() + '</div>';
     if (net.mode === 'online') {
+      // Satu tombol emote. Empat pilihannya baru muncul saat tombol itu ditekan.
       var cool = Date.now() < ui.emoteUntil;
-      h += '<div class="emotes" role="group" aria-label="' + T('emotes') + '">';
+      h += '<div class="emote-wrap"><button class="icon-btn emote-btn" id="emoteBtn" aria-expanded="' + !!ui.emoteOpen + '" aria-label="' + T('emotes') + '"' + (cool ? ' disabled' : '') + '>' + ICON.smile + '</button>' +
+        '<div class="emotes' + (ui.emoteOpen ? '' : ' hidden') + '" role="group" aria-label="' + T('emotes') + '">';
       for (var k = 0; k < EMOTE_SVG.length; k++) {
         h += '<button class="emote" data-emote="' + k + '" aria-label="' + T('emote' + k) + '" title="' + T('emote' + k) + '"' + (cool ? ' disabled' : '') + '>' + emoteSvg(k) + '</button>';
       }
-      h += '</div>';
+      h += '</div></div>';
     }
     var el = $('me');
     el.innerHTML = h;
@@ -483,6 +483,10 @@
     var isHost = game.host === game.you;
     $('startRoom').classList.toggle('hidden', !isHost);
     $('startRoom').disabled = !game.canStart;
+    $('waitHost').classList.toggle('hidden', isHost);
+    // Ringkasan pengaturan di judul lipatan, jadi isinya terlihat tanpa membuka.
+    var st = game.settings;
+    $('setSummary').textContent = st ? [T('speed_' + st.speed), T('sumDecks', { k: st.decks }), T('sumSeats', { k: st.seats }), T('sumBots', { k: st.bots })].join(' · ') : '';
   }
 
   var BOT_NAMES = ['Bot A', 'Bot B', 'Bot C'];
@@ -560,11 +564,12 @@
   function renderSpeed() {
     var el = $('speed');
     if (!el) return;
-    el.innerHTML = '<span class="speed-l">' + T('speedLabel') + '</span>' + Object.keys(SPEEDS).map(function (k) {
+    el.innerHTML = Object.keys(SPEEDS).map(function (k) {
       return '<button data-speed="' + k + '" aria-pressed="' + (k === speed) + '">' + T('speed_' + k) +
         '<small>' + (SPEEDS[k] / 1000) + ' ' + T('sec') + '</small></button>';
     }).join('');
-    $('factObs').textContent = SPEEDS[speed] / 1000;
+    // Tombol main solo menunjukkan waktu yang dipakai, jadi pemain tahu tanpa membuka pengaturan.
+    $('startSpeed').textContent = T('speed_' + speed) + ' · ' + (SPEEDS[speed] / 1000) + ' ' + T('sec');
   }
 
   // ---------- logo: kepala kitsune bertopi dengan lencana 24 ----------
@@ -617,9 +622,41 @@
 
   function showScreen(name) {
     ['menu', 'lobby', 'game', 'final'].forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
-    $('toMenu').classList.toggle('hidden', name === 'menu');
-    $('restart').classList.toggle('hidden', name === 'menu' || name === 'lobby' || net.mode !== 'solo');
+    // Lembar pengaturan menyesuaikan layar: di menu ada pilihan waktu, di game ada ulang dan keluar.
+    $('toMenu').classList.toggle('hidden', name === 'menu' || name === 'lobby');
+    $('restart').classList.toggle('hidden', name !== 'game' || net.mode !== 'solo');
+    $('speedBlock').classList.toggle('hidden', name !== 'menu');
+    var ob = $('openOpts'), ic = name === 'game' ? 'menu' : 'gear';
+    if (ob.getAttribute('data-icon') !== ic) { ob.setAttribute('data-icon', ic); ob.innerHTML = ICON[ic]; }
+    if (name === 'menu') {
+      $('menuMain').classList.toggle('hidden', ui.onlineOpen);
+      $('onlineBox').classList.toggle('hidden', !ui.onlineOpen);
+    }
   }
+  ui.onlineOpen = false;
+  function setOnlineOpen(on) {
+    ui.onlineOpen = on;
+    showScreen('menu');
+    if (on) { var n = $('nick'); if (!n.value) n.focus(); pollRooms(); }
+    else $('goOnline').focus();
+  }
+
+  // ---------- lembar pengaturan (statis di halaman) ----------
+  function openOpts(howto) {
+    ui.optsFrom = document.activeElement;
+    $('optsOverlay').classList.remove('hidden');
+    var d = $('opts').querySelector('details');
+    if (d) d.open = !!howto;
+    $('opts').querySelector('[data-close-opts]').focus();
+  }
+  function closeOpts() {
+    var ov = $('optsOverlay');
+    if (ov.classList.contains('hidden')) return false;
+    ov.classList.add('hidden');
+    if (ui.optsFrom && document.contains(ui.optsFrom) && ui.optsFrom.offsetParent) ui.optsFrom.focus();
+    return true;
+  }
+  $('optsOverlay').addEventListener('click', function (e) { if (e.target === this) closeOpts(); });
 
   function renderAll() {
     var ph = game.phase;
@@ -636,6 +673,16 @@
     ui.prevPen = game.players.map(function (p) { return p.penalty; });
   }
 
+  /** Giliran kamu (menuding atau membuktikan): geser layar supaya panelmu terlihat, penting di HP. */
+  function showMe() {
+    setTimeout(function () {
+      var el = $('me');
+      if (!el || !el.getBoundingClientRect) return;
+      var r = el.getBoundingClientRect();
+      if (r.bottom > window.innerHeight || r.top < 0) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 80);
+  }
+
   // ---------- kejadian dari sesi ----------
   function onNet(type, d) {
     if (type === 'newgame') { ui.lastRound = -1; ui.prevPen = [0, 0, 0, 0]; ui.seatKey = ''; ui.menuMsg = ''; }
@@ -644,7 +691,8 @@
       ui.log = T(d.on ? 'log_on' : 'log_off', { n: nm(d.pid) });
       if (d.pid !== game.you) { bubble(d.pid, I.pick(d.on ? 'quip_on' : 'quip_off')); S[d.on ? 'on' : 'off'](); }
     }
-    if (type === 'pick') { S.alarm(); if (game.accuser !== game.you) bubble(game.accuser, I.pick('quip_think')); }
+    if (type === 'pick') { S.alarm(); if (game.accuser !== game.you) bubble(game.accuser, I.pick('quip_think')); else showMe(); }
+    if (type === 'prove' && game.accused === game.you) showMe();
     if (type === 'prove') {
       ui.calc = []; ui.err = null;
       ui.log = T('botAccused', { a: nm(game.accuser), t: nm(game.accused) });
@@ -675,7 +723,7 @@
     if (type === 'reconnecting') { ui.reconnecting = true; renderNet(); }
     if (type === 'reconnected') { ui.reconnecting = false; renderNet(); }
     if (type === 'disconnected') {
-      ui.reconnecting = false; clearSession(); setRoomUrl('');
+      ui.reconnecting = false; clearSession(); setRoomUrl(''); ui.onlineOpen = true;
       ui.menuMsg = d && d.key ? d.key : 'lostServer'; ui.menuVars = null;
     }
     if (type === 'change') renderAll();
@@ -696,6 +744,7 @@
   function sendEmote(id) {
     if (net.mode !== 'online' || Date.now() < ui.emoteUntil) return;
     S.click();
+    ui.emoteOpen = false;
     net.emote(id, function (r) {
       if (!r.ok) return;
       ui.emoteUntil = Date.now() + EMOTE_COOLDOWN;
@@ -774,8 +823,8 @@
     if (!s) { clearSession(); return; }
     var o = G.Session.online();
     o.on(onNet);
-    ui.menuMsg = 'onlineResuming'; ui.menuVars = null;
-    renderMenuMsg();
+    ui.menuMsg = 'onlineResuming'; ui.menuVars = null; ui.onlineOpen = true;
+    renderMenuMsg(); showScreen('menu');
     lockOnline(true);
     o.resume(s, function (err) {
       lockOnline(false);
@@ -896,6 +945,12 @@
     var b = e.target.closest('button');
     if (!b || b.disabled) return;
     if (b.hasAttribute('data-close')) { S.click(); closeSheet(); return; }
+    if (b.hasAttribute('data-close-opts')) { S.click(); closeOpts(); return; }
+    if (b.id === 'openOpts') { S.click(); openOpts(false); return; }
+    if (b.id === 'openHowto') { S.click(); openOpts(true); return; }
+    if (b.id === 'goOnline') { S.click(); setOnlineOpen(true); return; }
+    if (b.id === 'onlineBack') { S.click(); ui.menuMsg = ''; renderMenuMsg(); setOnlineOpen(false); return; }
+    if (b.id === 'emoteBtn') { S.click(); ui.emoteOpen = !ui.emoteOpen; renderMe(); var f = ui.emoteOpen && $('me').querySelector('.emote:not(:disabled)'); if (f) f.focus(); return; }
     if (b.hasAttribute('data-open')) { S.click(); openSheet(b.getAttribute('data-open')); return; }
     if (b.hasAttribute('data-char')) { S.click(); chooseChar(+b.getAttribute('data-char')); return; }
     if (b.hasAttribute('data-lang')) { I.setLang(b.getAttribute('data-lang')); applyStatic(); renderAll(); return; }
@@ -918,7 +973,7 @@
     if (b.hasAttribute('data-room')) { S.click(); startOnline('join', b.getAttribute('data-room')); return; }
     if (b.id === 'share') { S.click(); shareRoom(); return; }
     if (b.id === 'copyCode') { S.click(); copyText(game.code, 'copiedCode'); return; }
-    if (b.id === 'restart') { S.click(); if (net.mode === 'solo') startSolo(); return; }
+    if (b.id === 'restart') { S.click(); closeOpts(); if (net.mode === 'solo') startSolo(); return; }
     if (b.id === 'again') {
       S.click();
       if (net.mode === 'solo') startSolo();
@@ -934,7 +989,8 @@
       return;
     }
     if (b.id === 'toMenu' || b.id === 'backMenu' || b.id === 'lobbyLeave') {
-      S.click(); ui.menuMsg = ''; ui.lobbyMsg = ''; ui.reconnecting = false; clearSession(); net.leave(); setRoomUrl(''); renderNet(); pollRooms(); window.scrollTo(0, 0); return;
+      S.click(); closeOpts(); ui.onlineOpen = net.mode === 'online';
+      ui.menuMsg = ''; ui.lobbyMsg = ''; ui.reconnecting = false; clearSession(); net.leave(); setRoomUrl(''); renderNet(); pollRooms(); window.scrollTo(0, 0); return;
     }
     if (b.id === 'sw') { var me = game.players[game.you]; S[me.on ? 'off' : 'on'](); net.toggle(!me.on); return; }
     if (b.id === 'next') { S.click(); net.next(); return; }
@@ -958,6 +1014,8 @@
   // Keyboard: angka/operator saat pembuktian, spasi = saklar
   document.addEventListener('keydown', function (e) {
     if (ui.sheet) { if (e.key === 'Escape') { e.preventDefault(); closeSheet(); } return; }
+    if (!$('optsOverlay').classList.contains('hidden')) { if (e.key === 'Escape') { e.preventDefault(); closeOpts(); } return; }
+    if (e.key === 'Escape' && ui.emoteOpen) { ui.emoteOpen = false; renderMe(); return; }
     if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
     if (humanProving()) {
       var k = e.key;
@@ -978,6 +1036,7 @@
   if (inv) {
     $('code').value = inv[1].toUpperCase();
     ui.menuMsg = 'inviteMsg'; ui.menuVars = { c: inv[1].toUpperCase() };
+    ui.onlineOpen = true; // undangan langsung membuka panel online
   }
   applyStatic();
   renderAll();

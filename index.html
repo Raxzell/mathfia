@@ -15,75 +15,97 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
 </head>
 <body>
 <div class="net-banner hidden" id="netBanner" role="alert"></div>
+<!-- Lembar dinamis (pilih tokoh) -->
 <div class="overlay hidden" id="overlay"><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
+<!-- Lembar pengaturan: isinya tetap di halaman, hanya ditampilkan saat ikon roda gigi / menu ditekan -->
+<div class="overlay hidden" id="optsOverlay">
+  <div class="sheet" id="opts" role="dialog" aria-modal="true" aria-labelledby="optsTitle">
+    <div class="sheet-head"><h3 id="optsTitle" data-i18n="settings"></h3><button class="icon-btn" data-close-opts data-icon="close" data-i18n-aria="close"></button></div>
+    <div class="opts-row">
+      <span class="opts-l" data-i18n="language"></span>
+      <div class="lang" role="group" aria-label="Language"><button data-lang="id">ID</button><button data-lang="en">EN</button></div>
+    </div>
+    <div class="opts-row">
+      <span class="opts-l" data-i18n="soundLabel"></span>
+      <button class="btn ghost" id="sound"></button>
+    </div>
+    <div class="opts-block" id="speedBlock">
+      <span class="opts-l" data-i18n="speedLabel"></span>
+      <div class="speed" id="speed" role="group"></div>
+    </div>
+    <div class="opts-act">
+      <button class="btn hidden" id="restart" data-i18n="restart"></button>
+      <button class="btn danger hidden" id="toMenu" data-i18n="leaveGame"></button>
+    </div>
+    <details class="howto">
+      <summary data-i18n="howto"></summary>
+      <div class="howtoHtml"></div>
+    </details>
+  </div>
+</div>
 <div class="wrap">
   <header class="top">
     <div class="brand">
       <span class="logo"></span>
       <div><h1>Mathfia</h1><small data-i18n="subtitle"></small></div>
     </div>
-    <div class="controls">
-      <div class="lang" role="group" aria-label="Language">
-        <button data-lang="id">ID</button><button data-lang="en">EN</button>
-      </div>
-      <button class="btn ghost" id="sound"></button>
-      <button class="btn ghost hidden" id="toMenu" data-i18n="menu"></button>
-      <button class="btn ghost hidden" id="restart" data-i18n="restart"></button>
-    </div>
+    <button class="icon-btn" id="openOpts" data-icon="gear" data-i18n-aria="settings"></button>
   </header>
 
   <section id="menu" class="menu">
     <div class="hero">
       <div class="logo huge"></div>
-      <div class="wordmark">Mathfia</div>
       <h2 data-i18n="menuTitle"></h2>
       <p data-i18n="menuTag"></p>
     </div>
     <div class="lineup" id="lineup"></div>
-    <div class="facts">
-      <div><b>13</b><span data-i18n="factRounds"></span></div>
-      <div><b id="factObs">90</b><span data-i18n="factObserve"></span></div>
-      <div><b>30</b><span data-i18n="factProve"></span></div>
+
+    <div class="menu-main" id="menuMain">
+      <button class="btn pri start" id="start"><span data-i18n="playSolo"></span><small id="startSpeed"></small></button>
+      <button class="btn start alt" id="goOnline"><span data-i18n="playOnline"></span><small data-i18n="playOnlineSub"></small></button>
+      <button class="link-btn" id="openHowto" data-i18n="howto"></button>
     </div>
-    <div class="speed" id="speed" role="group"></div>
-    <button class="btn pri start" id="start" data-i18n="start"></button>
-    <div class="online-box">
-      <div class="or" data-i18n="orOnline"></div>
+
+    <div class="online-box hidden" id="onlineBox">
+      <div class="online-head">
+        <button class="icon-btn" id="onlineBack" data-icon="back" data-i18n-aria="back"></button>
+        <b data-i18n="playOnline"></b>
+      </div>
       <input id="nick" class="field" type="text" maxlength="16" autocomplete="off" data-i18n-ph="nickPh" aria-label="Nickname">
+      <div class="online-row">
+        <input id="code" class="field code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-ph="codePh" aria-label="Room code">
+        <button class="btn pri" id="joinCode" data-i18n="joinRoom"></button>
+      </div>
+      <div class="or" data-i18n="orCreate"></div>
       <div class="online-row">
         <button class="btn" id="create" data-i18n="createRoom"></button>
         <label class="chk"><input type="checkbox" id="listed"><span data-i18n="listedLabel"></span></label>
       </div>
-      <div class="online-row">
-        <input id="code" class="field code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-ph="codePh" aria-label="Room code">
-        <button class="btn" id="joinCode" data-i18n="joinRoom"></button>
-      </div>
       <div class="online-msg" id="onlineMsg" role="status"></div>
       <div class="rooms" id="rooms"></div>
     </div>
-    <details class="howto">
-      <summary data-i18n="howto"></summary>
-      <div class="howtoHtml"></div>
-    </details>
   </section>
 
   <section id="lobby" class="panel lobby hidden">
     <div class="stamp big" data-i18n="lobbyTitle"></div>
     <p class="muted" id="lobbyInfo"></p>
     <div class="lobby-code">
-      <small data-i18n="lobbyCode"></small>
       <b id="lobbyCode"></b>
-      <span class="tag" id="lobbyKind"></span>
+      <button class="icon-btn" id="copyCode" data-icon="copy" data-i18n-aria="copyCode"></button>
     </div>
+    <div class="lobby-sub"><span class="tag" id="lobbyKind"></span></div>
     <div class="lineup lobby-names" id="lobbyNames"></div>
-    <div class="settings" id="lobbySettings"></div>
     <div class="lobby-act">
-      <button class="btn pri hidden" id="startRoom" data-i18n="startRoom"></button>
-      <button class="btn" id="share" data-i18n="share"></button>
-      <button class="btn" id="copyCode" data-i18n="copyCode"></button>
-      <button class="btn" id="lobbyLeave" data-i18n="cancel"></button>
+      <button class="btn pri big-btn hidden" id="startRoom" data-i18n="startRoom"></button>
+      <button class="btn big-btn" id="share"><span data-icon="share"></span><span data-i18n="share"></span></button>
     </div>
+    <p class="muted wait-host hidden" id="waitHost" data-i18n="waitHost"></p>
+    <details class="room-set" id="roomSet">
+      <summary><span data-i18n="roomSettings"></span> <small id="setSummary"></small></summary>
+      <div class="settings" id="lobbySettings"></div>
+    </details>
     <div class="online-msg ok" id="lobbyMsg" role="status"></div>
+    <button class="link-btn" id="lobbyLeave" data-i18n="leaveRoom"></button>
   </section>
 
   <section id="game" class="hidden">
@@ -108,11 +130,6 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       <div class="emo-self" id="myPop" aria-hidden="true"></div>
       <div class="panel" id="me"></div>
     </div>
-
-    <details class="howto">
-      <summary data-i18n="howto"></summary>
-      <div class="howtoHtml"></div>
-    </details>
   </section>
 
   <section id="final" class="panel final hidden">
@@ -120,7 +137,7 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
     <p class="muted" data-i18n="endSub"></p>
     <table class="board" id="board"></table>
     <div class="final-act">
-      <button class="btn pri" id="again" data-i18n="playAgain"></button>
+      <button class="btn pri big-btn" id="again" data-i18n="playAgain"></button>
       <button class="btn" id="backMenu" data-i18n="menu"></button>
     </div>
   </section>
