@@ -418,7 +418,11 @@
   // ---------- hasil ronde ----------
   function renderResult() {
     var box = $('result'), r = game.result;
-    if (game.phase !== 'result' || !r) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    if (game.phase !== 'result' || !r) { box.classList.add('hidden'); box.innerHTML = ''; ui.resultKey = ''; return; }
+    // Gambar sekali per hasil, supaya animasi terlempar tidak mulai ulang saat layar digambar lagi.
+    var rkey = game.round + '|' + r.kind + '|' + I.lang;
+    if (rkey === ui.resultKey && !box.classList.contains('hidden')) return;
+    ui.resultKey = rkey;
     var stamp, scls = '', text, big = '';
     if (r.kind === 'proof') {
       var a = esc(nm(r.accuser)), t = esc(nm(r.accused));
@@ -438,7 +442,18 @@
     var last = game.round >= game.totalRounds;
     // Online: ronde lanjut sendiri dari server, jadi tidak ada tombol.
     var nextBtn = net.mode === 'solo' ? '<button class="btn" id="next">' + T(last ? 'finish' : 'next') + '</button>' : '';
-    box.innerHTML = '<div class="file"><div class="stamp' + scls + '">' + T(stamp) + '</div>' +
+    // Panggung kecil: yang dapat kartu terlempar berputar ke luar, yang menang di tudingan melompat senang.
+    var losers = r.gains.map(function (g) { return g.pid; }), stage = '';
+    if (losers.length) {
+      var winner = null;
+      if (r.kind === 'proof') winner = losers.indexOf(r.accuser) >= 0 ? r.accused : r.accuser;
+      stage = '<div class="stage" aria-hidden="true">' +
+        (winner != null ? '<div class="st-win">' + avatar(winner) + '</div>' : '') +
+        losers.map(function (p, i) {
+          return '<div class="st-out' + (winner != null ? '' : ' solo') + '" style="--d:' + (0.45 + i * 0.18) + 's;--y:' + (i * 14 - (losers.length - 1) * 7) + 'px">' + avatar(p) + '</div>';
+        }).join('') + '</div>';
+    }
+    box.innerHTML = '<div class="file">' + stage + '<div class="stamp' + scls + '">' + T(stamp) + '</div>' +
       (big ? '<div class="expr-big">' + big + '</div>' : '') +
       '<p>' + text + '</p>' + (gains.length ? '<div class="gains">' + gains.join('') + '</div>' : '') + sol +
       '<div class="row">' + nextBtn + '<small id="autoNext"></small></div></div>';
@@ -455,6 +470,26 @@
         '<td>' + (s.tag ? T(s.tag) : '') + '</td><td class="n">' + s.penalty + '</td></tr>';
     });
     $('board').innerHTML = h;
+    renderPodium();
+  }
+
+  // Pemenang berdiri di atas, konfeti jatuh sekali. Digambar sekali per akhir game.
+  var CONFETTI = ['#ffd23f', '#ff4d4d', '#3f6ff0', '#33b85c', '#f28a2e', '#9fe3f5'];
+  function renderPodium() {
+    var el = $('podium');
+    var wins = game.standings.filter(function (s) { return s.tag === 'winner'; });
+    var key = wins.map(function (s) { return s.id; }).join(',') + '|' + game.standings.length + '|' + I.lang;
+    if (key === ui.podiumKey) return;
+    ui.podiumKey = key;
+    if (!wins.length) { el.innerHTML = ''; return; }
+    var h = '<div class="confetti">';
+    for (var i = 0; i < 22; i++) {
+      h += '<i style="left:' + ((i * 37) % 100) + '%;--d:' + ((i % 7) * 0.18).toFixed(2) + 's;--r:' + ((i % 2) ? 1 : -1) * (300 + i * 20) + 'deg;background:' + CONFETTI[i % CONFETTI.length] + '"></i>';
+    }
+    h += '</div>' + wins.map(function (s) {
+      return '<div class="champ"><div class="ava">' + avatar(s.id) + '</div><b>' + esc(nm(s.id)) + '</b></div>';
+    }).join('');
+    el.innerHTML = h;
   }
 
   // ---------- lobby online ----------
@@ -673,6 +708,18 @@
     ui.prevPen = game.players.map(function (p) { return p.penalty; });
   }
 
+  /** Layar kilat "Tudingan!": penuding masuk dari kiri, yang dituding dari kanan lalu bergetar. Tidak menghalangi klik. */
+  function splashAccuse() {
+    var el = $('splash'), a = game.accuser, t = game.accused;
+    if (!el || a == null || t == null) return;
+    el.innerHTML = '<div class="splash-band"><div class="sp-char sp-a">' + avatar(a) + '</div><b>' + T('splashAccuse') + '</b>' +
+      '<div class="sp-char sp-t">' + avatar(t) + '</div></div>' +
+      '<div class="splash-sub">' + esc(T('botAccused', { a: nm(a), t: nm(t) })) + '</div>';
+    el.classList.remove('hidden', 'play'); void el.offsetWidth; el.classList.add('play');
+    clearTimeout(ui.splashT);
+    ui.splashT = setTimeout(function () { el.classList.add('hidden'); el.classList.remove('play'); el.innerHTML = ''; }, 1900);
+  }
+
   /** Giliran kamu (menuding atau membuktikan): geser layar supaya panelmu terlihat, penting di HP. */
   function showMe() {
     setTimeout(function () {
@@ -685,7 +732,7 @@
 
   // ---------- kejadian dari sesi ----------
   function onNet(type, d) {
-    if (type === 'newgame') { ui.lastRound = -1; ui.prevPen = [0, 0, 0, 0]; ui.seatKey = ''; ui.menuMsg = ''; }
+    if (type === 'newgame') { ui.podiumKey = ''; ui.resultKey = ''; ui.lastRound = -1; ui.prevPen = [0, 0, 0, 0]; ui.seatKey = ''; ui.menuMsg = ''; }
     if (type === 'round') { ui.calc = []; ui.err = null; ui.log = T('log_start', { r: game.round }); }
     if (type === 'toggle') {
       ui.log = T(d.on ? 'log_on' : 'log_off', { n: nm(d.pid) });
@@ -698,11 +745,13 @@
       ui.log = T('botAccused', { a: nm(game.accuser), t: nm(game.accused) });
       bubble(game.accuser, I.pick('quip_accuse'));
       setTimeout(function () { bubble(game.accused, I.pick('quip_accused')); }, 500);
-      S.alarm();
+      splashAccuse();
+      S.meeting();
     }
     if (type === 'result') {
       var r = game.result;
       S.stamp();
+      if (r && r.kind !== 'pass' && r.gains.length) setTimeout(S.whoosh, 450);
       if (r && r.kind === 'proof') {
         bubble(r.accused, I.pick(r.success ? 'quip_ok' : 'quip_fail'));
         var humanLost = r.gains.some(function (g) { return g.pid === game.you; });
@@ -719,7 +768,7 @@
     }
     if (type === 'replaced') ui.log = T('log_replaced', { n: nm(d.pid) });
     if (type === 'out') ui.log = T('log_out', { n: nm(d.pid) });
-    if (type === 'emote') showEmote(d.pid, d.id);
+    if (type === 'emote') { showEmote(d.pid, d.id); S.pop(); }
     if (type === 'reconnecting') { ui.reconnecting = true; renderNet(); }
     if (type === 'reconnected') { ui.reconnecting = false; renderNet(); }
     if (type === 'disconnected') {

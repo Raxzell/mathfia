@@ -16,6 +16,8 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
 <body>
 <div class="net-banner hidden" id="netBanner" role="alert"></div>
 <!-- Lembar dinamis (pilih tokoh) -->
+<!-- Layar kilat saat tudingan. Hanya hiasan: teksnya juga diumumkan lewat #banner. -->
+<div class="splash hidden" id="splash" aria-hidden="true"></div>
 <div class="overlay hidden" id="overlay"><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
 <!-- Lembar pengaturan: isinya tetap di halaman, hanya ditampilkan saat ikon roda gigi / menu ditekan -->
 <div class="overlay hidden" id="optsOverlay">
@@ -135,6 +137,7 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
   <section id="final" class="panel final hidden">
     <div class="stamp big" data-i18n="endTitle"></div>
     <p class="muted" data-i18n="endSub"></p>
+    <div class="podium" id="podium" aria-hidden="true"></div>
     <table class="board" id="board"></table>
     <div class="final-act">
       <button class="btn pri big-btn" id="again" data-i18n="playAgain"></button>
