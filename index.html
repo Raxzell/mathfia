@@ -65,8 +65,8 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
     <div class="menu-main" id="menuMain">
       <!-- Profil: tokoh dan nama. Satu-satunya tempat mengubah keduanya di luar lobby. -->
       <button class="profile" id="profile" data-open="profile"></button>
-      <button class="btn pri start" id="start"><span data-i18n="playSolo"></span><small id="startSpeed"></small></button>
-      <button class="btn start alt" id="goOnline"><span data-i18n="playOnline"></span><small data-i18n="playOnlineSub"></small></button>
+      <button class="btn pri start" id="start" data-i18n="playSolo"></button>
+      <button class="btn start alt" id="goOnline" data-i18n="playOnline"></button>
       <div class="menu-foot">
         <button class="foot-btn" id="openHowto" data-open="howto"><span data-icon="book"></span><span data-i18n="howto"></span></button>
         <button class="foot-btn" id="fbMenu" data-open="feedback"><span data-icon="chat"></span><span data-i18n="fb_openShort"></span></button>
@@ -109,7 +109,6 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
             <span class="tx"><b data-i18n="useCode"></b><small data-i18n="useCodeSub"></small></span>
           </button>
         </div>
-        <label class="chk listed-chk"><input type="checkbox" id="listed"><span data-i18n="listedLabel"></span></label>
       </div>
 
       <div class="on-view hidden" id="onFind">
@@ -146,15 +145,13 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
     </div>
     <p class="muted" id="lobbyInfo"></p>
     <div class="case-board" id="lobbyNames"></div>
+    <div class="room-sum" id="roomSum" aria-label="Room"></div>
     <div class="lobby-act">
       <button class="btn pri big-btn hidden" id="startRoom" data-i18n="startRoom"></button>
       <button class="btn big-btn" id="share"><span data-icon="share"></span><span data-i18n="share"></span></button>
+      <button class="btn big-btn" id="openRoomSet"></button>
     </div>
     <p class="muted wait-host hidden" id="waitHost" data-i18n="waitHost"></p>
-    <details class="room-set" id="roomSet">
-      <summary><span data-i18n="roomSettings"></span> <small id="setSummary"></small></summary>
-      <div class="settings" id="lobbySettings"></div>
-    </details>
     <div class="online-msg ok" id="lobbyMsg" role="status"></div>
     <button class="link-btn" id="lobbyLeave" data-i18n="leaveRoom"></button>
   </section>

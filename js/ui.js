@@ -175,7 +175,9 @@
   function charSvg(k) {
     return '<svg viewBox="0 0 64 64" aria-hidden="true"><g class="bean">' + CHARS[k % CHARS.length]() + '</g></svg>';
   }
-  // Nama tokoh dan asal ceritanya (kunci i18n untuk asal).
+  /** Nama tokoh sesuai bahasa. Nama makhluk cerita rakyat tetap, tokoh Mathfia diterjemahkan. */
+  function charName(k) { return T('char_' + k); }
+  // Asal ceritanya (kunci i18n untuk asal). Nama tampil lewat charName().
   var CHAR_INFO = [
     ['Kitsune', 'org_jp'], ['Tanuki', 'org_jp'], ['Babi Ngepet', 'org_id'], ['Kelpie', 'org_sc'], ['Selkie', 'org_ie'],
     ['Nagual', 'org_mx'], ['Kartu', 'org_mf'], ['Mochi', 'org_mf'], ['Topeng', 'org_mf']
@@ -250,6 +252,7 @@
         '<div><div class="name">' + esc(p.name || '') + '</div>' +
         '<span class="lamp" id="lamp' + i + '"><i></i><span></span></span></div>' +
         '<div class="pen" id="penw' + i + '"><b id="pen' + i + '">0</b><em>' + T('penalty') + '</em></div>' +
+        '<span class="acc-chip hidden" id="chip' + i + '"></span>' +
         '</div>';
     });
     var box = $('bots');
@@ -288,6 +291,17 @@
       lamp.lastChild.textContent = T(p.on ? 'on' : 'off');
       $('pen' + i).textContent = p.penalty;
       bumpPen($('penw' + i), i);
+      // Kamu yang menuding: kartu pemain yang boleh dituding jadi tombol (ketuk, atau Enter/Spasi).
+      var canPick = isCand && game.accuser === game.you;
+      if (canPick) {
+        el.setAttribute('data-pick', i); el.setAttribute('role', 'button'); el.setAttribute('tabindex', '0');
+        el.setAttribute('aria-label', T('accuseBtn', { n: p.name }));
+      } else {
+        el.removeAttribute('data-pick'); el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-label');
+      }
+      var chip = $('chip' + i);
+      chip.classList.toggle('hidden', !canPick);
+      if (canPick) chip.textContent = T('accuseChip');
     });
   }
 
@@ -386,11 +400,6 @@
       '<button class="sw' + (me.on ? ' is-on' : '') + '" role="switch" aria-checked="' + me.on + '" id="sw"' + (canToggle ? '' : ' disabled') + '>' +
       '<span class="track"><span class="knob"></span></span>' +
       '<span class="sw-txt"><b>' + T(me.on ? 'meOn' : 'meOff') + '</b><small>' + T(canToggle ? 'meHint' : 'meLocked') + '</small></span></button></div>';
-    if (ph === 'pick' && game.accuser === game.you) {
-      h += '<div class="sub"><b>' + T('pickTitle') + '</b><p>' + T('pickHint') + '</p><div class="pick">' +
-        game.candidates.map(function (id) { return '<button class="btn danger" data-pick="' + id + '">' + T('accuseBtn', { n: esc(nm(id)) }) + '</button>'; }).join('') +
-        '</div></div>';
-    }
     if (humanProving()) h += '<div class="sub">' + renderCalc() + '</div>';
     if (net.mode === 'online') {
       // Satu tombol emote. Empat pilihannya baru muncul saat tombol itu ditekan.
@@ -412,7 +421,7 @@
   function renderBanner() {
     var b = $('banner'), ph = game.phase, h = '', info = false;
     if (ph === 'pick') {
-      if (game.accuser === game.you) h = '<b>' + T('pickTitle') + '</b>';
+      if (game.accuser === game.you) h = '<b>' + T('pickTitle') + '</b><span>' + T('pickHint') + '</span>';
       else { h = '<b>' + T('botPicking', { n: esc(nm(game.accuser)) }) + '</b>'; info = true; }
     } else if (ph === 'prove') {
       if (game.accused === game.you) h = '<b>' + T('accusedYou', { a: esc(nm(game.accuser)) }) + '</b><span>' + T('accusedYouHint') + '</span>';
@@ -504,19 +513,19 @@
 
   function renderLobby() {
     var names = game.lobbyNames || [];
-    $('lobbyInfo').textContent = T('lobbyWait', { k: names.length, n: game.need });
+    // Bot ikut dihitung: kursi total = kursi manusia + bot, dan bot sudah "datang" sejak awal.
+    $('lobbyInfo').textContent = T('lobbyWait', { k: names.length + (game.bots || 0), n: game.need + (game.bots || 0) });
     $('lobbyCode').textContent = game.code;
     $('lobbyKind').textContent = T(game.listed ? 'kindPublic' : 'kindPrivate');
     $('lobbyMsg').textContent = ui.lobbyMsg ? T(ui.lobbyMsg) : '';
     renderBoard();
-    renderSettings();
     var isHost = game.host === game.you;
+    renderRoomSummary();
+    $('openRoomSet').textContent = T(isHost ? 'settings' : 'viewSettings');
     $('startRoom').classList.toggle('hidden', !isHost);
     $('startRoom').disabled = !game.canStart;
     $('waitHost').classList.toggle('hidden', isHost);
-    // Ringkasan pengaturan di judul lipatan, jadi isinya terlihat tanpa membuka.
-    var st = game.settings;
-    $('setSummary').textContent = st ? [T('speed_' + st.speed), T('sumDecks', { k: st.decks }), T('sumSeats', { k: st.seats }), T('sumBots', { k: st.bots })].join(' · ') : '';
+    refreshRoomSheet();
   }
 
   var BOT_NAMES = ['Bot A', 'Bot B', 'Bot C'];
@@ -567,40 +576,123 @@
     $('lobbyNames').className = 'case-board n' + n;
   }
 
-  /** Pengaturan room: tuan rumah bisa mengubah, pemain lain hanya melihat. */
-  function renderSettings() {
-    var st = game.settings, el = $('lobbySettings');
+  // ---------- pengaturan room: lembar berisi kartu pilihan ----------
+  // Tuan rumah mengubah, pemain lain hanya melihat (kartu mati). Perubahan langsung dikirim ke server
+  // dan dikembalikan lewat state lobby, jadi semua pemain melihat nilai yang sama.
+  var PRESET_SEC = [120, 90, 45];       // sama dengan tingkat solo: Santai, Normal, Cepat
+  var SEC_MIN = 20, SEC_MAX = 180;      // harus sama dengan server/room.js
+  ui.customTime = false;
+
+  /** "1 bot" / "2 bots" (Inggris membedakan satu dan banyak). */
+  function botsText(n) { return n === 1 ? T('rs_oneBot') : T('rs_nBots', { n: n }); }
+
+  /** Ringkasan satu baris di lobby: waktu, pemain, bot, ronde, siapa yang bisa lihat. */
+  function renderRoomSummary() {
+    var st = game.settings, el = $('roomSum');
+    if (!el) return;
     if (!st) { el.innerHTML = ''; return; }
-    var isHost = game.host === game.you, h = '';
-    function group(key, label, opts, cur) {
-      var s = '<div class="opt-group"><span class="opt-l">' + label + '</span><div class="opt-row">';
-      opts.forEach(function (o) {
-        s += '<button class="opt" data-set="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (String(cur) === String(o[0])) + '"' + (isHost ? '' : ' disabled') + '>' + o[1] + '</button>';
-      });
-      return s + '</div></div>';
-    }
-    var maxBots = Math.min(3, 3); // 0..3, dibatasi server: bot paling banyak kursi - 1
-    var botOpts = []; for (var b = 0; b <= maxBots; b++) botOpts.push([b, String(b)]);
-    h += group('speed', T('setSpeed'), [['relax', T('speed_relax') + ' 120'], ['normal', T('speed_normal') + ' 90'], ['fast', T('speed_fast') + ' 45']], st.speed);
-    h += group('decks', T('setDecks'), [[1, '1 · 13'], [2, '2 · 26'], [3, '3 · 39']], st.decks);
-    h += group('seats', T('setSeats'), [[2, '2'], [3, '3'], [4, '4']], st.seats);
-    h += group('bots', T('setBots'), botOpts, st.bots);
-    h += group('leaveMode', T('setLeave'), st.bots > 0 ? [['bot', T('leave_bot')], ['continue', T('leave_continue')]] : [['continue', T('leave_continue')]], st.leaveMode);
-    h += group('listed', T('setVisible'), [['true', T('kindPublic')], ['false', T('kindPrivate')]], st.listed);
-    if (!isHost) h += '<div class="opt-note">' + T('hostOnly') + '</div>';
-    el.innerHTML = h;
+    var chips = [
+      st.seconds + ' ' + T('sec'),
+      T(st.seats === 2 ? 'rs_1v1' : 'rs_nPlayers', { n: st.seats }),
+      st.bots ? botsText(st.bots) : '',
+      T('rs_rounds', { n: st.decks * 13 }),
+      T(game.listed ? 'kindPublic' : 'kindPrivate')
+    ].filter(Boolean);
+    el.innerHTML = chips.map(function (c) { return '<span class="rs-chip">' + esc(c) + '</span>'; }).join('');
   }
 
-  function sendSetting(key, raw) {
+  function roomSetHtml() {
+    var st = game.settings;
+    if (!st) return '';
+    var isHost = game.host === game.you, dis = isHost ? '' : ' disabled';
+    var humans = (game.lobbyPlayers || []).length;
+    var custom = ui.customTime || PRESET_SEC.indexOf(st.seconds) < 0;
+    function card(key, val, big, small, on, off) {
+      return '<button class="rs-card" data-set="' + key + '" data-val="' + val + '" role="radio" aria-checked="' + !!on + '"' + (isHost && !off ? '' : ' disabled') + '>' +
+        '<b>' + big + '</b><small>' + small + '</small></button>';
+    }
+    function group(label, cards, extra) {
+      return '<div class="rs-group"><div class="rs-label">' + label + '</div><div class="rs-cards" role="radiogroup" aria-label="' + esc(label) + '">' + cards + '</div>' + (extra || '') + '</div>';
+    }
+    var h = '';
+    // Waktu mengamati: tiga pilihan siap pakai + waktu sendiri
+    var t = ['speed_relax', 'speed_normal', 'speed_fast'];
+    var tc = PRESET_SEC.map(function (s, i) { return card('seconds', s, s + '<i>' + T('sec') + '</i>', T(t[i]), !custom && st.seconds === s); }).join('');
+    tc += card('customTime', 1, ICON.pencil, T('rs_custom'), custom);
+    var step = custom ? '<div class="rs-step"><button class="icon-btn" data-step="-5" aria-label="-5"' + dis + '>&minus;</button>' +
+      '<label class="rs-num"><input id="secInput" type="number" inputmode="numeric" min="' + SEC_MIN + '" max="' + SEC_MAX + '" value="' + st.seconds + '"' + dis + ' aria-label="' + T('rs_time') + '"><span>' + T('sec') + '</span></label>' +
+      '<button class="icon-btn" data-step="5" aria-label="+5"' + dis + '>+</button></div><div class="rs-hint">' + T('rs_range', { a: SEC_MIN, b: SEC_MAX }) + '</div>' : '';
+    h += group(T('rs_time'), tc, step);
+    // Jumlah pemain (total, manusia + bot). 2 = satu lawan satu.
+    // Kartu yang bikin manusia di lobby tidak muat dimatikan dulu (bot ikut turun kalau kursi dikurangi).
+    var pc = [2, 3, 4].map(function (n) {
+      var cap = n - Math.min(st.bots, n - 1);
+      return card('seats', n, n, n === 2 ? T('rs_1v1') : T('rs_nPlayers', { n: n }), st.seats === n, cap < humans);
+    }).join('');
+    h += group(T('rs_players'), pc);
+    var bc = [0, 1, 2, 3].map(function (b) {
+      var seats = Math.max(st.seats, b + 1), cap = seats - b;
+      return card('bots', b, b, b === 0 ? T('rs_noBots') : botsText(b), st.bots === b, cap < humans);
+    }).join('');
+    h += group(T('setBots'), bc, '<div class="rs-hint">' + T('rs_split', { h: st.seats - st.bots, b: st.bots }) + '</div>');
+    var dc = [1, 2, 3].map(function (d) { return card('decks', d, d * 13, (d === 1 ? T('rs_oneDeck') : T('rs_decks', { n: d })), st.decks === d); }).join('');
+    h += group(T('rs_length'), dc, '<div class="rs-hint">' + T('rs_lengthHint') + '</div>');
+    // "Diganti bot" hanya masuk akal kalau ada bot. Tanpa bot server memaksa "lanjut tanpa dia".
+    h += group(T('setLeave'), card('leaveMode', 'bot', T('leave_bot'), st.bots === 0 ? T('rs_needBot') : '', st.leaveMode === 'bot', st.bots === 0) +
+      card('leaveMode', 'continue', T('leave_continue'), '', st.leaveMode === 'continue'));
+    h += group(T('setVisible'), card('listed', 'false', T('kindPrivate'), T('rs_privateDesc'), !st.listed) + card('listed', 'true', T('kindPublic'), T('rs_publicDesc'), !!st.listed));
+    h += '<p class="fb-err" id="roomSetMsg" role="alert">' + (ui.roomMsg ? T(ui.roomMsg) : '') + '</p>';
+    if (!isHost) h += '<p class="rs-hint center">' + T('hostOnly') + '</p>';
+    return '<div class="rs">' + h + '</div>';
+  }
+
+  /** Gambar ulang lembar tanpa kehilangan posisi gulir dan fokus. Dipakai saat state lobby berubah. */
+  function refreshRoomSheet() {
+    if (ui.sheet !== 'roomset') return;
+    var el = $('sheet'), a = document.activeElement, top = el.scrollTop, sel = '';
+    if (a && el.contains(a)) {
+      if (a.id === 'secInput') return; // tuan rumah sedang mengetik. Jangan timpa isinya.
+      if (a.hasAttribute('data-set')) sel = '[data-set="' + a.getAttribute('data-set') + '"][data-val="' + a.getAttribute('data-val') + '"]';
+      else if (a.hasAttribute('data-step')) sel = '[data-step="' + a.getAttribute('data-step') + '"]';
+    }
+    renderSheet();
+    el.scrollTop = top;
+    var f = sel && el.querySelector(sel + ':not(:disabled)');
+    if (f) f.focus();
+  }
+
+  function roomMsg(key) {
+    ui.roomMsg = key;
+    var m = $('roomSetMsg');
+    if (m) m.textContent = key ? T(key) : '';
+    clearTimeout(ui.roomMsgT);
+    if (key) ui.roomMsgT = setTimeout(function () { ui.roomMsg = ''; var m2 = $('roomSetMsg'); if (m2) m2.textContent = ''; }, 3500);
+  }
+
+  function sendSeconds(n) {
+    n = Math.round(n);
+    if (!isFinite(n)) { refreshRoomSheet(); return; }
+    n = Math.max(SEC_MIN, Math.min(SEC_MAX, n));
+    sendSetting('seconds', n, true);
+  }
+
+  /** keepCustom: pilihan waktu sendiri tetap terbuka walau angkanya kebetulan sama dengan pilihan siap pakai. */
+  function sendSetting(key, raw, keepCustom) {
     if (game.host !== game.you || !net.settings) return;
     var st = game.settings, patch = {}, v;
-    if (key === 'speed' || key === 'leaveMode') v = raw;
+    if (key === 'customTime') { ui.customTime = true; refreshRoomSheet(); return; }
+    if (key === 'seconds') ui.customTime = !!keepCustom;
+    if (key === 'leaveMode') v = raw;
     else if (key === 'listed') v = raw === 'true';
     else v = parseInt(raw, 10);
     patch[key] = v;
     if (key === 'seats' && st.bots > v - 1) patch.bots = v - 1;
     if (key === 'bots' && v > st.seats - 1) patch.seats = v + 1;
-    net.settings(patch, function (r) { if (!r.ok) flash($('lobbyMsg'), T('set_' + r.error) !== 'set_' + r.error ? 'set_' + r.error : 'set_bad'); });
+    net.settings(patch, function (r) {
+      if (r.ok) { roomMsg(''); return; }
+      var k = 'set_' + r.error;
+      roomMsg(T(k) !== k ? k : 'set_bad');
+    });
   }
 
   // ---------- jam ----------
@@ -651,8 +743,6 @@
           '<span class="lv-time">' + (SPEEDS[LEVELS[k]] / 1000) + '<small>' + T('sec') + '</small></span></button>';
       }).join('');
     }
-    // Tombol main solo menunjukkan tingkat terakhir, jadi pemain tahu tanpa membuka layar berikutnya.
-    $('startSpeed').textContent = T('lvl_' + level) + ' · ' + (SPEEDS[speed] / 1000) + ' ' + T('sec');
   }
   function setLevel(k) {
     if (!LEVELS[k]) return;
@@ -705,7 +795,7 @@
       for (var i = 0; i < need; i++) seats += '<i' + (i < +r.count ? ' class="on"' : '') + '></i>';
       h += '<div class="room-row"><span class="ava room-ava">' + charSvg(hc) + '</span>' +
         '<span class="room-txt"><b class="room-host">' + esc(r.host) + '</b>' +
-        '<small><span class="room-code">' + esc(r.code) + '</span> · ' + (r.speed ? T('speed_' + r.speed) + ' · ' : '') +
+        '<small><span class="room-code">' + esc(r.code) + '</span> · ' + (r.seconds ? (+r.seconds) + ' ' + T('sec') + ' · ' : '') +
         '<span class="room-count">' + (+r.count) + '/' + need + '</span> ' + T('roomsPlayers') + '</small></span>' +
         '<span class="room-seats" aria-hidden="true">' + seats + '</span>' +
         '<button class="btn pri" data-room="' + esc(r.code) + '" aria-label="' + esc(T('joinRoom') + ' ' + r.host + ' ' + r.code) + '">' + T('joinRoom') + '</button></div>';
@@ -834,6 +924,7 @@
   function renderAll() {
     var ph = game.phase;
     renderNet();
+    if (ui.sheet === 'roomset' && ph !== 'lobby') closeSheet(); // game mulai atau keluar dari room: pengaturan ditutup
     if (ph === 'idle') { showScreen('menu'); renderMenuMsg(); return; }
     if (ph === 'lobby') { showScreen('lobby'); renderLobby(); syncCharSheet(); return; }
     if (ui.sheet === 'profile' && net.mode === 'online' && ph !== 'idle') closeSheet(); // game mulai: tokoh tidak bisa diganti lagi
@@ -987,7 +1078,8 @@
     ui.menuMsg = 'onlineConnecting'; ui.menuVars = null; ui.lobbyMsg = '';
     renderMenuMsg();
     lockOnline(true);
-    o.connect(nick, { mode: mode, code: code, listed: $('listed').checked, char: curChar() }, function (err) {
+    // Room baru selalu pribadi. Tuan rumah bisa membukanya untuk umum di pengaturan room (lobby).
+    o.connect(nick, { mode: mode, code: code, listed: false, char: curChar() }, function (err) {
       lockOnline(false);
       if (err) {
         var key = err === 'file' ? 'onlineFile' : err === 'noserver' ? 'onlineNoServer' : 'join_' + err;
@@ -1098,10 +1190,12 @@
       CHARS.forEach(function (f, k) {
         var dis = taken.indexOf(k) >= 0;
         h += '<button class="char-opt" data-char="' + k + '" aria-pressed="' + (k === cur) + '"' + (dis ? ' disabled' : '') + '>' +
-          '<div class="ava">' + charSvg(k) + '</div><b>' + CHAR_INFO[k][0] + '</b><small>' + T(CHAR_INFO[k][1]) + '</small></button>';
+          '<div class="ava">' + charSvg(k) + '</div><b>' + charName(k) + '</b><small>' + T(CHAR_INFO[k][1]) + '</small></button>';
       });
       h += '</div>';
       if (!inLobby) h += '<div class="fb-act prof-act"><button class="btn pri big-btn" id="profSave">' + T('save') + '</button></div>';
+    } else if (ui.sheet === 'roomset') {
+      h = sheetHead('roomSettings') + roomSetHtml();
     } else if (ui.sheet === 'feedback') {
       h = sheetHead('fb_title') + feedbackForm();
     } else if (ui.sheet === 'feedbackDone') {
@@ -1291,6 +1385,7 @@
   // Satu pendengar untuk lembar: bintang, cabang developer, isian "lainnya", kirim.
   $('sheet').addEventListener('change', function (e) {
     var t = e.target;
+    if (t && t.id === 'secInput' && ui.sheet === 'roomset') { sendSeconds(parseInt(t.value, 10)); return; }
     if (!t || ui.sheet !== 'feedback') return;
     if (t.name === 'rating') {
       var v = +t.value;
@@ -1321,7 +1416,7 @@
     ui.sheetFrom = document.activeElement; ui.sheet = kind; ui.pendingChar = null;
     if (kind === 'profile') { if (store) store.setItem('g24_seenProfile', '1'); renderProfile(); }
     renderSheet();
-    var f = $('profName') || $('sheet').querySelector('[aria-pressed="true"], button');
+    var f = $('profName') || $('sheet').querySelector('[aria-pressed="true"], [aria-checked="true"], button');
     if (f) f.focus();
   }
   function closeSheet() {
@@ -1339,7 +1434,7 @@
     var k = curChar(), n = myName(), seen = store && store.getItem('g24_seenProfile') === '1';
     var inner = '<span class="ava">' + charSvg(k) + '</span>' +
       '<span class="prof-txt"><small>' + T('yourProfile') + '</small><b>' + (n ? esc(n) : T('noName')) + '</b>' +
-      '<small>' + CHAR_INFO[k][0] + ' · ' + T(CHAR_INFO[k][1]) + '</small></span>' +
+      '<small>' + charName(k) + ' · ' + T(CHAR_INFO[k][1]) + '</small></span>' +
       '<span class="prof-edit">' + ICON.pencil + '<span>' + T('editProfile') + '</span></span>';
     // Di layar online profil jadi tombol kecil (pil) di pojok kanan atas.
     var pill = '<span class="ava">' + charSvg(k) + '</span><b>' + (n ? esc(n) : T('noName')) + '</b>' + ICON.pencil;
@@ -1347,7 +1442,7 @@
       var el = $(id);
       if (!el) return;
       el.innerHTML = id === 'profileMini' ? pill : inner;
-      el.setAttribute('aria-label', T('profileTitle') + ': ' + (n || T('noName')) + ', ' + CHAR_INFO[k][0]);
+      el.setAttribute('aria-label', T('profileTitle') + ': ' + (n || T('noName')) + ', ' + charName(k));
       el.classList.toggle('fresh', !seen); // belum pernah dibuka: tombol Ubah berdenyut pelan
       el.classList.toggle('noname', !n);
     });
@@ -1442,6 +1537,9 @@
   }
 
   document.addEventListener('click', function (e) {
+    // Tuding: ketuk kartu pemain yang boleh dituding (hanya ada saat kamu yang terakhir belum menyala).
+    var pk = e.target.closest('[data-pick]');
+    if (pk) { S.click(); net.pick(+pk.getAttribute('data-pick')); return; }
     var tap = e.target.closest('[data-tap]');
     if (tap && humanProving()) {
       var ci = +tap.getAttribute('data-tap'), c = game.cards[ci];
@@ -1495,6 +1593,8 @@
     if (b.id === 'soloGo') { S.click(); ui.soloOpen = false; startSolo(); return; }
     if (b.id === 'soloBack') { S.click(); setSoloOpen(false); return; }
     if (b.hasAttribute('data-set')) { S.click(); sendSetting(b.getAttribute('data-set'), b.getAttribute('data-val')); return; }
+    if (b.hasAttribute('data-step')) { S.click(); sendSeconds((game.settings ? game.settings.seconds : 90) + parseInt(b.getAttribute('data-step'), 10)); return; }
+    if (b.id === 'openRoomSet') { S.click(); ui.roomMsg = ''; openSheet('roomset'); return; }
     if (b.id === 'startRoom') {
       S.click();
       net.startRoom(function (r) { if (!r.ok) flash($('lobbyMsg'), T('start_' + r.error) !== 'start_' + r.error ? 'start_' + r.error : 'set_bad'); });
@@ -1547,6 +1647,7 @@
   // Keyboard: angka/operator saat pembuktian, spasi = saklar
   document.addEventListener('keydown', function (e) {
     if (ui.sheet) {
+      if (e.key === 'Enter' && e.target.id === 'secInput') { e.preventDefault(); sendSeconds(parseInt(e.target.value, 10)); return; }
       if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
       else if (e.key === 'Enter' && e.target.id === 'profName') { e.preventDefault(); saveProfile(); }
       else if (ui.sheet === 'tutorial' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); tutGo(ui.tutStep + (e.key === 'ArrowRight' ? 1 : -1)); }
@@ -1561,6 +1662,8 @@
     }
     if (!$('optsOverlay').classList.contains('hidden')) { if (e.key === 'Escape') { e.preventDefault(); closeOpts(); } return; }
     if (e.key === 'Escape' && ui.emoteOpen) { ui.emoteOpen = false; renderMe(); return; }
+    // Kartu pemain yang bisa dituding bisa dipilih lewat keyboard
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.hasAttribute && e.target.hasAttribute('data-pick')) { e.preventDefault(); e.target.click(); return; }
     if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
     if (humanProving()) {
       var k = e.key;

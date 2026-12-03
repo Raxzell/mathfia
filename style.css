@@ -159,9 +159,9 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--lamp); ou
 .deck-info { text-align: center; margin-top: 16px; font: .78rem var(--fT); color: var(--mute); letter-spacing: .08em; }
 
 /* hasil ronde: map kasus */
-.result { position: absolute; inset: 0; display: grid; place-items: center; padding: 14px; background: rgba(6, 8, 20, .78); animation: fade .25s; z-index: 4; }
+.result { position: fixed; inset: 0; display: grid; place-items: center; padding: 14px; background: rgba(6, 8, 20, .78); animation: fade .25s; z-index: 65; }
 @keyframes fade { from { opacity: 0; } }
-.file { position: relative; width: min(470px, 100%); background: var(--panel2); color: var(--ink); padding: 22px 22px 18px; border-radius: 20px;
+.file { position: relative; width: min(470px, 100%); max-height: calc(100vh - 28px); overflow-y: auto; background: var(--panel2); color: var(--ink); padding: 22px 22px 18px; border-radius: 20px;
   border: 3px solid var(--edge); box-shadow: 0 6px 0 var(--edge); font: .95rem/1.45 var(--fT); text-align: center; animation: pop .35s cubic-bezier(.2, 1.5, .4, 1) both; }
 @keyframes pop { from { transform: scale(.8); opacity: 0; } }
 .file p { margin: 10px 0 0; }
@@ -408,7 +408,6 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--lamp); ou
 .foot-btn:hover { filter: brightness(1.12); }
 .foot-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
 .btn.wide { width: 100%; justify-content: center; }
-.listed-chk { margin-top: 10px; }
 .online-box .or { margin: 18px 0 8px; }
 .room-ava { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #0b0f26; border: 2px solid var(--edge); }
 .room-ava svg { width: 28px; height: 28px; }
@@ -436,8 +435,8 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--lamp); ou
 .lv-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .lv-txt b { font: 1.25rem/1.15 var(--fD); }
 .lv-txt small { font: .82rem/1.3 var(--fT); color: var(--mute); }
-.lv-time { flex: none; font: 1.6rem/1 var(--fD); text-align: right; }
-.lv-time small { display: block; font: .7rem var(--fT); }
+.lv-time { flex: none; display: flex; align-items: baseline; gap: 3px; font: 1.6rem/1 var(--fD); }
+.lv-time small { display: inline; font: .8rem var(--fT); }
 .solo-box .btn.start { margin-top: 18px; }
 
 /* ---------- tahap 5a: latar simbol + adegan meja ---------- */
@@ -626,7 +625,6 @@ body.in-game .bg-syms { opacity: .35; }
 .on-tile .tx { display: flex; flex-direction: column; gap: 2px; }
 .on-tile b { font: 1.45rem/1.1 var(--fD); }
 .on-tile small { font: .85rem var(--fT); opacity: .75; }
-.on-view .listed-chk { margin-top: 18px; justify-content: center; display: flex; }
 .on-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 .on-chip { border: 2px solid var(--edge); border-radius: 999px; padding: 6px 14px; background: var(--panel2); color: var(--ink); font: .95rem var(--fD); box-shadow: 0 3px 0 var(--edge); }
 .on-chip[aria-pressed="true"] { background: var(--lamp); color: var(--paperInk); }
@@ -671,6 +669,41 @@ body.in-game .bg-syms { opacity: .35; }
   .on-view .room-ava svg { width: 38px; height: 38px; }
   .code-cells .cells i { width: 44px; height: 56px; font-size: 1.8rem; line-height: 50px; }
 }
+
+/* ---------- tahap 6: tuding lewat kartu, pengaturan room ---------- */
+.seat[data-pick] { cursor: pointer; transition: transform .1s, background .15s, border-color .15s; }
+.seat[data-pick]:hover, .seat[data-pick]:focus-visible { transform: translateY(-3px); border-color: var(--red); background: #3a1830; }
+.seat[data-pick]:active { transform: translateY(1px); }
+.acc-chip { grid-column: 1 / -1; justify-self: center; font: .85rem/1 var(--fD); color: #fff; background: var(--red); border: 2px solid var(--edge); border-radius: 999px;
+  padding: 5px 12px; box-shadow: 0 3px 0 var(--edge); animation: blink 1.6s infinite; }
+.room-sum { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 14px; }
+.rs-chip { font: .85rem var(--fD); padding: 3px 10px; border: 2px solid var(--edge); border-radius: 999px; background: var(--panel2); color: var(--ink); box-shadow: 0 2px 0 var(--edge); }
+/* gulir mengikuti tema (bukan batang putih bawaan browser) */
+html { scrollbar-color: #2d3566 #0a0d1f; }
+.sheet, .file { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.sheet::-webkit-scrollbar, .file::-webkit-scrollbar { width: 10px; }
+.sheet::-webkit-scrollbar-thumb, .file::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; border: 2px solid var(--panel); }
+.rs { display: grid; gap: 14px; }
+.rs-label { font: 1.05rem var(--fD); margin-bottom: 8px; }
+.rs-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+.rs-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 64px; padding: 8px 6px; text-align: center; color: var(--ink);
+  background: var(--panel2); border: 3px solid var(--edge); border-radius: 14px; box-shadow: 0 4px 0 var(--edge); transition: transform .08s, box-shadow .08s, filter .15s; }
+.rs-card b { font: 1.5rem/1 var(--fD); display: inline-flex; align-items: baseline; gap: 3px; }
+.rs-card b i { font: normal .8rem var(--fT); }
+.rs-card b svg { width: 22px; height: 22px; align-self: center; }
+.rs-card small { font: .78rem/1.2 var(--fT); color: var(--mute); }
+.rs-card small:empty { display: none; }
+.rs-card:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+.rs-card[aria-checked="true"] { background: var(--lamp); color: var(--paperInk); }
+.rs-card[aria-checked="true"] small { color: var(--paperInk); opacity: .8; }
+.rs-card:disabled { cursor: default; }
+.rs-card:disabled:not([aria-checked="true"]) { opacity: .4; }
+.rs-step { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.rs-num { display: flex; align-items: baseline; gap: 6px; font: 1rem var(--fD); }
+.rs-num input { width: 84px; text-align: center; font: 1.6rem/1.2 var(--fD); color: var(--lamp); background: #0b0f26; border: 3px solid var(--edge); border-radius: 12px; padding: 4px 6px; }
+.rs-hint { margin-top: 8px; font: .82rem var(--fT); color: var(--mute); text-align: center; }
+.rs-hint.center { margin-top: 0; }
+@media (max-width: 680px) { .rs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ---------- form masukan ---------- */
 .fb-form { display: grid; gap: 12px; }

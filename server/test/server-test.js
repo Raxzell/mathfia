@@ -243,6 +243,27 @@ function solveTokens(g) {
   ok(w.b.last('state').host === 1 && r3.setSettings('b', { decks: 2 }).ok, 'lobby: tuan rumah putus, pemain tersambung memegang kendali');
 })();
 
+// --- Waktu mengamati sendiri (detik)
+(function () {
+  var t = mk({ seed: 21 }), room = t.room, a = logger();
+  room.join('a', 'Ana', a);
+  room.limited = function () { return false; };
+  ok(room.settings.seconds === 90 && a.last('state').settings.seconds === 90, 'detik: bawaan 90');
+  var bad = [{ seconds: 19 }, { seconds: 181 }, { seconds: 0 }, { seconds: -5 }, { seconds: 45.5 }, { seconds: '60' }, { seconds: null }, { seconds: NaN }, { seconds: Infinity }];
+  ok(bad.every(function (p) { return room.setSettings('a', p).ok === false; }) && room.settings.seconds === 90, 'detik: di luar 20..180, pecahan, teks, NaN ditolak');
+  ok(room.setSettings('a', { seconds: 20 }).ok && room.settings.seconds === 20 && room.settings.speed === 'fast', 'detik: batas bawah 20 (kelompok fast)');
+  ok(room.setSettings('a', { seconds: 180 }).ok && room.settings.speed === 'relax', 'detik: batas atas 180 (kelompok relax)');
+  ok(room.setSettings('a', { seconds: 75 }).ok && room.settings.speed === 'normal' && a.last('state').settings.seconds === 75 && a.last('state').settings.speed === 'normal', 'detik: 75 = normal, lobby menerimanya');
+  ok(room.setSettings('a', { speed: 'fast' }).ok && room.settings.seconds === 45, 'detik: pilihan lama "fast" = 45 detik');
+  ok(room.setSettings('a', { speed: 'relax', seconds: 100 }).ok && room.settings.seconds === 100, 'detik: kalau dua-duanya dikirim, detik yang dipakai');
+  var rm = roomMod.speedOf;
+  ok(rm(105) === 'relax' && rm(104) === 'normal' && rm(61) === 'normal' && rm(60) === 'fast' && rm(120) === 'relax' && rm(90) === 'normal' && rm(45) === 'fast', 'detik: batas kelompok kecepatan');
+  ok(room.setSettings('a', { seconds: 37, seats: 2, bots: 1 }).ok, 'detik: atur 37 detik + 1 bot');
+  room.startBy('a');
+  ok(room.game.observeMs === 37000, 'detik: game memakai 37 detik (' + room.game.observeMs + ' ms)');
+  ok(room.info().seconds === 37 && room.info().speed === 'fast', 'detik: info room memuat detik dan kelompok (37 = fast)');
+})();
+
 // --- Emote
 (function () {
   var t = mk({ seed: 16, observeMs: 20000 }), room = t.room, p = twoHumans(t);
@@ -335,6 +356,9 @@ function sink() { return logger(); }
   ok(m.list().length === 0 && m.roomOf('c1').game.phase === 'idle', 'mgr: penuh, hilang dari daftar, belum mulai');
   ok(m.roomOf('c1').startBy('c1').ok && m.join('c4', '4.4.4.4', r1.code, 'X', sink()).error === 'started', 'mgr: setelah mulai, join ditolak');
   ok(m.join('c6', '6.6.6.6', 'ZZZZZ', 'X', sink()).error === 'notfound' && m.join('c6', '6.6.6.6', 'xx', 'X', sink()).error === 'badcode' && m.join('c6', '6.6.6.6', null, 'X', sink()).error === 'badcode', 'mgr: kode tidak ada / salah bentuk');
+  // 5 huruf/angka yang memuat 0 O 1 I L (tidak mungkin ada) dijawab "tidak ketemu", bukan "salah bentuk"
+  ok(m.join('c7', '7.7.7.7', '1DH21', 'X', sink()).error === 'notfound' && m.join('c7', '7.7.7.7', ' o0il1 ', 'X', sink()).error === 'notfound', 'mgr: kode 5 karakter dengan 1/0/O/I/L = tidak ketemu');
+  ok(m.join('c7', '7.7.7.7', 'AB-12', 'X', sink()).error === 'badcode' && m.join('c7', '7.7.7.7', 'ABCDEF', 'X', sink()).error === 'badcode' && m.join('c7', '7.7.7.7', 12345, 'X', sink()).error === 'badcode', 'mgr: simbol, terlalu panjang, bukan teks = salah bentuk');
 })();
 
 (function () {
@@ -469,7 +493,7 @@ async function socketTest() {
     await waitFor(function () { return last(a) && last(a).phase === 'lobby'; });
     ok(last(a).code === ca.code && last(a).listed === true && last(a).need === 2 && last(a).canStart === false, 'socket: lobby memuat kode, public, belum bisa mulai');
     var listed = JSON.parse((await get('/api/rooms')).body).rooms;
-    ok(listed.length === 1 && listed[0].code === ca.code && Object.keys(listed[0]).sort().join() === 'code,count,host,hostChar,need,speed' && listed[0].speed === 'normal' &&
+    ok(listed.length === 1 && listed[0].code === ca.code && Object.keys(listed[0]).sort().join() === 'code,count,host,hostChar,need,seconds,speed' && listed[0].speed === 'normal' && listed[0].seconds === 90 &&
       Number.isInteger(listed[0].hostChar) && listed[0].hostChar >= 0, 'http: room public tampil, field terbatas (termasuk tokoh tuan rumah)');
     ok((await call(a, 'create', { nickname: 'Ana' })).error === 'joined', 'socket: sudah di room, buat lagi ditolak');
     var bad = await call(b, 'join', { code: 'abc', nickname: 'Budi' });

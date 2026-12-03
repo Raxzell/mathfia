@@ -16,6 +16,9 @@ var GRACE_MS = 45000;                    // jendela reconnect
 var EMOTE_COUNT = 4, EMOTE_COOLDOWN = 3000;
 var CHAR_COUNT = 9;                      // jumlah tokoh di js/ui.js (CHARS)
 var SPEEDS = { relax: 120000, normal: 90000, fast: 45000 };
+var SEC_MIN = 20, SEC_MAX = 180;         // waktu mengamati yang boleh dipilih host (detik)
+/** Kelompok kecepatan untuk daftar room dan saringan: dari detik ke 'relax' / 'normal' / 'fast'. */
+function speedOf(sec) { return sec >= 105 ? 'relax' : sec <= 60 ? 'fast' : 'normal'; }
 var LEAVE_MODES = ['bot', 'continue'];
 var BOTS = [
   { name: 'Bot A', persona: 'honest' },
@@ -63,7 +66,8 @@ function Room(opts) {
   this.forceObserveMs = opts.observeMs || 0; // dipakai tes. Kosong = ikut pengaturan host.
   this.humans = [];  // { name, token, connId, send, hits, graceUntil, gone, lastEmote }
   this.members = {}; // id koneksi -> human
-  this.settings = { speed: 'normal', decks: 1, seats: 2, bots: 0, leaveMode: 'continue' };
+  // seconds = waktu mengamati. speed = kelompoknya, selalu dihitung dari seconds.
+  this.settings = { seconds: 90, speed: 'normal', decks: 1, seats: 2, bots: 0, leaveMode: 'continue' };
   this.game = new this.G.Game({ rng: opts.rng, clock: this.clock, observeMs: this.forceObserveMs || undefined });
   this.game.on(this.onGame.bind(this));
   this.endHandled = false;
@@ -90,7 +94,7 @@ R.joinable = function () { return !this.running() && this.humans.length > 0 && t
 R.info = function () {
   var h = this.host() || this.humans[0];
   var hc = h ? this.seatChars()[this.pidOf(h)] : -1; // tokoh tuan rumah, untuk kartu room di daftar
-  return { code: this.code, host: h ? h.name : '', hostChar: hc, count: this.humans.length, need: this.cap(), speed: this.settings.speed };
+  return { code: this.code, host: h ? h.name : '', hostChar: hc, count: this.humans.length, need: this.cap(), speed: this.settings.speed, seconds: this.settings.seconds };
 };
 
 R.nameTaken = function (n) {
@@ -220,7 +224,10 @@ R.setSettings = function (id, p) {
   if (c.err) return { ok: false, error: c.err };
   if (!p || typeof p !== 'object') return { ok: false, error: 'bad' };
   var s = Object.assign({}, this.settings), listed = this.listed;
-  if (p.speed !== undefined) { if (typeof p.speed !== 'string' || !SPEEDS.hasOwnProperty(p.speed)) return { ok: false, error: 'bad' }; s.speed = p.speed; }
+  // `speed` (pilihan siap pakai) dan `seconds` (detik sendiri). Kalau keduanya dikirim, `seconds` yang dipakai.
+  if (p.speed !== undefined) { if (typeof p.speed !== 'string' || !SPEEDS.hasOwnProperty(p.speed)) return { ok: false, error: 'bad' }; s.seconds = SPEEDS[p.speed] / 1000; }
+  if (p.seconds !== undefined) { if (!inRange(p.seconds, SEC_MIN, SEC_MAX)) return { ok: false, error: 'bad' }; s.seconds = p.seconds; }
+  s.speed = speedOf(s.seconds);
   if (p.decks !== undefined) { if (!inRange(p.decks, 1, 3)) return { ok: false, error: 'bad' }; s.decks = p.decks; }
   if (p.seats !== undefined) { if (!inRange(p.seats, 2, 4)) return { ok: false, error: 'bad' }; s.seats = p.seats; }
   if (p.bots !== undefined) { if (!inRange(p.bots, 0, 3)) return { ok: false, error: 'bad' }; s.bots = p.bots; }
@@ -287,7 +294,7 @@ R.start = function () {
   var self = this, st = this.settings;
   var seats = this.humans.map(function (h) { return { human: true, name: h.name }; });
   for (var i = 0; i < st.bots; i++) seats.push({ human: false, name: BOTS[i].name, persona: BOTS[i].persona });
-  this.game.observeMs = this.forceObserveMs || SPEEDS[st.speed];
+  this.game.observeMs = this.forceObserveMs || st.seconds * 1000;
   this.endHandled = false;
   this.chars = this.seatChars(); // tetap selama game, bot pengganti memakai tokoh kursinya
   this.game.newGame({ seats: seats, decks: st.decks, leaveMode: st.leaveMode });
@@ -349,7 +356,7 @@ R.lobbyState = function (h) {
     players: this.humans.map(function (x, i) { return { name: x.name, connected: x.connId !== null, char: chars[i] }; }),
     botChars: chars.slice(nh),
     taken: this.humans.filter(function (x) { return x !== h && x.char >= 0; }).map(function (x) { return x.char; }),
-    settings: { speed: st.speed, decks: st.decks, seats: st.seats, bots: st.bots, leaveMode: st.leaveMode, listed: this.listed },
+    settings: { speed: st.speed, seconds: st.seconds, decks: st.decks, seats: st.seats, bots: st.bots, leaveMode: st.leaveMode, listed: this.listed },
     canStart: this.humans.length >= 1 && this.humans.length + st.bots >= 2,
     serverNow: this.clock(), code: this.code, listed: this.listed
   };
@@ -394,5 +401,6 @@ R.onGame = function (type, d, g) {
 
 module.exports = {
   Room: Room, cleanTokens: cleanTokens, cleanName: cleanName,
+  SEC_MIN: SEC_MIN, SEC_MAX: SEC_MAX, speedOf: speedOf,
   SPEEDS: SPEEDS, BOTS: BOTS, GRACE_MS: GRACE_MS, EMOTE_COOLDOWN: EMOTE_COOLDOWN, CHAR_COUNT: CHAR_COUNT
 };

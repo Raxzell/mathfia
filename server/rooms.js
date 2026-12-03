@@ -88,11 +88,20 @@ M.create = function (connId, ip, nickname, listed, send) {
   return r;
 };
 
+/**
+ * Kode yang bentuknya 5 huruf atau angka tapi memuat 0, O, 1, I, atau L tidak mungkin ada.
+ * Pemain tidak perlu tahu aturan alfabet itu, jadi jawabannya sama dengan kode yang tidak ditemukan.
+ * 'badcode' hanya untuk isian yang jelas bukan kode (terlalu pendek, panjang, atau berisi simbol).
+ */
+M.badCodeError = function (code) {
+  return typeof code === 'string' && /^[A-Za-z0-9]{5}$/.test(code.trim()) ? 'notfound' : 'badcode';
+};
+
 M.join = function (connId, ip, code, nickname, send) {
   if (this.roomOf(connId)) return { ok: false, error: 'joined' };
   if (this.failLimit.blocked(ip)) return { ok: false, error: 'rate' };
   var c = this.normalize(code);
-  if (!c) { this.failLimit.add(ip); return { ok: false, error: 'badcode' }; }
+  if (!c) { this.failLimit.add(ip); return { ok: false, error: this.badCodeError(code) }; }
   var room = this.rooms[c];
   if (!room) { this.failLimit.add(ip); return { ok: false, error: 'notfound' }; }
   var r = room.join(connId, nickname, send);
@@ -105,7 +114,7 @@ M.resume = function (connId, ip, code, token, send) {
   if (this.roomOf(connId)) return { ok: false, error: 'joined' };
   if (this.failLimit.blocked(ip)) return { ok: false, error: 'rate' };
   var c = this.normalize(code);
-  if (!c) { this.failLimit.add(ip); return { ok: false, error: 'badcode' }; }
+  if (!c) { this.failLimit.add(ip); return { ok: false, error: this.badCodeError(code) }; }
   var room = this.rooms[c];
   if (!room) { this.failLimit.add(ip); return { ok: false, error: 'notfound' }; }
   var r = room.resume(connId, token, send);
