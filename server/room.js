@@ -90,7 +90,7 @@ R.joinable = function () { return !this.running() && this.humans.length > 0 && t
 R.info = function () {
   var h = this.host() || this.humans[0];
   var hc = h ? this.seatChars()[this.pidOf(h)] : -1; // tokoh tuan rumah, untuk kartu room di daftar
-  return { code: this.code, host: h ? h.name : '', hostChar: hc, count: this.humans.length, need: this.cap() };
+  return { code: this.code, host: h ? h.name : '', hostChar: hc, count: this.humans.length, need: this.cap(), speed: this.settings.speed };
 };
 
 R.nameTaken = function (n) {

@@ -469,7 +469,7 @@ async function socketTest() {
     await waitFor(function () { return last(a) && last(a).phase === 'lobby'; });
     ok(last(a).code === ca.code && last(a).listed === true && last(a).need === 2 && last(a).canStart === false, 'socket: lobby memuat kode, public, belum bisa mulai');
     var listed = JSON.parse((await get('/api/rooms')).body).rooms;
-    ok(listed.length === 1 && listed[0].code === ca.code && Object.keys(listed[0]).sort().join() === 'code,count,host,hostChar,need' &&
+    ok(listed.length === 1 && listed[0].code === ca.code && Object.keys(listed[0]).sort().join() === 'code,count,host,hostChar,need,speed' && listed[0].speed === 'normal' &&
       Number.isInteger(listed[0].hostChar) && listed[0].hostChar >= 0, 'http: room public tampil, field terbatas (termasuk tokoh tuan rumah)');
     ok((await call(a, 'create', { nickname: 'Ana' })).error === 'joined', 'socket: sudah di room, buat lagi ditolak');
     var bad = await call(b, 'join', { code: 'abc', nickname: 'Budi' });

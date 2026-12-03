@@ -694,16 +694,28 @@
     var el = $('rooms');
     if (!el) return;
     if (!served) { el.innerHTML = ''; return; }
-    var h = '<div class="rooms-title">' + T('roomsTitle') + '</div>';
-    if (!roomList || !roomList.length) h += '<div class="rooms-empty">' + T('roomsEmpty') + '</div>';
-    else roomList.forEach(function (r) {
-      var hc = r.hostChar >= 0 && r.hostChar < CHARS.length ? r.hostChar : 0;
-      h += '<div class="room-row"><span class="ava room-ava">' + charSvg(hc) + '</span><span class="room-code">' + esc(r.code) + '</span>' +
-        '<span class="room-host">' + esc(T('roomsHost', { n: r.host })) + '</span>' +
-        '<span class="room-count">' + (+r.count) + '/' + (+r.need) + '</span>' +
-        '<button class="btn" data-room="' + esc(r.code) + '">' + T('joinRoom') + '</button></div>';
+    // Daftar dibangun ulang tiap 4 detik. Simpan fokus pada tombol Gabung supaya pengguna keyboard tidak kehilangan tempat.
+    var fc = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-room');
+    var list = (roomList || []).filter(function (r) { return ui.roomSpeed === 'all' || r.speed === ui.roomSpeed; });
+    var h = '';
+    if (!roomList) h = '<div class="rooms-empty">' + T('roomsLoading') + '</div>';
+    else if (!list.length) h = '<div class="rooms-empty">' + T(roomList.length ? 'roomsNoMatch' : 'roomsEmpty') + '</div>';
+    else list.forEach(function (r) {
+      var hc = r.hostChar >= 0 && r.hostChar < CHARS.length ? r.hostChar : 0, need = Math.max(1, Math.min(4, +r.need || 1)), seats = '';
+      for (var i = 0; i < need; i++) seats += '<i' + (i < +r.count ? ' class="on"' : '') + '></i>';
+      h += '<div class="room-row"><span class="ava room-ava">' + charSvg(hc) + '</span>' +
+        '<span class="room-txt"><b class="room-host">' + esc(r.host) + '</b>' +
+        '<small><span class="room-code">' + esc(r.code) + '</span> · ' + (r.speed ? T('speed_' + r.speed) + ' · ' : '') +
+        '<span class="room-count">' + (+r.count) + '/' + need + '</span> ' + T('roomsPlayers') + '</small></span>' +
+        '<span class="room-seats" aria-hidden="true">' + seats + '</span>' +
+        '<button class="btn pri" data-room="' + esc(r.code) + '" aria-label="' + esc(T('joinRoom') + ' ' + r.host + ' ' + r.code) + '">' + T('joinRoom') + '</button></div>';
     });
     el.innerHTML = h;
+    if (fc) { var again = el.querySelector('[data-room="' + fc + '"]'); if (again) again.focus(); }
+    if (ui.onlineOpen && $('findCount')) {
+      $('findCount').textContent = roomList ? roomList.length : 0;
+      $('findSub').textContent = T(roomList ? 'roomsCount' : 'roomsLoading', { n: roomList ? roomList.length : 0 });
+    }
   }
   function pollRooms() {
     if (!served || game.phase !== 'idle' || document.hidden) return;
@@ -729,6 +741,9 @@
       $('menuMain').classList.toggle('hidden', view !== 'main');
       $('soloBox').classList.toggle('hidden', view !== 'solo');
       $('onlineBox').classList.toggle('hidden', view !== 'online');
+      // Online memakai layar penuh: judul menu dan adegan meja disembunyikan.
+      $('menu').classList.toggle('online-mode', view === 'online');
+      if (view === 'online') renderOnline();
     }
   }
   ui.onlineOpen = false; ui.soloOpen = false;
@@ -738,11 +753,65 @@
     if (on) { renderLineup(); renderSpeed(); var b = $('levels').querySelector('[aria-checked="true"]'); if (b) b.focus(); }
     else $('start').focus();
   }
-  function setOnlineOpen(on) {
+  function setOnlineOpen(on, view) {
     ui.onlineOpen = on; ui.soloOpen = false;
+    ui.onlineView = view || 'hub';
     showScreen('menu');
-    if (on) { $('create').focus(); pollRooms(); }
+    if (on) { pollRooms(); focusOnline(); }
     else $('goOnline').focus();
+  }
+
+  // ---------- main online: layar awal (3 pilihan), Cari room, Pakai kode ----------
+  ui.onlineView = 'hub'; ui.roomSpeed = 'all';
+  var ONLINE_TITLE = { hub: 'playOnline', find: 'findRoom', code: 'useCode' };
+  function renderOnline() {
+    var v = ui.onlineView;
+    $('onHub').classList.toggle('hidden', v !== 'hub');
+    $('onFind').classList.toggle('hidden', v !== 'find');
+    $('onCode').classList.toggle('hidden', v !== 'code');
+    $('onlineTitle').textContent = T(ONLINE_TITLE[v]);
+    var ks = soloChars(4, 3);
+    setArt('artCreate', '<span class="ch">' + charSvg(curChar()) + '</span>');
+    setArt('artFind', '<span class="ch sm">' + charSvg(ks[0]) + '</span><span class="ch">' + charSvg(ks[1]) + '</span><span class="ch sm">' + charSvg(ks[2]) + '</span>');
+    setArt('artCode', '<span class="ch sm">' + charSvg(ks[2]) + '</span>');
+    var n = roomList ? roomList.length : 0;
+    $('findCount').textContent = n;
+    $('findSub').textContent = T(roomList ? 'roomsCount' : 'roomsLoading', { n: n });
+    renderRoomFilter();
+    renderCodeCells();
+  }
+  /** Ganti gambar tokoh di kotak, tanpa menghapus lencana atau kotak kode yang ada di dalamnya. */
+  function setArt(id, html) {
+    var el = $(id);
+    if (!el) return;
+    var old = el.querySelectorAll('.ch');
+    for (var i = 0; i < old.length; i++) el.removeChild(old[i]);
+    el.insertAdjacentHTML('beforeend', html);
+  }
+  function focusOnline() {
+    var v = ui.onlineView;
+    var el = v === 'code' ? $('code') : v === 'find' ? ($('rooms').querySelector('[data-room]') || $('onlineBack')) : $('create');
+    if (el) el.focus();
+  }
+  function goOnlineView(v) { ui.onlineView = v; renderOnline(); if (v === 'find') pollRooms(); focusOnline(); }
+  function renderRoomFilter() {
+    var el = $('roomFilter');
+    if (!el) return;
+    el.innerHTML = ['all', 'relax', 'normal', 'fast'].map(function (k) {
+      return '<button class="on-chip" data-rspeed="' + k + '" aria-pressed="' + (ui.roomSpeed === k) + '">' + T(k === 'all' ? 'roomsAll' : 'speed_' + k) + '</button>';
+    }).join('');
+  }
+  /** Kolom kode tampil sebagai 5 kotak. Isinya diambil dari input asli. */
+  function renderCodeCells() {
+    var inp = $('code');
+    if (!inp) return;
+    var v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+    if (inp.value !== v) inp.value = v;
+    var cells = $('codeCells').querySelectorAll('.cells i'), focused = document.activeElement === inp;
+    for (var i = 0; i < cells.length; i++) {
+      cells[i].textContent = v.charAt(i);
+      cells[i].className = (focused && i === Math.min(v.length, 4) ? 'cur' : '') + (v.charAt(i) ? ' full' : '');
+    }
   }
 
   // ---------- lembar pengaturan (statis di halaman) ----------
@@ -1272,10 +1341,12 @@
       '<span class="prof-txt"><small>' + T('yourProfile') + '</small><b>' + (n ? esc(n) : T('noName')) + '</b>' +
       '<small>' + CHAR_INFO[k][0] + ' · ' + T(CHAR_INFO[k][1]) + '</small></span>' +
       '<span class="prof-edit">' + ICON.pencil + '<span>' + T('editProfile') + '</span></span>';
+    // Di layar online profil jadi tombol kecil (pil) di pojok kanan atas.
+    var pill = '<span class="ava">' + charSvg(k) + '</span><b>' + (n ? esc(n) : T('noName')) + '</b>' + ICON.pencil;
     ['profile', 'profileMini'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
-      el.innerHTML = inner;
+      el.innerHTML = id === 'profileMini' ? pill : inner;
       el.setAttribute('aria-label', T('profileTitle') + ': ' + (n || T('noName')) + ', ' + CHAR_INFO[k][0]);
       el.classList.toggle('fresh', !seen); // belum pernah dibuka: tombol Ubah berdenyut pelan
       el.classList.toggle('noname', !n);
@@ -1383,7 +1454,14 @@
     if (b.hasAttribute('data-close-opts')) { S.click(); closeOpts(); return; }
     if (b.id === 'openOpts') { S.click(); openOpts(false); return; }
     if (b.id === 'goOnline') { S.click(); setOnlineOpen(true); return; }
-    if (b.id === 'onlineBack') { S.click(); ui.menuMsg = ''; renderMenuMsg(); setOnlineOpen(false); return; }
+    if (b.id === 'onlineBack') {
+      S.click(); ui.menuMsg = ''; renderMenuMsg();
+      if (ui.onlineView !== 'hub') goOnlineView('hub'); else setOnlineOpen(false);
+      return;
+    }
+    if (b.id === 'goFind') { S.click(); goOnlineView('find'); return; }
+    if (b.id === 'goCode') { S.click(); ui.menuMsg = ''; renderMenuMsg(); goOnlineView('code'); return; }
+    if (b.hasAttribute('data-rspeed')) { S.click(); ui.roomSpeed = b.getAttribute('data-rspeed'); renderRoomFilter(); renderRooms(); return; }
     if (b.id === 'emoteBtn') { S.click(); ui.emoteOpen = !ui.emoteOpen; renderMe(); var f = ui.emoteOpen && $('me').querySelector('.emote:not(:disabled)'); if (f) f.focus(); return; }
     if (b.id === 'fbOpts') { S.click(); closeOpts(); openSheet('feedback'); return; }
     if (b.hasAttribute('data-open')) { S.click(); openSheet(b.getAttribute('data-open')); return; }
@@ -1444,7 +1522,7 @@
       return;
     }
     if (b.id === 'toMenu' || b.id === 'backMenu' || b.id === 'lobbyLeave') {
-      S.click(); closeOpts(); ui.onlineOpen = net.mode === 'online';
+      S.click(); closeOpts(); ui.onlineOpen = net.mode === 'online'; ui.onlineView = 'hub';
       ui.menuMsg = ''; ui.lobbyMsg = ''; ui.reconnecting = false; clearSession(); net.leave(); setRoomUrl(''); renderNet(); pollRooms(); window.scrollTo(0, 0); return;
     }
     if (b.id === 'sw') { var me = game.players[game.you]; S[me.on ? 'off' : 'on'](); net.toggle(!me.on); return; }
@@ -1502,9 +1580,11 @@
   if (inv) {
     $('code').value = inv[1].toUpperCase();
     ui.menuMsg = 'inviteMsg'; ui.menuVars = { c: inv[1].toUpperCase() };
-    ui.onlineOpen = true; // undangan langsung membuka panel online
+    ui.onlineOpen = true; ui.onlineView = 'code'; // undangan langsung membuka layar Pakai kode, kodenya sudah terisi
   }
   buildBgSyms();
+  ['input', 'focus', 'blur'].forEach(function (ev) { $('code').addEventListener(ev, renderCodeCells); });
+  $('code').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('joinCode').click(); } });
   applyStatic();
   renderAll();
   setInterval(sceneTick, 3800);

@@ -86,21 +86,51 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       <button class="btn pri start wide" id="soloGo" data-i18n="startGame"></button>
     </div>
 
+    <!-- Main online: layar awal tiga pilihan, lalu layar Cari room atau Pakai kode -->
     <div class="online-box hidden" id="onlineBox">
-      <div class="online-head">
+      <div class="on-top">
         <button class="icon-btn" id="onlineBack" data-icon="back" data-i18n-aria="back"></button>
-        <b data-i18n="playOnline"></b>
+        <h3 id="onlineTitle"></h3>
+        <button class="prof-pill" id="profileMini" data-open="profile"></button>
       </div>
-      <button class="profile mini" id="profileMini" data-open="profile"></button>
-      <button class="btn pri big-btn wide" id="create" data-i18n="createRoom"></button>
-      <label class="chk listed-chk"><input type="checkbox" id="listed"><span data-i18n="listedLabel"></span></label>
-      <div class="or" data-i18n="orJoinCode"></div>
-      <div class="online-row">
-        <input id="code" class="field code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-ph="codePh" aria-label="Room code">
-        <button class="btn" id="joinCode" data-i18n="joinRoom"></button>
+
+      <div class="on-view" id="onHub">
+        <div class="on-tiles">
+          <button class="on-tile pri" id="create">
+            <span class="on-art" id="artCreate"><span class="on-badge">+</span></span>
+            <span class="tx"><b data-i18n="createRoom"></b><small data-i18n="createSub"></small></span>
+          </button>
+          <button class="on-tile" id="goFind">
+            <span class="on-art" id="artFind"><span class="on-badge cyan" id="findCount">0</span></span>
+            <span class="tx"><b data-i18n="findRoom"></b><small id="findSub"></small></span>
+          </button>
+          <button class="on-tile" id="goCode">
+            <span class="on-art" id="artCode"><span class="on-cells-mini" aria-hidden="true"><i>K</i><i>7</i><i>Q</i><i>P</i><i>X</i></span></span>
+            <span class="tx"><b data-i18n="useCode"></b><small data-i18n="useCodeSub"></small></span>
+          </button>
+        </div>
+        <label class="chk listed-chk"><input type="checkbox" id="listed"><span data-i18n="listedLabel"></span></label>
       </div>
+
+      <div class="on-view hidden" id="onFind">
+        <div class="on-chips" id="roomFilter" role="group"></div>
+        <div class="rooms" id="rooms"></div>
+        <p class="on-hint" data-i18n="roomsAuto"></p>
+      </div>
+
+      <div class="on-view hidden" id="onCode">
+        <div class="code-card">
+          <b data-i18n="codeTitle"></b>
+          <!-- Satu kolom asli (untuk ketik dan pembaca layar), ditampilkan sebagai 5 kotak -->
+          <label class="code-cells" id="codeCells">
+            <input id="code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-aria="codePh" inputmode="text">
+            <span class="cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          </label>
+          <button class="btn pri big-btn wide" id="joinCode" data-i18n="joinRoom"></button>
+        </div>
+      </div>
+
       <div class="online-msg" id="onlineMsg" role="status"></div>
-      <div class="rooms" id="rooms"></div>
     </div>
   </section>
 
