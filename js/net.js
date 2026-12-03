@@ -71,9 +71,11 @@
   }
   Solo.prototype = Object.create(B);
   var S = Solo.prototype;
-  S.start = function (observeMs) {
+  /** botLevel: 'easy' | 'normal' | 'hard'. Disimpan supaya "Main lagi" memakai tingkat yang sama. */
+  S.start = function (observeMs, botLevel) {
     this.game.observeMs = observeMs || 90000;
-    this.game.newGame();
+    this.botLevel = botLevel || 'normal';
+    this.game.newGame({ botLevel: this.botLevel });
   };
   S.toggle = function (val) { this.game.setOn(G.Game.HUMAN, val); };
   S.pick = function (tid) { this.game.accuse(G.Game.HUMAN, tid); };
@@ -82,7 +84,7 @@
     if (cb) cb(r);
   };
   S.next = function () { this.game.next(); };
-  S.again = function () { this.game.newGame(); };
+  S.again = function () { this.game.newGame({ botLevel: this.botLevel || 'normal' }); };
   S.stop = function () { this.game.stop(); };
   S.tick = function () { if (this.game.phase !== 'idle') this.game.tick(); };
   S.leave = function () { this.game.stop(); };

@@ -31,10 +31,6 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       <span class="opts-l" data-i18n="soundLabel"></span>
       <button class="btn ghost" id="sound"></button>
     </div>
-    <div class="opts-block" id="speedBlock">
-      <span class="opts-l" data-i18n="speedLabel"></span>
-      <div class="speed" id="speed" role="group"></div>
-    </div>
     <div class="opts-act">
       <button class="btn hidden" id="restart" data-i18n="restart"></button>
       <button class="btn danger hidden" id="toMenu" data-i18n="leaveGame"></button>
@@ -67,6 +63,19 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
         <button class="foot-btn" id="openHowto" data-open="howto"><span data-icon="book"></span><span data-i18n="howto"></span></button>
         <button class="foot-btn" id="fbMenu" data-open="feedback"><span data-icon="chat"></span><span data-i18n="fb_openShort"></span></button>
       </div>
+    </div>
+
+    <!-- Main solo: lawan dan tingkat, lalu Mulai -->
+    <div class="solo-box hidden" id="soloBox">
+      <div class="online-head">
+        <button class="icon-btn" id="soloBack" data-icon="back" data-i18n-aria="back"></button>
+        <b data-i18n="playSolo"></b>
+      </div>
+      <div class="box-label" data-i18n="yourRivals"></div>
+      <div class="lineup solo-lineup" id="lineup"></div>
+      <div class="box-label" id="levelLabel" data-i18n="pickLevel"></div>
+      <div class="levels" id="levels" role="radiogroup" aria-labelledby="levelLabel"></div>
+      <button class="btn pri start wide" id="soloGo" data-i18n="startGame"></button>
     </div>
 
     <div class="online-box hidden" id="onlineBox">

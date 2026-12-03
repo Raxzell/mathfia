@@ -13,17 +13,37 @@
     medium:  { find: 0.70, bluff: 0.20, retract: 0.15, pressure: 0.30, speed: [12, 38] }
   };
 
+  // Tingkat kesulitan solo. Mengubah sifat dasar persona:
+  // find: dikali lalu dibatasi 0.97, speed: pengali waktu nemu (kecil = lebih cepat),
+  // bluff dan pressure: dikali. 'normal' = persona apa adanya (dipakai online).
+  var LEVELS = {
+    easy:   { find: 0.65, speed: 1.35, bluff: 0.6, pressure: 0.5 },
+    normal: { find: 1, speed: 1, bluff: 1, pressure: 1 },
+    hard:   { find: 1.18, speed: 0.7, bluff: 1.25, pressure: 1.35 }
+  };
+
+  /** Sifat bot setelah disesuaikan dengan tingkat. Persona asli tidak diubah. */
+  function traits(persona, level) {
+    var P = PERSONAS[persona], L = LEVELS[level] || LEVELS.normal;
+    return {
+      find: Math.min(0.97, P.find * L.find), bluff: Math.min(0.9, P.bluff * L.bluff), retract: P.retract,
+      pressure: Math.min(0.9, P.pressure * L.pressure), speed: [P.speed[0] * L.speed, P.speed[1] * L.speed]
+    };
+  }
+
   function rand(rng, a, b) { return a + rng() * (b - a); }
 
   /** Rencana satu ronde. actions: [{at: detik, on: bool}] */
   // Angka waktu di PERSONAS untuk fase 45 detik. obsSec lain = waktu ikut diskala.
-  function planRound(persona, solution, rng, obsSec) {
-    var P = PERSONAS[persona];
+  // level: 'easy' | 'normal' | 'hard' (kosong = normal).
+  function planRound(persona, solution, rng, obsSec, level) {
+    var P = traits(persona, level);
     var T = obsSec || 45, k = T / 45;
     var plan = { knows: false, expr: null, actions: [] };
     if (solution && rng() < P.find) {
       plan.knows = true;
       plan.expr = solution.expr;
+      // Bot mudah kadang terlalu lambat: nemu setelah waktu habis, jadi tidak sempat menyala.
       plan.actions.push({ at: rand(rng, P.speed[0] * k, P.speed[1] * k), on: true });
     } else if (rng() < P.bluff) {
       var at = rand(rng, 3 * k, 36 * k);
@@ -35,11 +55,11 @@
   }
 
   /** Saat 2 pemain ON, bot yang belum nemu bisa ikut bluff supaya tidak jadi penuding. */
-  function maybePressure(persona, plan, elapsed, rng) {
+  function maybePressure(persona, plan, elapsed, rng, level) {
     if (plan.knows) return;
     var pending = plan.actions.some(function (a) { return !a.done && a.on; });
     if (pending) return;
-    if (rng() < PERSONAS[persona].pressure) {
+    if (rng() < traits(persona, level).pressure) {
       plan.actions.push({ at: elapsed + rand(rng, 1, 5), on: true });
       plan.actions.sort(function (a, b) { return a.at - b.at; });
     }
@@ -67,5 +87,5 @@
     return candidates[candidates.length - 1].id;
   }
 
-  G.Bot = { PERSONAS: PERSONAS, HUMAN_SUSPICION_BONUS: HUMAN_SUSPICION_BONUS, planRound: planRound, maybePressure: maybePressure, chooseTarget: chooseTarget };
+  G.Bot = { PERSONAS: PERSONAS, LEVELS: LEVELS, traits: traits, HUMAN_SUSPICION_BONUS: HUMAN_SUSPICION_BONUS, planRound: planRound, maybePressure: maybePressure, chooseTarget: chooseTarget };
 })(globalThis.G24 = globalThis.G24 || {});

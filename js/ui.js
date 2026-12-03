@@ -598,19 +598,34 @@
   // ---------- menu ----------
   var LINEUP = [['Bot A', 'honest'], ['Bot B', 'bluffer'], ['Bot C', 'medium']];
 
-  // ---------- pilihan waktu mengamati (solo) ----------
+  // ---------- tingkat solo: waktu mengamati + kepintaran bot ----------
   var SPEEDS = { relax: 120000, normal: 90000, fast: 45000 };
-  var speed = (store && store.getItem('g24_speed')) || 'normal';
-  if (!SPEEDS[speed]) speed = 'normal';
+  var LEVELS = { easy: 'relax', normal: 'normal', hard: 'fast' }; // tingkat -> kecepatan
+  var LEVEL_KEYS = ['easy', 'normal', 'hard'];
+  // Pilihan lama (g24_speed) dipetakan ke tingkat, supaya pemain lama tidak kehilangan pilihannya.
+  var level = (store && store.getItem('g24_level')) || ({ relax: 'easy', normal: 'normal', fast: 'hard' })[store && store.getItem('g24_speed')] || 'normal';
+  if (!LEVELS[level]) level = 'normal';
+  var speed = LEVELS[level];
   function renderSpeed() {
-    var el = $('speed');
-    if (!el) return;
-    el.innerHTML = Object.keys(SPEEDS).map(function (k) {
-      return '<button data-speed="' + k + '" aria-pressed="' + (k === speed) + '">' + T('speed_' + k) +
-        '<small>' + (SPEEDS[k] / 1000) + ' ' + T('sec') + '</small></button>';
-    }).join('');
-    // Tombol main solo menunjukkan waktu yang dipakai, jadi pemain tahu tanpa membuka pengaturan.
-    $('startSpeed').textContent = T('speed_' + speed) + ' · ' + (SPEEDS[speed] / 1000) + ' ' + T('sec');
+    var el = $('levels');
+    if (el) {
+      el.innerHTML = LEVEL_KEYS.map(function (k) {
+        return '<button class="level lv-' + k + '" data-level="' + k + '" role="radio" aria-checked="' + (k === level) + '">' +
+          '<span class="lv-dots" aria-hidden="true">' + [0, 1, 2].map(function (i) { return '<i' + (i <= LEVEL_KEYS.indexOf(k) ? ' class="on"' : '') + '></i>'; }).join('') + '</span>' +
+          '<span class="lv-txt"><b>' + T('lvl_' + k) + '</b><small>' + T('lvlDesc_' + k) + '</small></span>' +
+          '<span class="lv-time">' + (SPEEDS[LEVELS[k]] / 1000) + '<small>' + T('sec') + '</small></span></button>';
+      }).join('');
+    }
+    // Tombol main solo menunjukkan tingkat terakhir, jadi pemain tahu tanpa membuka layar berikutnya.
+    $('startSpeed').textContent = T('lvl_' + level) + ' · ' + (SPEEDS[speed] / 1000) + ' ' + T('sec');
+  }
+  function setLevel(k) {
+    if (!LEVELS[k]) return;
+    level = k; speed = LEVELS[k];
+    if (store) store.setItem('g24_level', k);
+    renderSpeed();
+    var b = $('levels').querySelector('[data-level="' + k + '"]');
+    if (b) b.focus();
   }
 
   // ---------- logo: kepala kitsune bertopi dengan lencana 24 ----------
@@ -667,20 +682,28 @@
     // Lembar pengaturan menyesuaikan layar: di menu ada pilihan waktu, di game ada ulang dan keluar.
     $('toMenu').classList.toggle('hidden', name === 'menu' || name === 'lobby');
     $('restart').classList.toggle('hidden', name !== 'game' || net.mode !== 'solo');
-    $('speedBlock').classList.toggle('hidden', name !== 'menu');
     // Di menu, Cara main dan Kasih masukan sudah ada di baris bawah. Di layar lain, lewat lembar ini.
     $('howtoOpts').classList.toggle('hidden', name === 'menu');
     $('fbOpts').classList.toggle('hidden', name === 'menu' || !served);
     var ob = $('openOpts'), ic = name === 'game' ? 'menu' : 'gear';
     if (ob.getAttribute('data-icon') !== ic) { ob.setAttribute('data-icon', ic); ob.innerHTML = ICON[ic]; }
     if (name === 'menu') {
-      $('menuMain').classList.toggle('hidden', ui.onlineOpen);
-      $('onlineBox').classList.toggle('hidden', !ui.onlineOpen);
+      // Tiga tampilan menu: utama, solo (lawan + tingkat), online. Hanya satu yang terlihat.
+      var view = ui.onlineOpen ? 'online' : ui.soloOpen ? 'solo' : 'main';
+      $('menuMain').classList.toggle('hidden', view !== 'main');
+      $('soloBox').classList.toggle('hidden', view !== 'solo');
+      $('onlineBox').classList.toggle('hidden', view !== 'online');
     }
   }
-  ui.onlineOpen = false;
+  ui.onlineOpen = false; ui.soloOpen = false;
+  function setSoloOpen(on) {
+    ui.soloOpen = on; ui.onlineOpen = false;
+    showScreen('menu');
+    if (on) { renderLineup(); renderSpeed(); var b = $('levels').querySelector('[aria-checked="true"]'); if (b) b.focus(); }
+    else $('start').focus();
+  }
   function setOnlineOpen(on) {
-    ui.onlineOpen = on;
+    ui.onlineOpen = on; ui.soloOpen = false;
     showScreen('menu');
     if (on) { $('create').focus(); pollRooms(); }
     else $('goOnline').focus();
@@ -835,7 +858,7 @@
   function startSolo() {
     useSession(soloNet);
     ui.menuMsg = '';
-    soloNet.start(SPEEDS[speed]);
+    soloNet.start(SPEEDS[speed], level);
     window.scrollTo(0, 0);
   }
 
@@ -1207,12 +1230,12 @@
     if (b.id === 'howtoOpts') { S.click(); closeOpts(); openSheet('howto'); return; }
     if (b.hasAttribute('data-lang')) { I.setLang(b.getAttribute('data-lang')); applyStatic(); renderAll(); return; }
     if (b.id === 'sound') { S.toggle(); applyStatic(); return; }
-    if (b.hasAttribute('data-speed')) {
-      speed = b.getAttribute('data-speed');
-      if (store) store.setItem('g24_speed', speed);
-      S.click(); renderSpeed(); return;
+    if (b.hasAttribute('data-level')) {
+      S.click(); setLevel(b.getAttribute('data-level')); return;
     }
-    if (b.id === 'start') { S.click(); startSolo(); return; }
+    if (b.id === 'start') { S.click(); setSoloOpen(true); return; }
+    if (b.id === 'soloGo') { S.click(); ui.soloOpen = false; startSolo(); return; }
+    if (b.id === 'soloBack') { S.click(); setSoloOpen(false); return; }
     if (b.hasAttribute('data-set')) { S.click(); sendSetting(b.getAttribute('data-set'), b.getAttribute('data-val')); return; }
     if (b.id === 'startRoom') {
       S.click();
@@ -1268,6 +1291,13 @@
     if (ui.sheet) {
       if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
       else if (e.key === 'Enter' && e.target.id === 'profName') { e.preventDefault(); saveProfile(); }
+      return;
+    }
+    // Panah kiri/kanan/atas/bawah memindah pilihan tingkat (pola radiogroup).
+    if (e.target.hasAttribute && e.target.hasAttribute('data-level') && /^Arrow/.test(e.key)) {
+      e.preventDefault();
+      var li = LEVEL_KEYS.indexOf(level) + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1);
+      setLevel(LEVEL_KEYS[(li + LEVEL_KEYS.length) % LEVEL_KEYS.length]);
       return;
     }
     if (!$('optsOverlay').classList.contains('hidden')) { if (e.key === 'Escape') { e.preventDefault(); closeOpts(); } return; }
