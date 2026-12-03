@@ -18,7 +18,9 @@
 
 <div class="box">
   <input id="nick" placeholder="Nama" maxlength="16">
-  <button id="join">Join</button>
+  <button id="create">Buat room</button>
+  <input id="code" placeholder="Kode" maxlength="5" size="6">
+  <button id="join">Gabung</button>
   <span id="me"></span>
 </div>
 
@@ -54,12 +56,12 @@
   function vals(c) { return c.rank === 'A' ? [1, 11] : ('JQK'.indexOf(c.rank) >= 0 ? [10] : [parseInt(c.rank, 10)]); }
   function me() { return st && st.players ? st.players[st.you] : null; }
 
-  $('join').onclick = function () {
-    socket.emit('join', { nickname: $('nick').value }, function (r) {
-      log('join: ' + JSON.stringify(r));
-      if (r.ok) $('me').textContent = 'Kursi ' + r.pid;
-    });
-  };
+  function joined(r) {
+    log('masuk: ' + JSON.stringify(r));
+    if (r.ok) $('me').textContent = 'Kursi ' + r.pid + ', kode ' + r.code;
+  }
+  $('create').onclick = function () { socket.emit('create', { nickname: $('nick').value, listed: true }, joined); };
+  $('join').onclick = function () { socket.emit('join', { code: $('code').value, nickname: $('nick').value }, joined); };
   $('toggle').onclick = function () {
     var m = me(); if (!m) return;
     socket.emit('toggle', !m.on, function (r) { log('toggle: ' + JSON.stringify(r)); });

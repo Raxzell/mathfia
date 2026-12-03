@@ -122,6 +122,120 @@ function fakeMember(log) { return function (ev, data) { log.push({ ev: ev, data:
 })();
 
 // ---------------------------------------------------------------
+// 1b. RoomManager tanpa jaringan
+// ---------------------------------------------------------------
+var rooms = require('../rooms');
+var Manager = rooms.Manager;
+function newMgr(seed) {
+  var clock = { now: 0 };
+  var m = new Manager({ G: G, rng: mulberry32(seed || 1), clock: function () { return clock.now; } });
+  return { m: m, c: clock };
+}
+function sink() { var log = []; var f = function (ev, data) { log.push({ ev: ev, data: data }); }; f.log = log; return f; }
+
+(function () {
+  var t = newMgr(1), m = t.m;
+  var seen = {}, okFmt = true;
+  for (var i = 0; i < 2000; i++) {
+    var c = m.newCode();
+    if (!/^[A-HJKMNP-Z2-9]{5}$/.test(c)) okFmt = false;
+    seen[c] = 1;
+  }
+  ok(okFmt, 'kode: 5 karakter dari alfabet tanpa 0 O 1 I L');
+  ok(Object.keys(seen).length > 1990, 'kode: acak, hampir tidak ada yang kembar');
+  ok(rooms.ALPHABET.indexOf('0') < 0 && rooms.ALPHABET.indexOf('O') < 0 && rooms.ALPHABET.indexOf('1') < 0 &&
+    rooms.ALPHABET.indexOf('I') < 0 && rooms.ALPHABET.indexOf('L') < 0, 'alfabet: tanpa karakter yang mirip');
+  ok(m.normalize(' abcde ') === 'ABCDE' && m.normalize('ABCD') === null && m.normalize('ABCD0') === null &&
+    m.normalize('ABCDEF') === null && m.normalize(null) === null && m.normalize({}) === null && m.normalize('AB-DE') === null, 'normalize: rapikan huruf, tolak bentuk salah');
+})();
+
+(function () {
+  var t = newMgr(2), m = t.m;
+  var s1 = sink(), s2 = sink();
+  var r1 = m.create('c1', '1.1.1.1', 'Ana', true, s1);
+  ok(r1.ok && r1.pid === 0 && m.count() === 1 && m.roomOf('c1').code === r1.code, 'mgr: create membuat room dan mencatat koneksi');
+  var lobby = s1.log[s1.log.length - 1].data;
+  ok(lobby.phase === 'lobby' && lobby.code === r1.code && lobby.listed === true && lobby.players.join() === 'Ana', 'mgr: lobby memuat kode, status, nama');
+  ok(m.list().length === 1 && m.list()[0].host === 'Ana', 'mgr: public tampil di daftar');
+  var r2 = m.create('c2', '2.2.2.2', 'Rahasia', false, sink());
+  ok(r2.ok && m.count() === 2 && m.list().length === 1, 'mgr: private tidak tampil di daftar');
+  ok(m.create('c1', '1.1.1.1', 'Ana', true, s1).error === 'joined', 'mgr: satu koneksi satu room');
+
+  var s3 = sink();
+  var j = m.join('c3', '3.3.3.3', r1.code.toLowerCase(), 'ana', s3);
+  ok(j.ok && j.pid === 1 && m.roomOf('c3') === m.roomOf('c1'), 'mgr: join pakai kode huruf kecil');
+  ok(m.roomOf('c1').members.c3.name === 'ana 2', 'mgr: nama kembar diberi nomor');
+  ok(m.roomOf('c1').game.phase === 'observe' && m.list().length === 0, 'mgr: penuh, game mulai, hilang dari daftar');
+  ok(m.join('c4', '4.4.4.4', r1.code, 'X', sink()).error === 'started', 'mgr: join room yang sudah jalan ditolak');
+  ok(m.join('c5', '5.5.5.5', r2.code, 'Budi', sink()).ok, 'mgr: join room private lewat kode');
+
+  ok(m.join('c6', '6.6.6.6', 'ZZZZZ', 'X', sink()).error === 'notfound', 'mgr: kode tidak ada');
+  ok(m.join('c6', '6.6.6.6', 'xx', 'X', sink()).error === 'badcode', 'mgr: kode salah bentuk');
+  ok(m.join('c6', '6.6.6.6', null, 'X', sink()).error === 'badcode', 'mgr: tanpa kode');
+})();
+
+(function () {
+  // tebak kode: dibatasi per IP
+  var t = newMgr(3), m = t.m;
+  var errs = [];
+  for (var i = 0; i < 12; i++) errs.push(m.join('x' + i, '9.9.9.9', 'ZZZZ' + (i % 8 + 2), 'X', sink()).error);
+  ok(errs.slice(0, rooms.FAIL_MAX).every(function (e) { return e === 'notfound'; }) && errs[rooms.FAIL_MAX] === 'rate' && errs[11] === 'rate', 'mgr: setelah 10 tebakan gagal, IP diblokir');
+  ok(m.join('y', '8.8.8.8', 'ZZZZZ', 'X', sink()).error === 'notfound', 'mgr: IP lain tidak ikut diblokir');
+  var ownerRoom = m.create('o', '7.7.7.7', 'Owner', true, sink());
+  ok(m.join('z', '9.9.9.9', ownerRoom.code, 'X', sink()).error === 'rate', 'mgr: IP terblokir tidak bisa masuk walau kodenya benar');
+  t.c.now += 61000;
+  ok(m.join('z', '9.9.9.9', ownerRoom.code, 'X', sink()).ok, 'mgr: blokir lepas setelah 60 detik');
+})();
+
+(function () {
+  // buat room: dibatasi per IP dan jumlah total
+  var t = newMgr(4), m = t.m;
+  var res = [];
+  for (var i = 0; i < 12; i++) res.push(m.create('k' + i, '5.5.5.5', 'N', false, sink()).error || 'ok');
+  ok(res.slice(0, rooms.CREATE_MAX).every(function (r) { return r === 'ok'; }) && res[rooms.CREATE_MAX] === 'rate', 'mgr: buat room dibatasi 10 per menit per IP');
+  var t2 = newMgr(5), m2 = t2.m, last2 = null;
+  for (var j = 0; j < rooms.MAX_ROOMS; j++) m2.create('q' + j, 'ip' + j, 'N', false, sink());
+  last2 = m2.create('qx', 'ipx', 'N', false, sink());
+  ok(m2.count() === rooms.MAX_ROOMS && last2.error === 'busy', 'mgr: jumlah room dibatasi ' + rooms.MAX_ROOMS);
+})();
+
+(function () {
+  // room kosong disapu
+  var t = newMgr(6), m = t.m;
+  var r = m.create('a', 'ip', 'Ana', true, sink());
+  m.leave('a');
+  ok(m.roomOf('a') === null && m.count() === 1, 'mgr: setelah pergi, koneksi tidak lagi di room');
+  m.tick();
+  ok(m.count() === 0 && m.list().length === 0, 'mgr: lobby kosong langsung dihapus');
+  ok(m.join('b', 'ip2', r.code, 'Budi', sink()).error === 'notfound', 'mgr: kode lama tidak bisa dipakai');
+
+  // lobby 1 orang pergi lalu orang lain: kursi 0 jadi tuan rumah
+  var r2 = m.create('c', 'ip3', 'Cici', true, sink());
+  m.leave('c'); m.tick();
+  ok(m.count() === 0, 'mgr: sapu lagi');
+})();
+
+(function () {
+  // game selesai: room hidup 60 detik, bisa dipakai main lagi, lalu dihapus
+  var t = newMgr(7), m = t.m;
+  var r = m.create('a', 'i1', 'Ana', true, sink());
+  m.join('b', 'i2', r.code, 'Budi', sink());
+  var room = m.rooms[r.code], guard = 0;
+  while (room.game.phase !== 'end' && guard++ < 100000) { t.c.now += 500; m.tick(); }
+  ok(room.game.phase === 'end' && room.finished && room.isEmpty(), 'mgr: game selesai, room dikosongkan');
+  ok(m.count() === 1 && m.roomOf('a') === null, 'mgr: room masih hidup sebentar, koneksi sudah lepas');
+  ok(m.list().length === 0, 'mgr: room kosong tidak tampil di daftar');
+  var again = m.join('a', 'i1', r.code, 'Ana', sink());
+  ok(again.ok && again.pid === 0 && room.game.phase === 'end', 'mgr: Main lagi: masuk ke kode yang sama');
+  ok(m.join('b', 'i2', r.code, 'Budi', sink()).ok && room.game.phase === 'observe' && room.game.round === 1, 'mgr: pemain kedua masuk, game baru mulai');
+  while (room.game.phase !== 'end' && guard++ < 200000) { t.c.now += 500; m.tick(); }
+  t.c.now += 30000; m.tick();
+  ok(m.count() === 1, 'mgr: 30 detik setelah selesai, room masih ada');
+  t.c.now += 31000; m.tick();
+  ok(m.count() === 0, 'mgr: lewat 60 detik, room dihapus');
+})();
+
+// ---------------------------------------------------------------
 // 2. Lewat Socket.IO sungguhan (127.0.0.1, port acak)
 // ---------------------------------------------------------------
 function connect(url) {
@@ -170,14 +284,36 @@ async function socketTest() {
       ok(br.code === 404, 'static: ' + blocked[bi] + ' ditolak');
     }
 
+    // --- halaman undangan dan daftar room (HTTP)
+    var inv = await get('/r/ABCDE');
+    ok(inv.code === 200 && /text\/html/.test(inv.type) && inv.body.indexOf('Mathfia') >= 0, 'http: /r/KODE = index.html');
+    ok((await get('/r/abcde')).code === 200, 'http: /r/kode huruf kecil juga');
+    ok((await get('/r/ABCD')).code === 404 && (await get('/r/ABCDEF')).code === 404 && (await get('/r/AB%20DE')).code === 404, 'http: kode salah bentuk = 404');
+    ok((await get('/r/ABCDE/../server/room.js')).code === 404, 'http: /r/ tidak bisa dipakai keluar folder');
+    var emptyList = await get('/api/rooms');
+    ok(emptyList.code === 200 && /json/.test(emptyList.type) && JSON.parse(emptyList.body).rooms.length === 0, 'http: /api/rooms kosong di awal');
+
     a = await connect(url); b = await connect(url);
-    ok((await call(a, 'join', { nickname: 'Ana' })).pid === 0, 'socket: Ana join');
-    ok((await call(b, 'join', { nickname: 'Budi' })).pid === 1, 'socket: Budi join');
+    var ca = await call(a, 'create', { nickname: 'Ana', listed: true });
+    ok(ca.ok && ca.pid === 0 && /^[A-HJKMNP-Z2-9]{5}$/.test(ca.code), 'socket: Ana buat room, kode ' + ca.code);
+    await waitFor(function () { return last(a) && last(a).phase === 'lobby'; });
+    ok(last(a).code === ca.code && last(a).listed === true && last(a).need === 2, 'socket: lobby memuat kode dan status public');
+    var listed = JSON.parse((await get('/api/rooms')).body).rooms;
+    ok(listed.length === 1 && listed[0].code === ca.code && listed[0].host === 'Ana' && listed[0].count === 1 && listed[0].need === 2 &&
+      Object.keys(listed[0]).sort().join() === 'code,count,host,need', 'http: room public tampil di daftar, field terbatas');
+    ok((await call(a, 'create', { nickname: 'Ana' })).error === 'joined', 'socket: sudah di room, buat lagi ditolak');
+    ok((await call(a, 'join', { code: ca.code, nickname: 'Ana' })).error === 'joined', 'socket: sudah di room, join lagi ditolak');
+    ok((await call(b, 'join', { code: 'ZZZZZ', nickname: 'Budi' })).error === 'notfound', 'socket: kode tidak ada');
+    ok((await call(b, 'join', { code: 'abc', nickname: 'Budi' })).error === 'badcode', 'socket: kode salah bentuk');
+    ok((await call(b, 'join', { nickname: 'Budi' })).error === 'badcode', 'socket: join tanpa kode ditolak');
+    ok((await call(b, 'join', { code: 12345, nickname: 'Budi' })).error === 'badcode', 'socket: kode bukan teks ditolak');
+    ok((await call(b, 'join', { code: ca.code.toLowerCase(), nickname: 'Budi' })).pid === 1, 'socket: Budi join pakai kode huruf kecil');
     await waitFor(function () { return last(a) && last(a).phase === 'observe' && last(b) && last(b).phase === 'observe'; });
     ok(last(a).you === 0 && last(b).you === 1 && last(a).cards.length === 4, 'socket: tiap pemain dapat snapshot sendiri');
+    ok(JSON.parse((await get('/api/rooms')).body).rooms.length === 0, 'http: room penuh/mulai hilang dari daftar');
 
     c = await connect(url);
-    ok((await call(c, 'join', { nickname: 'Cici' })).error === 'started', 'socket: pemain ketiga ditolak');
+    ok((await call(c, 'join', { code: ca.code, nickname: 'Cici' })).error === 'started', 'socket: pemain ketiga ditolak');
 
     ok((await call(a, 'toggle', true)).ok === true, 'socket: Ana ON');
     await waitFor(function () { return last(b).phase === 'pick'; });
@@ -198,8 +334,37 @@ async function socketTest() {
     ok(all.every(function (j) { return FORBID.every(function (f) { return j.indexOf(f) < 0; }); }), 'socket: tidak ada deck/plan yang bocor');
 
     b.disconnect();
-    await waitFor(function () { return srv.room.game.players[1].connected === false; });
-    ok(srv.room.game.phase !== 'idle', 'socket: Budi putus, game tetap jalan');
+    await waitFor(function () { return srv.mgr.rooms[ca.code].game.players[1].connected === false; });
+    ok(srv.mgr.rooms[ca.code].game.phase !== 'idle', 'socket: Budi putus, game tetap jalan');
+
+    // --- room kedua berjalan sendiri, private tidak tampil di daftar
+    var d = await connect(url), e = await connect(url);
+    var cd = await call(d, 'create', { nickname: 'Dina', listed: false });
+    ok(cd.ok && cd.code !== ca.code, 'socket: room kedua punya kode lain');
+    ok(JSON.parse((await get('/api/rooms')).body).rooms.length === 0, 'http: room private tidak tampil di daftar');
+    ok((await call(e, 'join', { code: cd.code, nickname: 'Eko' })).pid === 1, 'socket: Eko masuk room private lewat kode');
+    await waitFor(function () { return last(d) && last(d).phase === 'observe'; });
+    ok(srv.mgr.rooms[ca.code].game.round === 1 && srv.mgr.rooms[cd.code].game.round === 1 && srv.mgr.rooms[ca.code] !== srv.mgr.rooms[cd.code], 'socket: dua room terpisah');
+    var beforeOther = JSON.stringify(srv.mgr.rooms[ca.code].game.players.map(function (p) { return p.on; }));
+    ok((await call(d, 'toggle', true)).ok === true && srv.mgr.rooms[cd.code].game.players[0].on === true &&
+      JSON.stringify(srv.mgr.rooms[ca.code].game.players.map(function (p) { return p.on; })) === beforeOther, 'socket: aksi di room kedua tidak menyentuh room pertama');
+    d.disconnect(); e.disconnect();
+    await waitFor(function () { return srv.mgr.rooms[cd.code] === undefined; });
+    ok(srv.mgr.rooms[cd.code] === undefined, 'socket: room yang semuanya putus ikut dihapus');
+    a.disconnect();
+    await waitFor(function () { return srv.mgr.rooms[ca.code] === undefined; });
+    ok(srv.mgr.count() === 0, 'socket: tidak ada room tersisa');
+
+    // --- room lobby dihapus saat pembuatnya pergi
+    var f = await connect(url);
+    var cf = await call(f, 'create', { nickname: 'Fira', listed: true });
+    ok(JSON.parse((await get('/api/rooms')).body).rooms.length === 1, 'http: room public 1 menunggu');
+    f.disconnect();
+    await waitFor(function () { return srv.mgr.count() === 0; });
+    ok(JSON.parse((await get('/api/rooms')).body).rooms.length === 0 && srv.mgr.count() === 0, 'socket: lobby ditinggal pembuat, room dihapus');
+    var g2 = await connect(url);
+    ok((await call(g2, 'join', { code: cf.code, nickname: 'Gani' })).error === 'notfound', 'socket: kode room yang sudah dihapus = tidak ada');
+    g2.disconnect();
   } finally {
     [a, b, c].forEach(function (s) { if (s) s.disconnect(); });
     await new Promise(function (r) { srv.close(r); });

@@ -53,6 +53,7 @@
     renderLineup();
     renderSpeed();
     renderMenuMsg();
+    renderRooms();
   }
 
   // ---------- kursi lawan ----------
@@ -277,9 +278,14 @@
   }
 
   // ---------- lobby online ----------
+  function inviteUrl() { return location.origin + '/r/' + game.code; }
+
   function renderLobby() {
     var names = game.lobbyNames || [];
     $('lobbyInfo').textContent = T('lobbyWait', { k: names.length, n: game.need });
+    $('lobbyCode').textContent = game.code;
+    $('lobbyKind').textContent = T(game.listed ? 'kindPublic' : 'kindPrivate');
+    $('lobbyMsg').textContent = ui.lobbyMsg ? T(ui.lobbyMsg) : '';
     $('lobbyNames').innerHTML = names.map(function (n, i) {
       return '<div class="suspect' + (i === game.you ? ' you' : '') + '"><div class="ava">' + avatar(i) + '</div>' +
         '<div class="name">' + esc(n) + '</div></div>';
@@ -353,7 +359,33 @@
   }
   function renderMenuMsg() {
     var el = $('onlineMsg');
-    if (el) el.textContent = ui.menuMsg ? T(ui.menuMsg) : '';
+    if (!el) return;
+    el.textContent = ui.menuMsg ? T(ui.menuMsg, ui.menuVars) : '';
+    el.classList.toggle('ok', ui.menuMsg === 'inviteMsg' || ui.menuMsg === 'onlineConnecting');
+  }
+
+  // ---------- daftar room terbuka (hanya saat dibuka lewat server) ----------
+  var served = /^https?:$/.test(location.protocol);
+  var roomList = null; // null = belum dimuat
+  function renderRooms() {
+    var el = $('rooms');
+    if (!el) return;
+    if (!served) { el.innerHTML = ''; return; }
+    var h = '<div class="rooms-title">' + T('roomsTitle') + '</div>';
+    if (!roomList || !roomList.length) h += '<div class="rooms-empty">' + T('roomsEmpty') + '</div>';
+    else roomList.forEach(function (r) {
+      h += '<div class="room-row"><span class="room-code">' + esc(r.code) + '</span>' +
+        '<span class="room-host">' + esc(T('roomsHost', { n: r.host })) + '</span>' +
+        '<span class="room-count">' + (+r.count) + '/' + (+r.need) + '</span>' +
+        '<button class="btn" data-room="' + esc(r.code) + '">' + T('joinRoom') + '</button></div>';
+    });
+    el.innerHTML = h;
+  }
+  function pollRooms() {
+    if (!served || game.phase !== 'idle' || document.hidden) return;
+    fetch('/api/rooms', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (j && Array.isArray(j.rooms)) { roomList = j.rooms.slice(0, 20); renderRooms(); }
+    }).catch(function () {});
   }
 
   function showScreen(name) {
@@ -403,7 +435,7 @@
       var st = game.standings.filter(function (s) { return s.id === game.you; })[0];
       setTimeout(st && st.tag === 'loser' ? S.lose : S.win, 300);
     }
-    if (type === 'disconnected') { ui.menuMsg = 'lostServer'; }
+    if (type === 'disconnected') { ui.menuMsg = 'lostServer'; ui.menuVars = null; setRoomUrl(''); }
     if (type === 'change') renderAll();
   }
 
@@ -422,26 +454,74 @@
     window.scrollTo(0, 0);
   }
 
-  function startOnline() {
+  var ONLINE_BTNS = ['create', 'joinCode'];
+  function lockOnline(on) {
+    ONLINE_BTNS.forEach(function (id) { $(id).disabled = on; });
+    document.querySelectorAll('[data-room]').forEach(function (b) { b.disabled = on; });
+  }
+
+  function setRoomUrl(code) {
+    try { if (served) history.replaceState(null, '', code ? '/r/' + code : '/'); } catch (e) { /* abaikan */ }
+  }
+
+  /** mode: 'create' atau 'join'. code dipakai untuk join. */
+  function startOnline(mode, code) {
     var nick = ($('nick').value || '').trim();
     if (store) store.setItem('g24_nick', nick);
+    if (!nick) { ui.menuMsg = 'needNick'; ui.menuVars = null; renderMenuMsg(); $('nick').focus(); return; }
     var o = G.Session.online();
     o.on(onNet);
-    ui.menuMsg = 'onlineConnecting';
+    ui.menuMsg = 'onlineConnecting'; ui.menuVars = null; ui.lobbyMsg = '';
     renderMenuMsg();
-    $('online').disabled = true;
-    o.connect(nick, function (err) {
-      $('online').disabled = false;
+    lockOnline(true);
+    o.connect(nick, { mode: mode, code: code, listed: $('listed').checked }, function (err) {
+      lockOnline(false);
       if (err) {
-        ui.menuMsg = { file: 'onlineFile', noserver: 'onlineNoServer', full: 'join_full', started: 'join_started' }[err] || 'join_failed';
+        var key = err === 'file' ? 'onlineFile' : err === 'noserver' ? 'onlineNoServer' : 'join_' + err;
+        ui.menuMsg = T(key) !== key ? key : 'join_failed'; ui.menuVars = null;
         renderMenuMsg();
         return;
       }
-      ui.menuMsg = '';
+      ui.menuMsg = ''; ui.menuVars = null;
       useSession(o);
+      setRoomUrl(o.code);
       window.scrollTo(0, 0);
       renderAll();
     });
+  }
+
+  function flash(el, key) {
+    ui.lobbyMsg = key; if (el) el.textContent = T(key);
+    clearTimeout(ui.lobbyMsgT);
+    ui.lobbyMsgT = setTimeout(function () { ui.lobbyMsg = ''; var e2 = $('lobbyMsg'); if (e2) e2.textContent = ''; }, 3000);
+  }
+
+  function copyText(text, okKey) {
+    var el = $('lobbyMsg');
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        var done = document.execCommand('copy');
+        document.body.removeChild(ta);
+        flash(el, done ? okKey : 'copyFail');
+      } catch (e) { flash(el, 'copyFail'); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { flash(el, okKey); }, fallback);
+    } else fallback();
+  }
+
+  /** Bagikan: lembar bagikan di HP, salin link di desktop. */
+  function shareRoom() {
+    var url = inviteUrl(), text = T('shareText', { c: game.code });
+    if (navigator.share) {
+      navigator.share({ title: 'Mathfia', text: text, url: url }).catch(function (e) {
+        if (e && e.name === 'AbortError') return; // pemain menutup lembar bagikan
+        copyText(url, 'copiedLink');
+      });
+    } else copyText(url, 'copiedLink');
   }
 
   // ---------- klik ----------
@@ -468,7 +548,11 @@
       S.click(); renderSpeed(); return;
     }
     if (b.id === 'start') { S.click(); startSolo(); return; }
-    if (b.id === 'online') { S.click(); startOnline(); return; }
+    if (b.id === 'create') { S.click(); startOnline('create'); return; }
+    if (b.id === 'joinCode') { S.click(); startOnline('join', $('code').value); return; }
+    if (b.hasAttribute('data-room')) { S.click(); startOnline('join', b.getAttribute('data-room')); return; }
+    if (b.id === 'share') { S.click(); shareRoom(); return; }
+    if (b.id === 'copyCode') { S.click(); copyText(game.code, 'copiedCode'); return; }
     if (b.id === 'restart') { S.click(); if (net.mode === 'solo') startSolo(); return; }
     if (b.id === 'again') {
       S.click();
@@ -480,7 +564,7 @@
       return;
     }
     if (b.id === 'toMenu' || b.id === 'backMenu' || b.id === 'lobbyLeave') {
-      S.click(); ui.menuMsg = ''; net.leave(); window.scrollTo(0, 0); return;
+      S.click(); ui.menuMsg = ''; ui.lobbyMsg = ''; net.leave(); setRoomUrl(''); pollRooms(); window.scrollTo(0, 0); return;
     }
     if (b.id === 'sw') { var me = game.players[game.you]; S[me.on ? 'off' : 'on'](); net.toggle(!me.on); return; }
     if (b.id === 'next') { S.click(); net.next(); return; }
@@ -518,8 +602,17 @@
   // ---------- mulai ----------
   document.querySelectorAll('.logo').forEach(function (el) { el.innerHTML = LOGO; });
   if (store && store.getItem('g24_nick')) $('nick').value = store.getItem('g24_nick');
+  // Dibuka lewat link undangan /r/KODE: isi kolom kode dan tunggu pemain mengisi nama.
+  var inv = served ? location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/) : null;
+  if (inv) {
+    $('code').value = inv[1].toUpperCase();
+    ui.menuMsg = 'inviteMsg'; ui.menuVars = { c: inv[1].toUpperCase() };
+  }
   applyStatic();
   renderAll();
+  pollRooms();
+  setInterval(pollRooms, 4000);
+  if (inv) $('nick').focus();
   setInterval(function () {
     net.tick();
     var ph = game.phase;

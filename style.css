@@ -236,10 +236,29 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--lamp); ou
 .online-box { max-width: 420px; margin: 26px auto 0; }
 .online-box .or { font: .75rem var(--fT); color: var(--mute); text-transform: uppercase; letter-spacing: .2em; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
 .online-box .or::before, .online-box .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.online-row { display: flex; gap: 8px; }
-.online-row input { flex: 1; min-width: 0; background: #0b0b0e; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font: 1rem var(--fB); }
-.online-row input:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+.online-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.field { width: 100%; min-width: 0; background: #0b0b0e; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font: 1rem var(--fB); }
+.online-row .field { flex: 1; width: auto; }
+.field:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+.field.code { text-transform: uppercase; letter-spacing: .3em; font: 1.3rem/1 var(--fD); text-align: center; }
+.chk { display: inline-flex; align-items: center; gap: 8px; font: .85rem var(--fT); color: var(--mute); cursor: pointer; text-align: left; }
+.chk input { width: 18px; height: 18px; accent-color: var(--lamp); }
 .online-msg { min-height: 1.4em; margin-top: 8px; font: .85rem var(--fT); color: var(--red); }
+.online-msg.ok { color: var(--lamp); }
+.rooms { margin-top: 18px; text-align: left; }
+.rooms-title { font: .75rem var(--fT); color: var(--mute); text-transform: uppercase; letter-spacing: .2em; margin-bottom: 8px; }
+.rooms-empty { font: .85rem var(--fT); color: var(--mute); padding: 10px 0; }
+.room-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin-top: 6px; background: var(--panel); }
+.room-code { font: 1.3rem/1 var(--fD); letter-spacing: .15em; color: var(--lamp); }
+.room-host { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: .85rem var(--fT); }
+.room-count { font: .8rem var(--fT); color: var(--mute); }
+.room-row .btn { padding: 6px 14px; }
+.lobby-code { margin-top: 18px; display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.lobby-code small { font: .75rem var(--fT); color: var(--mute); text-transform: uppercase; letter-spacing: .2em; }
+.lobby-code b { font: 3rem/1 var(--fD); letter-spacing: .25em; padding-left: .25em; color: var(--lamp); }
+.tag { font: .72rem var(--fT); text-transform: uppercase; letter-spacing: .15em; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--mute); }
+.lobby-act { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+.lobby-act .btn { margin-top: 0; }
 .lobby { margin-top: 26px; text-align: center; padding: 30px 20px; }
 .lobby-names { margin-top: 18px; grid-template-columns: repeat(2, minmax(0, 140px)); justify-content: center; }
 .lobby .btn { margin-top: 20px; }

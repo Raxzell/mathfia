@@ -1,5 +1,5 @@
 /*
- * Satu room, dua pemain manusia (Langkah 2).
+ * Satu room: dua pemain manusia (3b: banyak room, tiap room punya kode).
  * Tidak tahu soal socket: setiap anggota punya fungsi send(event, data).
  * Server otoritatif: klien hanya mengirim aksi, room memanggil mesin game.
  */
@@ -41,16 +41,40 @@ function cleanTokens(x) {
 function Room(opts) {
   opts = opts || {};
   this.G = opts.G;
+  this.code = opts.code || '';
+  this.listed = opts.listed === true; // true = public (tampil di daftar), false = private
   this.clock = opts.clock || function () { return Date.now(); };
   this.members = {}; // id koneksi -> { pid, name, send, hits }
   this.seats = [];   // pid -> id koneksi (null kalau sudah putus)
   this.game = new this.G.Game({ rng: opts.rng, clock: this.clock, observeMs: opts.observeMs });
   this.game.on(this.onGame.bind(this));
   this.endHandled = false;
+  this.finished = false;   // sudah pernah main sampai selesai
+  this.idleSince = null;   // dipakai RoomManager untuk menyapu room kosong
 }
 var R = Room.prototype;
 
 R.running = function () { var ph = this.game.phase; return ph !== 'idle' && ph !== 'end'; };
+R.isEmpty = function () { return Object.keys(this.members).length === 0; };
+/** Masih menunggu pemain dan belum penuh. */
+R.joinable = function () { return !this.running() && this.seats.length > 0 && this.seats.length < SEATS; };
+
+/** Data ringkas untuk daftar room. Hanya yang boleh dilihat orang luar. */
+R.info = function () {
+  var h = this.members[this.seats[0]];
+  return { code: this.code, host: h ? h.name : '', count: this.seats.length, need: SEATS };
+};
+
+R.nameTaken = function (n) {
+  var low = n.toLowerCase(), self = this;
+  return Object.keys(this.members).some(function (id) { return self.members[id].name.toLowerCase() === low; });
+};
+
+R.uniqueName = function (name, pid) {
+  var base = cleanName(name, pid), n = base, k = 2;
+  while (this.nameTaken(n)) { n = base.slice(0, NAME_MAX - 2) + ' ' + k; k++; }
+  return n;
+};
 
 R.join = function (id, name, send) {
   if (this.members[id]) return { ok: false, error: 'joined' };
@@ -58,10 +82,11 @@ R.join = function (id, name, send) {
   if (this.seats.length >= SEATS) return { ok: false, error: 'full' };
   var pid = this.seats.length;
   this.seats.push(id);
-  this.members[id] = { pid: pid, name: cleanName(name, pid), send: send, hits: [] };
+  this.members[id] = { pid: pid, name: this.uniqueName(name, pid), send: send, hits: [] };
+  this.idleSince = null;
   if (this.seats.length === SEATS) this.start();
   else this.broadcastLobby();
-  return { ok: true, pid: pid };
+  return { ok: true, pid: pid, code: this.code };
 };
 
 R.start = function () {
@@ -74,7 +99,7 @@ R.start = function () {
   });
 };
 
-/** Koneksi putus. Di Langkah 2 belum ada reconnect: kursi hanya ditandai putus. */
+/** Koneksi putus. Belum ada reconnect: kursi hanya ditandai putus. */
 R.leave = function (id) {
   var m = this.members[id];
   if (!m) return;
@@ -85,7 +110,7 @@ R.leave = function (id) {
     var anyone = this.seats.some(function (s) { return s !== null; });
     if (!anyone) this.reset();
   } else {
-    // Masih di lobby: susun ulang kursi.
+    // Di lobby: susun ulang kursi. Pemain berikutnya jadi kursi 0 (tuan rumah).
     var self = this;
     this.seats = this.seats.filter(function (s) { return s !== id; });
     this.seats.forEach(function (s, i) { self.members[s].pid = i; });
@@ -150,7 +175,10 @@ R.broadcastLobby = function () {
   var names = this.seats.map(function (id) { return self.members[id].name; });
   Object.keys(this.members).forEach(function (id) {
     var m = self.members[id];
-    m.send('state', { phase: 'lobby', you: m.pid, need: SEATS, players: names, serverNow: self.clock() });
+    m.send('state', {
+      phase: 'lobby', you: m.pid, need: SEATS, players: names, serverNow: self.clock(),
+      code: self.code, listed: self.listed
+    });
   });
 };
 
@@ -160,8 +188,9 @@ R.broadcastState = function () {
     if (m) m.send('state', this.game.snapshotFor(pid));
   }
   if (this.game.phase === 'end' && !this.endHandled) {
-    // Game selesai: kursi dikosongkan. Pemain harus join lagi untuk game baru.
+    // Game selesai: kursi dikosongkan, tapi kode room hidup sebentar supaya "Main lagi" bisa masuk lagi.
     this.endHandled = true;
+    this.finished = true;
     this.seats = [];
     this.members = {};
   }

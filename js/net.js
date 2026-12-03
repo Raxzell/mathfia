@@ -17,7 +17,7 @@
   var EMPTY = {
     you: 0, phase: 'idle', round: 0, totalRounds: 13, cards: [], deckLeft: 0, accuser: null, accused: null,
     candidates: [], deadline: 0, phaseTotal: 0, serverNow: 0, result: null, standings: [], players: [],
-    lobbyNames: [], need: 2
+    lobbyNames: [], need: 2, code: '', listed: false
   };
 
   function Base() {
@@ -106,10 +106,14 @@
     document.head.appendChild(s);
   }
 
-  /** cb(err): err null = sudah masuk lobby/game. */
-  O.connect = function (nick, cb) {
+  /**
+   * opts: { mode: 'create' | 'join', code, listed }
+   * cb(err): err null = sudah masuk lobby/game. Setelah itu this.code berisi kode room.
+   */
+  O.connect = function (nick, opts, cb) {
     var self = this;
     this.nick = nick;
+    this.code = '';
     loadSocketScript(function (err) {
       if (err) return cb(err);
       var sock = window.io({ reconnection: false });
@@ -118,8 +122,11 @@
       function finish(e) { if (!done) { done = true; cb(e); } }
       sock.on('connect_error', function () { finish('noserver'); });
       sock.on('connect', function () {
-        sock.emit('join', { nickname: nick }, function (r) {
-          if (r && r.ok) finish(null); else { sock.disconnect(); finish((r && r.error) || 'failed'); }
+        var ev = opts.mode === 'create' ? 'create' : 'join';
+        var payload = opts.mode === 'create' ? { nickname: nick, listed: !!opts.listed } : { code: opts.code, nickname: nick };
+        sock.emit(ev, payload, function (r) {
+          if (r && r.ok) { self.code = r.code || opts.code || ''; finish(null); }
+          else { sock.disconnect(); finish((r && r.error) || 'failed'); }
         });
       });
       sock.on('state', function (st) { self.onState(st); });
@@ -137,7 +144,9 @@
 
   O.onState = function (st) {
     if (st.phase === 'lobby') {
-      this.push({ phase: 'lobby', you: st.you, need: st.need, lobbyNames: st.players.slice(), serverNow: st.serverNow });
+      this.code = st.code || this.code;
+      this.push({ phase: 'lobby', you: st.you, need: st.need, lobbyNames: st.players.slice(), serverNow: st.serverNow,
+        code: st.code || '', listed: !!st.listed });
     } else {
       this.push(st);
     }
@@ -149,11 +158,11 @@
     if (!this.socket) return cb && cb({ ok: false, error: 'server' });
     this.socket.emit('submit', tokens, function (r) { if (cb) cb(r || { ok: false, error: 'server' }); });
   };
-  /** Setelah game selesai server sudah mengosongkan room, jadi cukup join lagi. */
+  /** Setelah game selesai server mengosongkan kursi tapi menyimpan kode 60 detik, jadi join lagi ke kode yang sama. */
   O.again = function (cb) {
     var self = this;
     if (!this.socket) return cb && cb('noserver');
-    this.socket.emit('join', { nickname: this.nick }, function (r) {
+    this.socket.emit('join', { code: this.code, nickname: this.nick }, function (r) {
       if (r && r.ok) { if (cb) cb(null); } else { if (cb) cb((r && r.error) || 'failed'); self.leave(); }
     });
   };

@@ -7,6 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=Special+Elite&display=swap">
+<script>
+/* Halaman undangan /r/KODE: file lain dimuat dari akar server. Dari file:// tidak berlaku. */
+if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) document.write('<base href="/">');
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -43,11 +47,17 @@
     <button class="btn pri start" id="start" data-i18n="start"></button>
     <div class="online-box">
       <div class="or" data-i18n="orOnline"></div>
+      <input id="nick" class="field" type="text" maxlength="16" autocomplete="off" data-i18n-ph="nickPh" aria-label="Nickname">
       <div class="online-row">
-        <input id="nick" type="text" maxlength="16" autocomplete="off" data-i18n-ph="nickPh" aria-label="Nickname">
-        <button class="btn" id="online" data-i18n="online"></button>
+        <button class="btn" id="create" data-i18n="createRoom"></button>
+        <label class="chk"><input type="checkbox" id="listed"><span data-i18n="listedLabel"></span></label>
+      </div>
+      <div class="online-row">
+        <input id="code" class="field code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-ph="codePh" aria-label="Room code">
+        <button class="btn" id="joinCode" data-i18n="joinRoom"></button>
       </div>
       <div class="online-msg" id="onlineMsg" role="status"></div>
+      <div class="rooms" id="rooms"></div>
     </div>
     <details class="howto">
       <summary data-i18n="howto"></summary>
@@ -58,8 +68,18 @@
   <section id="lobby" class="panel lobby hidden">
     <div class="stamp big" data-i18n="lobbyTitle"></div>
     <p class="muted" id="lobbyInfo"></p>
+    <div class="lobby-code">
+      <small data-i18n="lobbyCode"></small>
+      <b id="lobbyCode"></b>
+      <span class="tag" id="lobbyKind"></span>
+    </div>
     <div class="lineup lobby-names" id="lobbyNames"></div>
-    <button class="btn" id="lobbyLeave" data-i18n="cancel"></button>
+    <div class="lobby-act">
+      <button class="btn pri" id="share" data-i18n="share"></button>
+      <button class="btn" id="copyCode" data-i18n="copyCode"></button>
+      <button class="btn" id="lobbyLeave" data-i18n="cancel"></button>
+    </div>
+    <div class="online-msg ok" id="lobbyMsg" role="status"></div>
   </section>
 
   <section id="game" class="hidden">
