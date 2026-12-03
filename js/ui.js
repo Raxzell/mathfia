@@ -43,7 +43,10 @@
     smile: icon('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5q3.5 3 7 0"/><path d="M9 9.5v.5M15 9.5v.5"/>'),
     share: icon('<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>'),
     copy: icon('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
-    back: icon('<path d="M15 5l-7 7 7 7"/>')
+    back: icon('<path d="M15 5l-7 7 7 7"/>'),
+    book: icon('<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M9 8h7"/>'),
+    chat: icon('<path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 9.5h7M8.5 12.5h4"/>'),
+    pencil: icon('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>')
   };
   function emoteSvg(id) {
     return '<svg class="emo" viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + EMOTE_SVG[id] + '</svg>';
@@ -221,8 +224,9 @@
     $('sound').setAttribute('aria-pressed', String(!S.muted));
     document.querySelectorAll('.howtoHtml').forEach(function (el) { el.innerHTML = T('howtoHtml'); });
     // Masukan dikirim ke server. Dibuka langsung dari file (tanpa server), tombolnya disembunyikan.
-    ['fbOpts', 'fbFinal'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', !served); });
+    ['fbMenu', 'fbFinal'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', !served); });
     renderLineup();
+    renderProfile();
     renderSpeed();
     renderMenuMsg();
     renderRooms();
@@ -507,7 +511,7 @@
     for (i = 0; i < pl.length; i++) {
       var mine = i === game.you, tag = mine ? 'button' : 'div';
       h += '<' + tag + ' class="suspect' + (mine ? ' you pickable' : '') + (pl[i].connected ? '' : ' offline') + '"' +
-        (mine ? ' data-open="chars" aria-label="' + T('pickChar') + '"' : '') + '>' +
+        (mine ? ' data-open="profile" aria-label="' + T('pickChar') + '"' : '') + '>' +
         (mine ? '<span class="chg">' + T('changeChar') + '</span>' : '') +
         '<div class="ava">' + avatar(i, pl) + '</div>' +
         '<div class="name">' + esc(pl[i].name) + '</div>' +
@@ -623,7 +627,7 @@
       return '<div class="suspect" style="--i:' + i + '"><div class="ava">' + avatar(i, SOLO_LIST) + '</div>' +
         '<div class="name">' + b[0] + '</div><small>???</small></div>';
     }).join('') +
-      '<button class="suspect you pickable" data-open="chars" style="--i:3" aria-label="' + T('pickChar') + '"><span class="chg">' + T('changeChar') + '</span><div class="ava">' + avatar(3, SOLO_LIST) + '</div>' +
+      '<button class="suspect you pickable" data-open="profile" style="--i:3" aria-label="' + T('pickChar') + '"><span class="chg">' + T('changeChar') + '</span><div class="ava">' + avatar(3, SOLO_LIST) + '</div>' +
       '<div class="name">' + T('you') + '</div><small>&nbsp;</small></button>';
   }
   function renderMenuMsg() {
@@ -643,7 +647,8 @@
     var h = '<div class="rooms-title">' + T('roomsTitle') + '</div>';
     if (!roomList || !roomList.length) h += '<div class="rooms-empty">' + T('roomsEmpty') + '</div>';
     else roomList.forEach(function (r) {
-      h += '<div class="room-row"><span class="room-code">' + esc(r.code) + '</span>' +
+      var hc = r.hostChar >= 0 && r.hostChar < CHARS.length ? r.hostChar : 0;
+      h += '<div class="room-row"><span class="ava room-ava">' + charSvg(hc) + '</span><span class="room-code">' + esc(r.code) + '</span>' +
         '<span class="room-host">' + esc(T('roomsHost', { n: r.host })) + '</span>' +
         '<span class="room-count">' + (+r.count) + '/' + (+r.need) + '</span>' +
         '<button class="btn" data-room="' + esc(r.code) + '">' + T('joinRoom') + '</button></div>';
@@ -663,6 +668,9 @@
     $('toMenu').classList.toggle('hidden', name === 'menu' || name === 'lobby');
     $('restart').classList.toggle('hidden', name !== 'game' || net.mode !== 'solo');
     $('speedBlock').classList.toggle('hidden', name !== 'menu');
+    // Di menu, Cara main dan Kasih masukan sudah ada di baris bawah. Di layar lain, lewat lembar ini.
+    $('howtoOpts').classList.toggle('hidden', name === 'menu');
+    $('fbOpts').classList.toggle('hidden', name === 'menu' || !served);
     var ob = $('openOpts'), ic = name === 'game' ? 'menu' : 'gear';
     if (ob.getAttribute('data-icon') !== ic) { ob.setAttribute('data-icon', ic); ob.innerHTML = ICON[ic]; }
     if (name === 'menu') {
@@ -674,7 +682,7 @@
   function setOnlineOpen(on) {
     ui.onlineOpen = on;
     showScreen('menu');
-    if (on) { var n = $('nick'); if (!n.value) n.focus(); pollRooms(); }
+    if (on) { $('create').focus(); pollRooms(); }
     else $('goOnline').focus();
   }
 
@@ -700,7 +708,7 @@
     renderNet();
     if (ph === 'idle') { showScreen('menu'); renderMenuMsg(); return; }
     if (ph === 'lobby') { showScreen('lobby'); renderLobby(); syncCharSheet(); return; }
-    if (ui.sheet === 'chars') closeSheet(); // game mulai: tokoh tidak bisa diganti lagi
+    if (ui.sheet === 'profile' && net.mode === 'online' && ph !== 'idle') closeSheet(); // game mulai: tokoh tidak bisa diganti lagi
     if (ph === 'end') { showScreen('final'); renderEnd(); }
     else {
       showScreen('game');
@@ -843,15 +851,15 @@
 
   /** mode: 'create' atau 'join'. code dipakai untuk join. */
   function startOnline(mode, code) {
-    var nick = ($('nick').value || '').trim();
-    if (store) store.setItem('g24_nick', nick);
-    if (!nick) { ui.menuMsg = 'needNick'; ui.menuVars = null; renderMenuMsg(); $('nick').focus(); return; }
+    var nick = myName();
+    // Belum punya nama: buka lembar profil, lalu lanjutkan aksi yang sama setelah disimpan.
+    if (!nick) { ui.afterProfile = function () { startOnline(mode, code); }; ui.profileMsg = 'needNick'; openSheet('profile'); return; }
     var o = G.Session.online();
     o.on(onNet);
     ui.menuMsg = 'onlineConnecting'; ui.menuVars = null; ui.lobbyMsg = '';
     renderMenuMsg();
     lockOnline(true);
-    o.connect(nick, { mode: mode, code: code, listed: $('listed').checked, char: myChar() }, function (err) {
+    o.connect(nick, { mode: mode, code: code, listed: $('listed').checked, char: curChar() }, function (err) {
       lockOnline(false);
       if (err) {
         var key = err === 'file' ? 'onlineFile' : err === 'noserver' ? 'onlineNoServer' : 'join_' + err;
@@ -937,17 +945,29 @@
     var ov = $('overlay'), el = $('sheet');
     if (!ui.sheet) { ov.classList.add('hidden'); el.innerHTML = ''; return; }
     var h = '';
-    if (ui.sheet === 'chars') {
+    if (ui.sheet === 'howto') {
+      h = sheetHead('howto') + '<div class="howto howto-sheet">' + T('howtoHtml') + '</div>';
+    } else if (ui.sheet === 'profile') {
+      // Di lobby nama sudah tercatat di server, jadi hanya tokoh yang bisa diganti (langsung terkirim).
+      // Di menu: nama dan tokoh, disimpan lewat tombol Simpan.
       var inLobby = net.mode === 'online' && game.phase === 'lobby';
-      var cur = inLobby ? charOf(game.you, game.lobbyPlayers) : myChar();
+      var cur = inLobby ? charOf(game.you, game.lobbyPlayers) : (ui.pendingChar != null ? ui.pendingChar : curChar());
       var taken = inLobby ? game.taken || [] : [];
-      h = sheetHead('pickChar') + '<div class="char-grid">';
+      h = sheetHead(inLobby ? 'pickChar' : 'profileTitle');
+      if (!inLobby) {
+        h += '<label class="prof-name"><span>' + T('nameLabel') + '</span>' +
+          '<input id="profName" class="field" type="text" maxlength="16" autocomplete="off" value="' + esc(myName()) + '" placeholder="' + esc(T('nickPh')) + '"></label>' +
+          '<p class="fb-err" id="profMsg" role="alert">' + (ui.profileMsg ? T(ui.profileMsg) : '') + '</p>' +
+          '<div class="prof-sub">' + T('pickChar') + '</div>';
+      }
+      h += '<div class="char-grid">';
       CHARS.forEach(function (f, k) {
         var dis = taken.indexOf(k) >= 0;
         h += '<button class="char-opt" data-char="' + k + '" aria-pressed="' + (k === cur) + '"' + (dis ? ' disabled' : '') + '>' +
           '<div class="ava">' + charSvg(k) + '</div><b>' + CHAR_INFO[k][0] + '</b><small>' + T(CHAR_INFO[k][1]) + '</small></button>';
       });
       h += '</div>';
+      if (!inLobby) h += '<div class="fb-act prof-act"><button class="btn pri big-btn" id="profSave">' + T('save') + '</button></div>';
     } else if (ui.sheet === 'feedback') {
       h = sheetHead('fb_title') + feedbackForm();
     } else if (ui.sheet === 'feedbackDone') {
@@ -1082,7 +1102,7 @@
   });
   /** Lobby berubah saat lembar tokoh terbuka: perbarui tokoh yang terpakai tanpa menggambar ulang (fokus tetap). */
   function syncCharSheet() {
-    if (ui.sheet !== 'chars') return;
+    if (ui.sheet !== 'profile') return;
     var taken = game.taken || [], cur = charOf(game.you, game.lobbyPlayers);
     document.querySelectorAll('#sheet [data-char]').forEach(function (b) {
       var k = +b.getAttribute('data-char');
@@ -1090,11 +1110,56 @@
       b.setAttribute('aria-pressed', String(k === cur));
     });
   }
-  function openSheet(kind) { ui.sheetFrom = document.activeElement; ui.sheet = kind; renderSheet(); var f = $('sheet').querySelector('[aria-pressed="true"], button'); if (f) f.focus(); }
+  function openSheet(kind) {
+    ui.sheetFrom = document.activeElement; ui.sheet = kind; ui.pendingChar = null;
+    if (kind === 'profile') { if (store) store.setItem('g24_seenProfile', '1'); renderProfile(); }
+    renderSheet();
+    var f = $('profName') || $('sheet').querySelector('[aria-pressed="true"], button');
+    if (f) f.focus();
+  }
   function closeSheet() {
     if (!ui.sheet) return;
-    ui.sheet = ''; renderSheet();
+    ui.sheet = ''; ui.profileMsg = ''; ui.afterProfile = null; renderSheet();
     if (ui.sheetFrom && document.contains(ui.sheetFrom)) ui.sheetFrom.focus();
+  }
+
+  // ---------- profil: nama dan tokoh ----------
+  function myName() { return store ? cleanNick(store.getItem('g24_nick') || '') : ''; }
+  function cleanNick(s) { return String(s).replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16); }
+  /** Tokoh yang sekarang kamu pakai: pilihanmu, atau tokoh acak solo kalau belum memilih. */
+  function curChar() { var k = myChar(); return k >= 0 ? k : soloChars(4, 3)[3]; }
+  function renderProfile() {
+    var k = curChar(), n = myName(), seen = store && store.getItem('g24_seenProfile') === '1';
+    var inner = '<span class="ava">' + charSvg(k) + '</span>' +
+      '<span class="prof-txt"><small>' + T('yourProfile') + '</small><b>' + (n ? esc(n) : T('noName')) + '</b>' +
+      '<small>' + CHAR_INFO[k][0] + ' · ' + T(CHAR_INFO[k][1]) + '</small></span>' +
+      '<span class="prof-edit">' + ICON.pencil + '<span>' + T('editProfile') + '</span></span>';
+    ['profile', 'profileMini'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.innerHTML = inner;
+      el.setAttribute('aria-label', T('profileTitle') + ': ' + (n || T('noName')) + ', ' + CHAR_INFO[k][0]);
+      el.classList.toggle('fresh', !seen); // belum pernah dibuka: tombol Ubah berdenyut pelan
+      el.classList.toggle('noname', !n);
+    });
+  }
+  function saveProfile() {
+    var n = cleanNick($('profName').value);
+    if (!n) { $('profMsg').textContent = T('needNick'); $('profName').focus(); return; }
+    if (store) {
+      store.setItem('g24_nick', n);
+      if (ui.pendingChar != null) store.setItem('g24_char', String(ui.pendingChar));
+    }
+    var next = ui.afterProfile;
+    ui.afterProfile = null;
+    closeSheet();
+    renderProfile(); renderLineup(); renderAll();
+    if (next) next();
+  }
+  /** Pilih tokoh di lembar profil (belum disimpan). Tanpa menggambar ulang, supaya nama yang diketik tetap. */
+  function pickPending(k) {
+    ui.pendingChar = k;
+    document.querySelectorAll('#sheet [data-char]').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.getAttribute('data-char') === k)); });
   }
   function chooseChar(k) {
     if (store) store.setItem('g24_char', String(k));
@@ -1127,13 +1192,19 @@
     if (b.hasAttribute('data-close')) { S.click(); closeSheet(); return; }
     if (b.hasAttribute('data-close-opts')) { S.click(); closeOpts(); return; }
     if (b.id === 'openOpts') { S.click(); openOpts(false); return; }
-    if (b.id === 'openHowto') { S.click(); openOpts(true); return; }
     if (b.id === 'goOnline') { S.click(); setOnlineOpen(true); return; }
     if (b.id === 'onlineBack') { S.click(); ui.menuMsg = ''; renderMenuMsg(); setOnlineOpen(false); return; }
     if (b.id === 'emoteBtn') { S.click(); ui.emoteOpen = !ui.emoteOpen; renderMe(); var f = ui.emoteOpen && $('me').querySelector('.emote:not(:disabled)'); if (f) f.focus(); return; }
     if (b.id === 'fbOpts') { S.click(); closeOpts(); openSheet('feedback'); return; }
     if (b.hasAttribute('data-open')) { S.click(); openSheet(b.getAttribute('data-open')); return; }
-    if (b.hasAttribute('data-char')) { S.click(); chooseChar(+b.getAttribute('data-char')); return; }
+    if (b.hasAttribute('data-char')) {
+      S.click();
+      if (net.mode === 'online' && game.phase === 'lobby') chooseChar(+b.getAttribute('data-char'));
+      else pickPending(+b.getAttribute('data-char'));
+      return;
+    }
+    if (b.id === 'profSave') { S.click(); saveProfile(); return; }
+    if (b.id === 'howtoOpts') { S.click(); closeOpts(); openSheet('howto'); return; }
     if (b.hasAttribute('data-lang')) { I.setLang(b.getAttribute('data-lang')); applyStatic(); renderAll(); return; }
     if (b.id === 'sound') { S.toggle(); applyStatic(); return; }
     if (b.hasAttribute('data-speed')) {
@@ -1194,7 +1265,11 @@
 
   // Keyboard: angka/operator saat pembuktian, spasi = saklar
   document.addEventListener('keydown', function (e) {
-    if (ui.sheet) { if (e.key === 'Escape') { e.preventDefault(); closeSheet(); } return; }
+    if (ui.sheet) {
+      if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
+      else if (e.key === 'Enter' && e.target.id === 'profName') { e.preventDefault(); saveProfile(); }
+      return;
+    }
     if (!$('optsOverlay').classList.contains('hidden')) { if (e.key === 'Escape') { e.preventDefault(); closeOpts(); } return; }
     if (e.key === 'Escape' && ui.emoteOpen) { ui.emoteOpen = false; renderMe(); return; }
     if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1211,7 +1286,6 @@
 
   // ---------- mulai ----------
   document.querySelectorAll('.logo').forEach(function (el) { el.innerHTML = LOGO; });
-  if (store && store.getItem('g24_nick')) $('nick').value = store.getItem('g24_nick');
   // Dibuka lewat link undangan /r/KODE: isi kolom kode dan tunggu pemain mengisi nama.
   var inv = served ? location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/) : null;
   if (inv) {
@@ -1223,7 +1297,7 @@
   renderAll();
   pollRooms();
   setInterval(pollRooms, 4000);
-  if (inv) $('nick').focus();
+  if (inv) $('joinCode').focus();
   if (served) tryResume(inv ? inv[1].toUpperCase() : '');
   setInterval(function () {
     net.tick();
