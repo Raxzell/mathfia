@@ -384,6 +384,41 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--lamp); ou
   animation: fall 2.8s var(--d, 0s) ease-in both; }
 @keyframes fall { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(460px) rotate(var(--r, 360deg)); opacity: 0; } }
 
+/* ---------- tahap 4a: profil, panel online, baris bawah menu ---------- */
+.profile { width: min(340px, 100%); display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-align: left; color: var(--ink);
+  background: var(--panel2); border: 3px solid var(--edge); border-radius: 18px; box-shadow: 0 5px 0 var(--edge); transition: transform .08s, box-shadow .08s; }
+.profile:hover { filter: brightness(1.08); }
+.profile:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--edge); }
+.profile .ava { flex: none; width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: #0b0f26; border: 3px solid var(--edge); }
+.profile .ava svg { width: 46px; height: 46px; }
+.prof-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.prof-txt b { font: 1.25rem/1.15 var(--fD); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prof-txt small { font: .75rem var(--fT); color: var(--mute); }
+.profile.noname .prof-txt b { color: var(--mute); }
+.prof-edit { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 12px; border: 2px solid var(--edge);
+  background: var(--lamp); color: var(--paperInk); font: .9rem var(--fD); box-shadow: 0 2px 0 var(--edge); }
+.prof-edit svg { width: 16px; height: 16px; }
+.profile.fresh .prof-edit { animation: nudge 1.6s ease-in-out infinite; }
+@keyframes nudge { 0%, 100% { transform: none; box-shadow: 0 2px 0 var(--edge), 0 0 0 0 rgba(255, 210, 63, .55); } 50% { transform: scale(1.06); box-shadow: 0 2px 0 var(--edge), 0 0 0 7px rgba(255, 210, 63, 0); } }
+.profile.mini { width: 100%; margin-bottom: 14px; }
+.menu-foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.foot-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 2px solid var(--edge); background: var(--panel);
+  color: var(--ink); font: .95rem var(--fD); box-shadow: 0 3px 0 var(--edge); transition: transform .08s, box-shadow .08s; }
+.foot-btn svg { width: 18px; height: 18px; color: var(--lamp); }
+.foot-btn:hover { filter: brightness(1.12); }
+.foot-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
+.btn.wide { width: 100%; justify-content: center; }
+.listed-chk { margin-top: 10px; }
+.online-box .or { margin: 18px 0 8px; }
+.room-ava { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #0b0f26; border: 2px solid var(--edge); }
+.room-ava svg { width: 28px; height: 28px; }
+.prof-name { display: grid; gap: 6px; font: 1rem var(--fD); }
+.prof-sub { font: 1rem var(--fD); margin: 4px 0 8px; }
+.prof-act { margin-top: 14px; }
+.howto-sheet { margin-top: 0; font: .95rem/1.6 var(--fT); color: var(--ink); }
+.howto-sheet ol { padding-left: 22px; margin: 0; }
+.howto-sheet li + li { margin-top: 6px; }
+
 /* ---------- form masukan ---------- */
 .fb-form { display: grid; gap: 12px; }
 .fb-intro, .fb-privacy { margin: 0; font-size: .85rem; }

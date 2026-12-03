@@ -89,7 +89,8 @@ R.joinable = function () { return !this.running() && this.humans.length > 0 && t
 /** Data ringkas untuk daftar room. Hanya yang boleh dilihat orang luar. */
 R.info = function () {
   var h = this.host() || this.humans[0];
-  return { code: this.code, host: h ? h.name : '', count: this.humans.length, need: this.cap() };
+  var hc = h ? this.seatChars()[this.pidOf(h)] : -1; // tokoh tuan rumah, untuk kartu room di daftar
+  return { code: this.code, host: h ? h.name : '', hostChar: hc, count: this.humans.length, need: this.cap() };
 };
 
 R.nameTaken = function (n) {

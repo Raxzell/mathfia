@@ -38,12 +38,9 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
     <div class="opts-act">
       <button class="btn hidden" id="restart" data-i18n="restart"></button>
       <button class="btn danger hidden" id="toMenu" data-i18n="leaveGame"></button>
-      <button class="btn" id="fbOpts" data-i18n="fb_open"></button>
+      <button class="btn hidden" id="howtoOpts" data-i18n="howto"></button>
+      <button class="btn hidden" id="fbOpts" data-i18n="fb_open"></button>
     </div>
-    <details class="howto">
-      <summary data-i18n="howto"></summary>
-      <div class="howtoHtml"></div>
-    </details>
   </div>
 </div>
 <div class="wrap">
@@ -61,12 +58,15 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       <h2 data-i18n="menuTitle"></h2>
       <p data-i18n="menuTag"></p>
     </div>
-    <div class="lineup" id="lineup"></div>
-
     <div class="menu-main" id="menuMain">
+      <!-- Profil: tokoh dan nama. Satu-satunya tempat mengubah keduanya di luar lobby. -->
+      <button class="profile" id="profile" data-open="profile"></button>
       <button class="btn pri start" id="start"><span data-i18n="playSolo"></span><small id="startSpeed"></small></button>
       <button class="btn start alt" id="goOnline"><span data-i18n="playOnline"></span><small data-i18n="playOnlineSub"></small></button>
-      <button class="link-btn" id="openHowto" data-i18n="howto"></button>
+      <div class="menu-foot">
+        <button class="foot-btn" id="openHowto" data-open="howto"><span data-icon="book"></span><span data-i18n="howto"></span></button>
+        <button class="foot-btn" id="fbMenu" data-open="feedback"><span data-icon="chat"></span><span data-i18n="fb_openShort"></span></button>
+      </div>
     </div>
 
     <div class="online-box hidden" id="onlineBox">
@@ -74,15 +74,13 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
         <button class="icon-btn" id="onlineBack" data-icon="back" data-i18n-aria="back"></button>
         <b data-i18n="playOnline"></b>
       </div>
-      <input id="nick" class="field" type="text" maxlength="16" autocomplete="off" data-i18n-ph="nickPh" aria-label="Nickname">
+      <button class="profile mini" id="profileMini" data-open="profile"></button>
+      <button class="btn pri big-btn wide" id="create" data-i18n="createRoom"></button>
+      <label class="chk listed-chk"><input type="checkbox" id="listed"><span data-i18n="listedLabel"></span></label>
+      <div class="or" data-i18n="orJoinCode"></div>
       <div class="online-row">
         <input id="code" class="field code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-ph="codePh" aria-label="Room code">
-        <button class="btn pri" id="joinCode" data-i18n="joinRoom"></button>
-      </div>
-      <div class="or" data-i18n="orCreate"></div>
-      <div class="online-row">
-        <button class="btn" id="create" data-i18n="createRoom"></button>
-        <label class="chk"><input type="checkbox" id="listed"><span data-i18n="listedLabel"></span></label>
+        <button class="btn" id="joinCode" data-i18n="joinRoom"></button>
       </div>
       <div class="online-msg" id="onlineMsg" role="status"></div>
       <div class="rooms" id="rooms"></div>
