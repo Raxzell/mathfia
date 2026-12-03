@@ -15,6 +15,8 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
 </head>
 <body>
 <div class="net-banner hidden" id="netBanner" role="alert"></div>
+<!-- Latar: simbol hitung yang naik pelan. Hanya hiasan. -->
+<div class="bg-syms" id="bgSyms" aria-hidden="true"></div>
 <!-- Lembar dinamis (pilih tokoh) -->
 <!-- Layar kilat saat tudingan. Hanya hiasan: teksnya juga diumumkan lewat #banner. -->
 <div class="splash hidden" id="splash" aria-hidden="true"></div>
@@ -50,9 +52,15 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
 
   <section id="menu" class="menu">
     <div class="hero">
-      <div class="logo huge"></div>
       <h2 data-i18n="menuTitle"></h2>
       <p data-i18n="menuTag"></p>
+    </div>
+    <!-- Adegan menu: meja rapat di bawah lampu gantung. Hanya hiasan. -->
+    <div class="scene" id="scene" aria-hidden="true">
+      <div class="sc-lamp"><i class="cord"></i><i class="shade"></i><i class="cone"></i></div>
+      <div class="sc-back" id="scBack"></div>
+      <div class="sc-table"><div class="sc-cards" id="scCards"></div></div>
+      <div class="sc-me" id="scMe"></div>
     </div>
     <div class="menu-main" id="menuMain">
       <!-- Profil: tokoh dan nama. Satu-satunya tempat mengubah keduanya di luar lobby. -->

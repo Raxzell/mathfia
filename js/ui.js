@@ -679,6 +679,7 @@
 
   function showScreen(name) {
     ['menu', 'lobby', 'game', 'final'].forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
+    document.body.classList.toggle('in-game', name === 'game'); // latar simbol diredupkan saat main
     // Lembar pengaturan menyesuaikan layar: di menu ada pilihan waktu, di game ada ulang dan keluar.
     $('toMenu').classList.toggle('hidden', name === 'menu' || name === 'lobby');
     $('restart').classList.toggle('hidden', name !== 'game' || net.mode !== 'solo');
@@ -1165,7 +1166,59 @@
       el.classList.toggle('fresh', !seen); // belum pernah dibuka: tombol Ubah berdenyut pelan
       el.classList.toggle('noname', !n);
     });
+    renderScene(); // tokoh di depan meja ikut profil
   }
+  // ---------- adegan menu: meja di bawah lampu ----------
+  // Tiga tokoh di belakang = lawan solo kamu (sama dengan layar Main solo). Kamu di depan, kena lampu.
+  var SCENE_HANDS = [
+    [['8', 'H'], ['3', 'S'], ['8', 'C'], ['3', 'D']], [['6', 'D'], ['6', 'S'], ['2', 'H'], ['2', 'C']],
+    [['A', 'S'], ['5', 'H'], ['5', 'D'], ['5', 'C']], [['4', 'C'], ['7', 'H'], ['8', 'S'], ['8', 'D']],
+    [['Q', 'H'], ['2', 'S'], ['3', 'C'], ['9', 'D']], [['K', 'S'], ['K', 'H'], ['4', 'D'], ['A', 'C']]
+  ];
+  ui.sceneHand = 0;
+  function renderScene() {
+    var back = $('scBack'), me = $('scMe');
+    if (!back) return;
+    var ks = soloChars(4, 3);
+    back.innerHTML = [0, 1, 2].map(function (i) {
+      return '<div class="sc-who sc-w' + i + '" style="--d:' + (i * 0.7) + 's"><div class="bubble sc-bub" id="scBub' + i + '"></div>' + charSvg(ks[i]) + '</div>';
+    }).join('');
+    me.innerHTML = charSvg(curChar());
+    renderSceneCards();
+  }
+  function renderSceneCards() {
+    var el = $('scCards');
+    if (!el) return;
+    el.innerHTML = SCENE_HANDS[ui.sceneHand].map(function (c, i) {
+      var card = { rank: c[0], suit: c[1] }, red = Cards.isRed(card) ? ' red' : '';
+      return '<span class="sc-card' + red + '" style="--i:' + i + '"><b>' + c[0] + '</b><i>' + Cards.SYMBOL[c[1]] + '</i></span>';
+    }).join('');
+  }
+  /** Tiap beberapa detik: satu tokoh berbisik, dan sesekali kartu di meja diganti. Hanya saat menu utama terlihat. */
+  function sceneTick() {
+    if (document.hidden || game.phase !== 'idle' || ui.onlineOpen || ui.soloOpen || ui.sheet) return;
+    ui.sceneN = (ui.sceneN || 0) + 1;
+    if (ui.sceneN % 3 === 0) { ui.sceneHand = (ui.sceneHand + 1) % SCENE_HANDS.length; renderSceneCards(); }
+    var i = Math.floor(Math.random() * 3), el = $('scBub' + i);
+    if (!el) return;
+    el.textContent = Math.random() < 0.3 ? 'SUS?' : I.pick(Math.random() < 0.5 ? 'quip_think' : 'quip_on');
+    el.classList.add('show');
+    clearTimeout(ui.sceneBubT);
+    ui.sceneBubT = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  }
+
+  // ---------- latar: simbol hitung naik pelan ----------
+  function buildBgSyms() {
+    var el = $('bgSyms'), sym = ['+', '−', '×', '÷', '24', '(', ')', '?', '=', '24'], h = '';
+    if (!el) return;
+    for (var i = 0; i < 18; i++) {
+      // Posisi dan waktu tetap (bukan acak), jadi susunan sama tiap dibuka.
+      h += '<span class="' + (i % 4 === 0 ? 'hot' : '') + '" style="left:' + ((i * 37 + 7) % 96) + '%;font-size:' + (14 + (i % 4) * 7) + 'px;' +
+        'animation-duration:' + (22 + (i % 6) * 4) + 's;animation-delay:-' + ((i * 3.3) % 30).toFixed(1) + 's">' + sym[i % sym.length] + '</span>';
+    }
+    el.innerHTML = h;
+  }
+
   function saveProfile() {
     var n = cleanNick($('profName').value);
     if (!n) { $('profMsg').textContent = T('needNick'); $('profName').focus(); return; }
@@ -1323,8 +1376,10 @@
     ui.menuMsg = 'inviteMsg'; ui.menuVars = { c: inv[1].toUpperCase() };
     ui.onlineOpen = true; // undangan langsung membuka panel online
   }
+  buildBgSyms();
   applyStatic();
   renderAll();
+  setInterval(sceneTick, 3800);
   pollRooms();
   setInterval(pollRooms, 4000);
   if (inv) $('joinCode').focus();
