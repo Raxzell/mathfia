@@ -328,3 +328,19 @@ Nama "Mathfia" masih nama sementara.
 - Lobby: kode dan Bagikan di depan. Pengaturan room dilipat, ringkasannya tampil di judul lipatan.
 - Emote: satu tombol yang membuka 4 pilihan.
 - HP: header satu baris, hasil ronde muncul dari bawah, layar bergeser ke panelmu saat giliranmu.
+
+## Masukan pemain (feedback)
+
+- Tombol "Kasih masukan" ada di layar akhir game dan di lembar Pengaturan. Tombol ini disembunyikan kalau game dibuka langsung dari file, karena masukan butuh server.
+- Pertanyaan koneksi hanya muncul untuk main online. Pertanyaan bot hanya muncul untuk main solo. Bagian teknis muncul kalau pemain menjawab "developer".
+- Data latar yang ikut: mode, fase, ronde, jumlah pemain dan bot, kode room, kecepatan, status koneksi, perangkat, ukuran layar, userAgent, bahasa, waktu, versi. Nama, token, dan kartu tidak ikut.
+- Server: `POST /api/feedback` (lihat `server/feedback.js`). Body JSON paling besar 16 KB, 3 masukan per IP per 10 menit, permintaan dari situs lain ditolak. Semua isian dicek ke daftar pilihan dan teks dipotong.
+- Penyimpanan: kalau env `FEEDBACK_WEBHOOK_URL` terisi, masukan diteruskan ke webhook Discord (tanpa mention). Kalau kosong, atau webhook gagal, masukan ditulis ke `server/data/feedback.jsonl`.
+
+Menjalankan dengan webhook di komputer sendiri: buat file `server/.env` (sudah diabaikan git) berisi
+
+```
+FEEDBACK_WEBHOOK_URL=https://discord.com/api/webhooks/...
+```
+
+lalu `cd server` dan `npm run dev`. Di Render, isi env yang sama di dashboard. Jangan menaruh alamat webhook di kode atau di commit.

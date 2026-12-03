@@ -220,6 +220,8 @@
     $('sound').textContent = T(S.muted ? 'sndOff' : 'sndOn');
     $('sound').setAttribute('aria-pressed', String(!S.muted));
     document.querySelectorAll('.howtoHtml').forEach(function (el) { el.innerHTML = T('howtoHtml'); });
+    // Masukan dikirim ke server. Dibuka langsung dari file (tanpa server), tombolnya disembunyikan.
+    ['fbOpts', 'fbFinal'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', !served); });
     renderLineup();
     renderSpeed();
     renderMenuMsg();
@@ -732,7 +734,7 @@
 
   // ---------- kejadian dari sesi ----------
   function onNet(type, d) {
-    if (type === 'newgame') { ui.podiumKey = ''; ui.resultKey = ''; ui.lastRound = -1; ui.prevPen = [0, 0, 0, 0]; ui.seatKey = ''; ui.menuMsg = ''; }
+    if (type === 'newgame') { ui.lastMode = net.mode; ui.podiumKey = ''; ui.resultKey = ''; ui.lastRound = -1; ui.prevPen = [0, 0, 0, 0]; ui.seatKey = ''; ui.menuMsg = ''; }
     if (type === 'round') { ui.calc = []; ui.err = null; ui.log = T('log_start', { r: game.round }); }
     if (type === 'toggle') {
       ui.log = T(d.on ? 'log_on' : 'log_off', { n: nm(d.pid) });
@@ -946,10 +948,138 @@
           '<div class="ava">' + charSvg(k) + '</div><b>' + CHAR_INFO[k][0] + '</b><small>' + T(CHAR_INFO[k][1]) + '</small></button>';
       });
       h += '</div>';
+    } else if (ui.sheet === 'feedback') {
+      h = sheetHead('fb_title') + feedbackForm();
+    } else if (ui.sheet === 'feedbackDone') {
+      h = sheetHead('fb_title') + '<div class="fb-done"><div class="ava">' + charSvg(myChar() >= 0 ? myChar() : 0) + '</div>' +
+        '<b>' + T('fb_thanks') + '</b><p class="muted">' + T('fb_thanksSub') + '</p>' +
+        '<button class="btn pri" data-close>' + T('close') + '</button></div>';
     }
     el.innerHTML = h;
     ov.classList.remove('hidden');
   }
+
+  // ---------- form masukan ----------
+  // Kunci jawaban sama dengan daftar di server/feedback.js. Pertanyaan bersyarat:
+  // koneksi hanya untuk yang main online, bot hanya untuk yang main solo, bagian teknis hanya untuk developer.
+  var FB = {
+    conn: ['smooth', 'lag', 'drop'], observe: ['fast', 'ok', 'slow'], prove: ['fast', 'ok', 'slow'],
+    bots: ['hard', 'ok', 'easy'], ui: ['easy', 'awkward', 'ace'], dev: ['no', 'yes'],
+    balance: ['impossible', 'rounds_ok', 'rounds_long'], wish: ['emotes', 'chat', 'ranked', 'account', 'chars', 'other'],
+    sync: ['race', 'reconnect', 'drift', 'none']
+  };
+  var APP_VERSION = '0.3.0';
+  var STAR = '<svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  function fbQ(key, inner, extra) {
+    return '<fieldset class="fb-q' + (extra || '') + '"><legend>' + T('fbq_' + key) + '</legend>' + inner + '</fieldset>';
+  }
+  function fbOpts(name, type) {
+    return '<div class="fb-opts">' + FB[name].map(function (v) {
+      return '<label class="fb-opt"><input type="' + type + '" name="' + name + '" value="' + v + '"><span>' + T('fbo_' + name + '_' + v) + '</span></label>';
+    }).join('') + '</div>';
+  }
+  function feedbackForm() {
+    var mode = net.mode === 'online' ? 'online' : (ui.lastMode || '');
+    var running = net.mode === 'online' && game.phase !== 'idle' && game.phase !== 'end' && game.phase !== 'lobby';
+    var stars = '<div class="fb-stars" id="fbStars">';
+    for (var s = 1; s <= 5; s++) stars += '<label class="fb-star"><input type="radio" name="rating" value="' + s + '" aria-label="' + s + '/5">' + STAR + '</label>';
+    stars += '</div>';
+    var h = '<form id="fbForm" class="fb-form" novalidate>' +
+      (running ? '<p class="fb-note">' + T('fb_running') + '</p>' : '') +
+      '<p class="muted fb-intro">' + T('fb_intro') + '</p>' +
+      fbQ('rating', stars, ' req') +
+      (mode !== 'solo' ? fbQ('conn', fbOpts('conn', 'radio')) : '') +
+      fbQ('observe', fbOpts('observe', 'radio')) +
+      fbQ('prove', fbOpts('prove', 'radio')) +
+      fbQ('balance', fbOpts('balance', 'checkbox')) +
+      (mode !== 'online' ? fbQ('bots', fbOpts('bots', 'radio')) : '') +
+      fbQ('ui', fbOpts('ui', 'radio')) +
+      fbQ('bug', '<textarea class="field fb-text" name="bug" maxlength="1000" rows="3" placeholder="' + esc(T('fb_bugPh')) + '"></textarea>') +
+      fbQ('wish', fbOpts('wish', 'checkbox') + '<input class="field fb-other hidden" name="wishOther" maxlength="200" placeholder="' + esc(T('fb_otherPh')) + '">') +
+      fbQ('dev', fbOpts('dev', 'radio'), ' req') +
+      '<div class="fb-tech hidden" id="fbTech">' +
+      fbQ('sync', fbOpts('sync', 'checkbox')) +
+      fbQ('security', '<textarea class="field fb-text" name="security" maxlength="1000" rows="3" placeholder="' + esc(T('fb_secPh')) + '"></textarea>') +
+      fbQ('notes', '<textarea class="field fb-text" name="notes" maxlength="1500" rows="4" placeholder="' + esc(T('fb_notesPh')) + '"></textarea>') +
+      '</div>' +
+      '<p class="fb-err" id="fbErr" role="alert"></p>' +
+      '<div class="fb-act"><button type="submit" class="btn pri big-btn" id="fbSend">' + T('fb_send') + '</button></div>' +
+      '<p class="muted fb-privacy">' + T('fb_privacy') + '</p>' +
+      '</form>';
+    return h;
+  }
+
+  /** Data latar yang ikut terkirim. Tanpa nama, token, kartu, atau rumus. */
+  function feedbackMeta() {
+    var online = net.mode === 'online';
+    var pl = game.players && game.players.length ? game.players : (game.lobbyPlayers || []);
+    var bots = game.players && game.players.length ? game.players.filter(function (p) { return !p.human; }).length : (game.bots || 0);
+    var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    return {
+      mode: online ? 'online' : (ui.lastMode || 'solo'), phase: game.phase, round: game.round || 0, totalRounds: game.totalRounds || 0,
+      players: pl.length, bots: bots, room: online ? (net.code || game.code || '') : '',
+      speed: online ? (game.settings ? game.settings.speed : '') : speed,
+      conn: online ? (net.reconnecting ? 'reconnecting' : net.joined ? 'connected' : 'none') : 'none',
+      device: coarse || window.innerWidth <= 680 ? 'mobile' : 'desktop',
+      vw: window.innerWidth, vh: window.innerHeight, dpr: window.devicePixelRatio || 1,
+      ua: navigator.userAgent, lang: I.lang, ts: new Date().toISOString(), version: APP_VERSION
+    };
+  }
+
+  function readFeedback(form) {
+    function one(n) { var el = form.querySelector('input[name="' + n + '"]:checked'); return el ? el.value : undefined; }
+    function many(n) { return Array.prototype.map.call(form.querySelectorAll('input[name="' + n + '"]:checked'), function (el) { return el.value; }); }
+    function text(n) { var el = form.elements[n]; return el ? el.value.trim() : ''; }
+    var r = one('rating'), body = { rating: r ? +r : 0 };
+    ['conn', 'observe', 'prove', 'bots', 'ui', 'dev'].forEach(function (k) { var v = one(k); if (v) body[k] = v; });
+    ['balance', 'wish'].forEach(function (k) { var a = many(k); if (a.length) body[k] = a; });
+    ['bug', 'wishOther'].forEach(function (k) { var t = text(k); if (t) body[k] = t; });
+    if (body.dev === 'yes') {
+      var s = many('sync'); if (s.length) body.sync = s;
+      ['security', 'notes'].forEach(function (k) { var t = text(k); if (t) body[k] = t; });
+    }
+    body.meta = feedbackMeta();
+    return body;
+  }
+
+  function sendFeedback(form) {
+    var err = $('fbErr'), btn = $('fbSend'), body = readFeedback(form);
+    if (!body.rating) { err.textContent = T('fb_needRating'); form.querySelector('input[name="rating"]').focus(); return; }
+    if (!body.dev) { err.textContent = T('fb_needDev'); form.querySelector('input[name="dev"]').focus(); return; }
+    err.textContent = '';
+    btn.disabled = true; btn.textContent = T('fb_sending');
+    fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'server' }; }); })
+      .then(function (j) {
+        if (j && j.ok) { S.good(); ui.sheet = 'feedbackDone'; renderSheet(); var c = $('sheet').querySelector('.fb-done [data-close]'); if (c) c.focus(); return; }
+        throw new Error(j && j.error || 'server');
+      })
+      .catch(function (e) {
+        var k = 'fb_err_' + (e && e.message);
+        err.textContent = T(k) !== k ? T(k) : T('fb_err_server');
+        btn.disabled = false; btn.textContent = T('fb_send');
+      });
+  }
+
+  // Satu pendengar untuk lembar: bintang, cabang developer, isian "lainnya", kirim.
+  $('sheet').addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t || ui.sheet !== 'feedback') return;
+    if (t.name === 'rating') {
+      var v = +t.value;
+      document.querySelectorAll('#fbStars .fb-star').forEach(function (l, i) { l.classList.toggle('on', i < v); });
+    }
+    if (t.name === 'dev') $('fbTech').classList.toggle('hidden', t.value !== 'yes');
+    if (t.name === 'wish' && t.value === 'other') {
+      var o = $('sheet').querySelector('.fb-other');
+      o.classList.toggle('hidden', !t.checked);
+      if (t.checked) o.focus();
+    }
+    if ($('fbErr')) $('fbErr').textContent = '';
+  });
+  $('sheet').addEventListener('submit', function (e) {
+    if (e.target && e.target.id === 'fbForm') { e.preventDefault(); sendFeedback(e.target); }
+  });
   /** Lobby berubah saat lembar tokoh terbuka: perbarui tokoh yang terpakai tanpa menggambar ulang (fokus tetap). */
   function syncCharSheet() {
     if (ui.sheet !== 'chars') return;
@@ -975,7 +1105,8 @@
     renderLineup();
     renderAll();
   }
-  $('overlay').addEventListener('click', function (e) { if (e.target === this) closeSheet(); });
+  // Klik di luar lembar menutupnya, kecuali form masukan (jawaban yang sudah diisi tidak hilang karena salah sentuh).
+  $('overlay').addEventListener('click', function (e) { if (e.target === this && ui.sheet !== 'feedback') closeSheet(); });
 
   // ---------- klik ----------
   function pushCard(i, v) {
@@ -1000,6 +1131,7 @@
     if (b.id === 'goOnline') { S.click(); setOnlineOpen(true); return; }
     if (b.id === 'onlineBack') { S.click(); ui.menuMsg = ''; renderMenuMsg(); setOnlineOpen(false); return; }
     if (b.id === 'emoteBtn') { S.click(); ui.emoteOpen = !ui.emoteOpen; renderMe(); var f = ui.emoteOpen && $('me').querySelector('.emote:not(:disabled)'); if (f) f.focus(); return; }
+    if (b.id === 'fbOpts') { S.click(); closeOpts(); openSheet('feedback'); return; }
     if (b.hasAttribute('data-open')) { S.click(); openSheet(b.getAttribute('data-open')); return; }
     if (b.hasAttribute('data-char')) { S.click(); chooseChar(+b.getAttribute('data-char')); return; }
     if (b.hasAttribute('data-lang')) { I.setLang(b.getAttribute('data-lang')); applyStatic(); renderAll(); return; }

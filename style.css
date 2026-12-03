@@ -384,6 +384,38 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--lamp); ou
   animation: fall 2.8s var(--d, 0s) ease-in both; }
 @keyframes fall { 0% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(460px) rotate(var(--r, 360deg)); opacity: 0; } }
 
+/* ---------- form masukan ---------- */
+.fb-form { display: grid; gap: 12px; }
+.fb-intro, .fb-privacy { margin: 0; font-size: .85rem; }
+.fb-note { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--red); color: #fff; border: 2px solid var(--edge); font-size: .88rem; }
+.fb-q { margin: 0; padding: 12px; border: 3px solid var(--edge); border-radius: 16px; background: var(--panel2); min-width: 0; }
+.fb-q legend { float: left; width: 100%; padding: 0; margin-bottom: 10px; font: 1.05rem/1.25 var(--fD); }
+.fb-q legend + * { clear: both; }
+.fb-opts { display: grid; gap: 6px; }
+.fb-opt { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 2px solid transparent; background: var(--panel); cursor: pointer; font-size: .92rem; line-height: 1.35; }
+.fb-opt input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--lamp); }
+.fb-opt:has(input:checked) { border-color: var(--lamp); }
+.fb-opt:has(input:focus-visible) { outline: 2px solid var(--lamp); outline-offset: 2px; }
+.fb-stars { display: flex; gap: 6px; }
+.fb-star { position: relative; color: var(--mute); cursor: pointer; line-height: 0; }
+.fb-star input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.fb-star svg { fill: none; transition: transform .12s; }
+.fb-star.on { color: var(--lamp); }
+.fb-star.on svg { fill: var(--lamp); stroke: var(--edge); }
+.fb-star:hover svg { transform: scale(1.12); }
+.fb-star:has(input:focus-visible) { outline: 2px solid var(--lamp); outline-offset: 2px; border-radius: 8px; }
+.fb-text { resize: vertical; min-height: 72px; font: 600 .95rem/1.4 var(--fB); }
+.fb-other { margin-top: 8px; }
+.fb-tech { display: grid; gap: 12px; padding-left: 10px; border-left: 4px solid var(--cyan); }
+.fb-tech.hidden { display: none !important; }
+.fb-err { margin: 0; min-height: 1.2em; color: var(--red); font-size: .9rem; }
+.fb-act { display: flex; justify-content: center; }
+.fb-done { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 12px 0; }
+.fb-done .ava svg { width: 84px; height: 84px; animation: hop 1s ease-in-out infinite; }
+.fb-done b { font: 1.6rem var(--fD); }
+.fb-done p { margin: 0 0 8px; }
+.fb-final { display: block; margin: 12px auto 0; }
+
 /* lembar (sheet): muncul dari bawah di HP, di tengah di layar lebar */
 .overlay { position: fixed; inset: 0; z-index: 70; background: rgba(4, 6, 16, .72); display: flex; align-items: center; justify-content: center; padding: 16px; animation: fade .2s; }
 .sheet { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--panel); color: var(--ink);

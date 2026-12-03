@@ -12,7 +12,8 @@
  *   settings({...})  start()     hanya tuan rumah, hanya di lobby
  *   toggle(bool), pick(pid), submit(tokens), emote(id)
  * Server -> klien: state(snapshot), event({type, data}), fail({error}).
- * HTTP: GET /api/rooms (daftar room public), GET /r/<kode> (halaman undangan).
+ * HTTP: GET /api/rooms (daftar room public), GET /r/<kode> (halaman undangan),
+ *       POST /api/feedback (masukan pemain, lihat feedback.js; webhook dari env FEEDBACK_WEBHOOK_URL).
  *
  * Catatan hosting: IP pemain dibaca dari koneksi langsung. Di belakang proxy, IP itu milik proxy,
  * jadi pembatas per IP perlu header X-Forwarded-For yang dipercaya (Langkah 4).
@@ -24,6 +25,8 @@ var path = require('path');
 var SocketIO = require('socket.io');
 var G = require('./engine');
 var Manager = require('./rooms').Manager;
+var makeLimiter = require('./rooms').makeLimiter;
+var Feedback = require('./feedback');
 
 var TICK_MS = 100;
 var ROOT = path.join(__dirname, '..');
@@ -41,10 +44,22 @@ STATIC['/'] = STATIC['/index.html'];
 function createServer(opts) {
   opts = opts || {};
   var mgr = new Manager({ G: G, observeMs: opts.observeMs, rng: opts.rng, clock: opts.clock });
+  // Masukan: webhook dari opts (tes) atau env. Kosong = tulis ke file.
+  var fbStore = new Feedback.Store({
+    webhookUrl: opts.feedbackUrl !== undefined ? opts.feedbackUrl : (process.env.FEEDBACK_WEBHOOK_URL || ''),
+    file: opts.feedbackFile, clock: opts.clock
+  });
+  var fbLimit = makeLimiter(Feedback.FB_MAX, Feedback.FB_WINDOW, opts.clock || function () { return Date.now(); });
 
   var httpServer = http.createServer(function (req, res) {
     var url = (req.url || '').split('?')[0];
     var ip = req.socket.remoteAddress || '?';
+
+    if (url === '/api/feedback') {
+      if (req.method !== 'POST') { res.writeHead(405, { 'Content-Type': 'text/plain', Allow: 'POST' }); res.end('POST only'); return; }
+      Feedback.handle(req, res, ip, fbStore, fbLimit);
+      return;
+    }
 
     if (req.method === 'GET' && url === '/api/rooms') {
       if (!mgr.listLimit.hit(ip)) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end('{"error":"rate"}'); return; }

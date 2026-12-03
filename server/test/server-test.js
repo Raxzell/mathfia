@@ -565,7 +565,106 @@ async function socketTest() {
   }
 }
 
+// ---------------------------------------------------------------
+// 3. Masukan pemain (feedback): validasi, Discord, HTTP
+// ---------------------------------------------------------------
+var Fb = require('../feedback');
+(function () {
+  var base = { rating: 4, dev: 'no' };
+  ok(Fb.validate(null).error === 'bad' && Fb.validate([]).error === 'bad', 'fb: body bukan objek ditolak');
+  ok(Fb.validate({ dev: 'no' }).error === 'rating' && Fb.validate({ rating: 6, dev: 'no' }).error === 'rating' && Fb.validate({ rating: 2.5, dev: 'no' }).error === 'rating', 'fb: rating wajib 1..5');
+  ok(Fb.validate({ rating: 3 }).error === 'dev' && Fb.validate({ rating: 3, dev: 'maybe' }).error === 'dev', 'fb: pertanyaan developer wajib');
+  var v = Fb.validate(Object.assign({}, base, {
+    conn: 'lag', observe: 'nope', ui: 'ace', balance: ['impossible', 'x', 'impossible'], wish: ['ranked', 'other'], wishOther: 'mode turnamen',
+    bug: 'a\u0000b\r\nc' + new Array(1200).join('z'), sync: ['race'], security: 'xss', notes: 'n', evil: '<script>', __proto__: { polluted: 1 },
+    meta: { mode: 'online', room: 'ABCDE', round: 3, totalRounds: 13, players: 4, vw: 390, vh: 844, ua: 'UA', token: 'rahasia', conn: 'connected', device: 'mobile', lang: 'id' }
+  }));
+  var fb = v.fb;
+  ok(v.ok && fb.conn === 'lag' && fb.observe === undefined && fb.ui === 'ace', 'fb: pilihan dicek ke daftar');
+  ok(JSON.stringify(fb.balance) === '["impossible"]' && fb.wishOther === 'mode turnamen', 'fb: kotak centang tanpa nilai asing dan tanpa dobel');
+  ok(fb.bug.length === 1000 && fb.bug.indexOf('\u0000') < 0 && fb.bug.indexOf('\r') < 0, 'fb: teks dibersihkan dan dipotong 1000');
+  ok(fb.sync === undefined && fb.security === undefined && fb.notes === undefined, 'fb: jawaban teknis dibuang kalau bukan developer');
+  ok(fb.evil === undefined && fb.polluted === undefined && fb.meta.token === undefined && fb.meta.room === 'ABCDE' && fb.meta.vw === 390, 'fb: field asing dan token tidak disalin');
+  ok(Fb.validate(Object.assign({}, base, { meta: { room: 'bad!!' } })).fb.meta.room === undefined, 'fb: kode room salah bentuk dibuang');
+  var dv = Fb.validate({ rating: 5, dev: 'yes', sync: ['drift', 'none'], security: 'sec', notes: 'arsitektur' }).fb;
+  ok(dv.sync.length === 2 && dv.security === 'sec' && dv.notes === 'arsitektur', 'fb: developer menyimpan jawaban teknis');
+  var d = Fb.toDiscord(Fb.validate(Object.assign({}, base, { bug: 'pakai ``` dan @everyone' })).fb, '2026-01-01T00:00:00.000Z');
+  var dj = JSON.stringify(d);
+  ok(d.allowed_mentions && d.allowed_mentions.parse.length === 0, 'fb: Discord tidak boleh me-mention siapa pun');
+  ok(dj.indexOf('```\\npakai ˋˋˋ') >= 0 && d.embeds[0].title.indexOf('★★★★☆') >= 0, 'fb: teks pemain tidak bisa keluar dari blok kode, bintang tampil');
+  ok(d.embeds[0].fields.every(function (f) { return f.value.length <= 1024; }), 'fb: tiap field Discord paling panjang 1024');
+})();
+
+async function feedbackTest() {
+  var os = require('os'), fs = require('fs'), path = require('path'), http = require('http');
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mathfia-fb-'));
+  var file = path.join(dir, 'fb.jsonl');
+  // Webhook palsu di 127.0.0.1. Tidak ada yang dikirim ke Discord sungguhan.
+  var hooks = [], hookStatus = 204;
+  var hook = http.createServer(function (req, res) {
+    var c = []; req.on('data', function (x) { c.push(x); });
+    req.on('end', function () { hooks.push(JSON.parse(Buffer.concat(c).toString())); res.writeHead(hookStatus); res.end(); });
+  });
+  await new Promise(function (r) { hook.listen(0, '127.0.0.1', r); });
+  var hookUrl = 'http://127.0.0.1:' + hook.address().port + '/api/webhooks/1/x';
+
+  async function withServer(opts, fn) {
+    var s = createServer(opts);
+    await new Promise(function (r) { s.listen(0, '127.0.0.1', r); });
+    var base = 'http://127.0.0.1:' + s.httpServer.address().port;
+    try { await fn(base); } finally { await new Promise(function (r) { s.close(r); }); }
+  }
+  function post(base, body, headers) {
+    return new Promise(function (res) {
+      var data = typeof body === 'string' ? body : JSON.stringify(body);
+      var u = new URL(base + '/api/feedback');
+      var req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }, headers || {}) }, function (r) {
+        var c = []; r.on('data', function (x) { c.push(x); }); r.on('end', function () { res({ code: r.statusCode, body: Buffer.concat(c).toString() }); });
+      });
+      req.on('error', function () { res({ code: 0, body: '' }); });
+      req.end(data);
+    });
+  }
+  var good = { rating: 5, dev: 'no', bug: 'lancar', meta: { mode: 'solo' } };
+  try {
+    // tanpa webhook: tulis ke file
+    await withServer({ feedbackUrl: '', feedbackFile: file }, async function (base) {
+      var r = await post(base, good);
+      ok(r.code === 200 && JSON.parse(r.body).ok === true, 'fb http: masukan diterima');
+      var lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+      ok(lines.length === 1 && JSON.parse(lines[0]).rating === 5 && /^\d{4}-/.test(JSON.parse(lines[0]).receivedAt), 'fb http: tanpa webhook ditulis ke file');
+      ok((await post(base, { rating: 9, dev: 'no' })).code === 400, 'fb http: isi salah 400');
+      ok((await post(base, '{bukan json')).code === 400, 'fb http: JSON rusak 400');
+      ok((await post(base, good, { 'Content-Type': 'text/plain' })).code === 415, 'fb http: bukan JSON 415');
+      ok((await post(base, good, { Origin: 'https://jahat.example' })).code === 403, 'fb http: situs lain ditolak');
+      ok((await post(base, { rating: 1, dev: 'no', bug: new Array(20000).join('x') })).code === 413, 'fb http: body lebih dari 16 KB ditolak');
+      ok((await post(base, good, { Origin: base })).code === 200 && (await post(base, good)).code === 200, 'fb http: asal yang sama boleh');
+      ok((await post(base, good)).code === 429, 'fb http: lebih dari 3 masukan per 10 menit ditolak');
+      var g = await new Promise(function (res) { http.get(base + '/api/feedback', function (r) { r.resume(); res(r.statusCode); }); });
+      ok(g === 405, 'fb http: GET ditolak');
+    });
+    // dengan webhook: diteruskan, alamat tidak bocor
+    await withServer({ feedbackUrl: hookUrl, feedbackFile: file }, async function (base) {
+      var before = fs.readFileSync(file, 'utf8').split('\n').length;
+      var r = await post(base, { rating: 2, dev: 'yes', sync: ['race'], notes: 'catatan' });
+      ok(r.code === 200 && hooks.length === 1 && hooks[0].embeds[0].fields.some(function (f) { return f.name === 'sync'; }), 'fb http: diteruskan ke webhook');
+      ok(r.body.indexOf('webhooks') < 0 && fs.readFileSync(file, 'utf8').split('\n').length === before, 'fb http: alamat webhook tidak dikirim ke klien, file tidak ditulis');
+      hookStatus = 500;
+      var origErr = console.error; console.error = function () {};
+      var r2 = await post(base, good);
+      console.error = origErr;
+      ok(r2.code === 200 && fs.readFileSync(file, 'utf8').split('\n').length === before + 1, 'fb http: webhook gagal, masukan tetap disimpan ke file');
+    });
+  } finally {
+    await new Promise(function (r) { hook.close(r); });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 socketTest().catch(function (e) { failN++; console.log('FAIL: socket test error', e && e.stack || e); })
+  .then(function () { return feedbackTest(); })
+  .catch(function (e) { failN++; console.log('FAIL: feedback test error', e && e.stack || e); })
   .then(function () {
     console.log(pass + ' lulus, ' + failN + ' gagal');
     process.exit(failN ? 1 : 0);
