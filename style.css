@@ -121,13 +121,10 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--lamp); ou
 .bubble::after { content: ""; position: absolute; bottom: -6px; left: 16px; border: 6px solid transparent; border-top-color: var(--paper); border-bottom: 0; }
 .bubble.show { transform: none; opacity: 1; }
 
-/* tokoh: badan bulat, kaca depan, topi kecil */
+/* tokoh: makhluk penyamar bertopi kecil; lompat saat ON */
 .ava svg { width: 58px; height: 58px; display: block; overflow: visible; }
 .ava .bean { transform-box: view-box; transform-origin: 32px 60px; }
-.ava .shine { transition: opacity .2s; }
 .seat.on .bean, .panel.on .bean { animation: hop 1.2s ease-in-out infinite; }
-.seat.on .visor, .panel.on .visor { fill: var(--lamp); }
-.seat.target .visor, .panel.hot .visor { fill: var(--red); }
 .suspect .bean { animation: idle 3s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -.7s); }
 @keyframes hop { 0%, 100% { transform: none; } 40% { transform: translateY(-4px) scaleY(1.03); } }
 @keyframes idle { 0%, 100% { transform: none; } 50% { transform: translateY(-2px); } }

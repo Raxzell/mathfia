@@ -48,28 +48,142 @@
   }
   function isBot(pid) { var p = game.players[pid]; return !!p && !p.human; }
 
-  // ---------- tokoh: badan bulat berwarna, kaca depan, topi fedora kecil ----------
-  var BODY = ['#e5483f', '#3f6ff0', '#33b85c', '#f2c93a'];
-  var SHADE = ['#a52a25', '#2a4bb0', '#22803f', '#b8921f'];
-  var EDGE = '#04050c';
-  // Badan dan ransel: dipakai tokoh kursi dan logo.
-  function beanParts(c, s) {
-    return '<rect x="9" y="27" width="11" height="20" rx="4.5" fill="' + s + '" stroke="' + EDGE + '" stroke-width="3"/>' +
-      '<path d="M18 52V28C18 17 24 12 32 12C40 12 46 17 46 28V55Q46 59 42 59H37.5Q35 59 35 56V52H29V56Q29 59 26.5 59H22Q18 59 18 55Z" fill="' + c + '" stroke="' + EDGE + '" stroke-width="3" stroke-linejoin="round"/>' +
-      '<path d="M21 44Q22 54 27 55" stroke="' + s + '" stroke-width="3" fill="none" stroke-linecap="round"/>';
+  // ---------- tokoh: makhluk penyamar dari cerita rakyat + 3 tokoh Mathfia, semua bertopi kecil ----------
+  var E = '#04050c';
+  var W = ' stroke="' + E + '" stroke-width="3" stroke-linejoin="round"';
+  function st(w) { return ' stroke="' + E + '" stroke-width="' + w + '"'; }
+  function hat(y, r) {
+    return '<g transform="translate(0 ' + (y || 0) + ') rotate(' + (r || 0) + ' 32 12)">' +
+      '<path d="M23 15.5Q23 6 32 6Q41 6 41 15.5Z" fill="#1d2140"' + st(2.5) + '/>' +
+      '<rect x="17" y="13.5" width="30" height="4.5" rx="2.2" fill="#1d2140"' + st(2.5) + '/>' +
+      '<rect x="23.5" y="11" width="17" height="2.6" fill="#ffd23f"/></g>';
   }
-  function hat() {
-    return '<path d="M22 15.5Q22 5 32 5Q42 5 42 15.5Z" fill="#1d2140" stroke="' + EDGE + '" stroke-width="2.5" stroke-linejoin="round"/>' +
-      '<rect x="17" y="13.5" width="30" height="4.5" rx="2.2" fill="#1d2140" stroke="' + EDGE + '" stroke-width="2.5"/>' +
-      '<rect x="23" y="11" width="18" height="2.6" fill="#ffd23f"/>';
+  function eye(x, y, r, dx) {
+    return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#fff"' + st(1.8) + '/>' +
+      '<circle cx="' + (x + dx) + '" cy="' + y + '" r="' + (r * 0.48) + '" fill="' + E + '"/>';
   }
-  function avatar(i) {
-    i = i % 4;
-    return '<svg viewBox="0 0 64 64" aria-hidden="true"><g class="bean">' +
-      beanParts(BODY[i], SHADE[i]) +
-      '<rect class="visor" x="28" y="21" width="22" height="13" rx="6.5" fill="#9fe3f5" stroke="' + EDGE + '" stroke-width="3"/>' +
-      '<rect class="shine" x="36" y="24" width="10" height="3.4" rx="1.7" fill="#fff" opacity=".85"/>' +
-      hat() + '</g></svg>';
+  function slit(x, y, c) {
+    return '<path d="M' + x + ' ' + y + 'q5-5 10 0q-5 4-10 0Z" fill="' + c + '"' + st(2) + '/>' +
+      '<rect x="' + (x + 4) + '" y="' + (y - 3.5) + '" width="2" height="7" rx="1" fill="' + E + '"/>';
+  }
+  function nostrils(y) {
+    return '<ellipse cx="28.5" cy="' + y + '" rx="1.6" ry="2.4" fill="' + E + '"/><ellipse cx="35.5" cy="' + y + '" rx="1.6" ry="2.4" fill="' + E + '"/>';
+  }
+  var CHARS = [
+    function kitsune() {
+      var o = '#f28a2e';
+      return '<path d="M12 10L27 24L13 31Z" fill="' + o + '"' + W + '/><path d="M52 10L37 24L51 31Z" fill="' + o + '"' + W + '/>' +
+        '<path d="M12 31Q12 21 32 21Q52 21 52 31Q52 46 32 59Q12 46 12 31Z" fill="' + o + '"' + W + '/>' +
+        '<path d="M14 35Q25 36 32 49Q39 36 50 35Q47 48 32 59Q17 48 14 35Z" fill="#fff"' + st(2) + '/>' +
+        '<path d="M20 32q4-3 8 0M36 32q4-3 8 0" stroke="' + E + '" stroke-width="2.8" fill="none" stroke-linecap="round"/>' +
+        '<path d="M22 27l3-3M42 27l-3-3" stroke="#e5483f" stroke-width="2.4" stroke-linecap="round"/>' +
+        '<ellipse cx="32" cy="55" rx="3" ry="2.2" fill="' + E + '"/>' + hat(7);
+    },
+    function tanuki() {
+      var b = '#9a6a45';
+      return '<circle cx="18" cy="23" r="6" fill="' + b + '"' + W + '/><circle cx="46" cy="23" r="6" fill="' + b + '"' + W + '/>' +
+        '<ellipse cx="32" cy="38" rx="21" ry="19" fill="' + b + '"' + W + '/>' +
+        '<ellipse cx="23" cy="36" rx="7.5" ry="5.5" fill="#3a2618" transform="rotate(20 23 36)"/>' +
+        '<ellipse cx="41" cy="36" rx="7.5" ry="5.5" fill="#3a2618" transform="rotate(-20 41 36)"/>' +
+        eye(24, 35, 3, 0.8) + eye(40, 35, 3, -0.8) +
+        '<ellipse cx="32" cy="47" rx="9" ry="6.5" fill="#efdcc2"' + st(2) + '/><ellipse cx="32" cy="44.5" rx="3" ry="2" fill="' + E + '"/>' +
+        '<path d="M29 50q3 2 6 0" stroke="' + E + '" stroke-width="1.8" fill="none" stroke-linecap="round"/>' + hat(6, -6) +
+        '<path d="M33 2Q44 4 39 14Q28 12 33 2Z" fill="#33b85c"' + st(2) + '/><path d="M34 4L38 12" stroke="' + E + '" stroke-width="1.2"/>';
+    },
+    function ngepet() {
+      var p = '#5b4a6e';
+      return '<path d="M12 28L14 12L26 22Z" fill="' + p + '"' + W + '/><path d="M52 28L50 12L38 22Z" fill="' + p + '"' + W + '/>' +
+        '<path d="M11 36Q11 19 32 19Q53 19 53 36Q53 56 32 58Q11 56 11 36Z" fill="' + p + '"' + W + '/>' +
+        '<path d="M20 31l8 2M44 31l-8 2" stroke="' + E + '" stroke-width="2.6" stroke-linecap="round"/>' + eye(24, 36, 3, 1) + eye(40, 36, 3, 1) +
+        '<path d="M22 50L19 42L26 47Z" fill="#fff"' + st(1.5) + '/><path d="M42 50L45 42L38 47Z" fill="#fff"' + st(1.5) + '/>' +
+        '<ellipse cx="32" cy="47" rx="9" ry="6.5" fill="#f2a1b5"' + st(2.5) + '/>' + nostrils(47) +
+        '<circle cx="52" cy="54" r="6" fill="#ffd23f"' + st(2.2) + '/><path d="M52 51v6" stroke="' + E + '" stroke-width="1.6"/>' + hat(5);
+    },
+    function kelpie() {
+      var k = '#2fa3a0';
+      return '<path d="M23 22L21 9L30 18Z" fill="' + k + '"' + W + '/><path d="M41 22L43 9L34 18Z" fill="' + k + '"' + W + '/>' +
+        '<path d="M20 22Q32 14 44 22L47 46Q47 60 32 60Q17 60 17 46Z" fill="' + k + '"' + W + '/>' +
+        '<path d="M21 21q-9 6-4 12q-7 6-2 12q-6 5 0 10" stroke="#33b85c" stroke-width="4.5" fill="none" stroke-linecap="round"/>' +
+        eye(26, 33, 3.2, 1) + eye(39, 33, 3.2, 1) +
+        '<ellipse cx="32" cy="50" rx="11" ry="7.5" fill="#8fdbd2"' + st(2.5) + '/>' + nostrils(50) + hat(6, 8);
+    },
+    function selkie() {
+      var s = '#8ea0c4';
+      return '<ellipse cx="14" cy="54" rx="8" ry="4" fill="#6c7fa6"' + W + ' transform="rotate(-25 14 54)"/>' +
+        '<ellipse cx="50" cy="54" rx="8" ry="4" fill="#6c7fa6"' + W + ' transform="rotate(25 50 54)"/>' +
+        '<ellipse cx="32" cy="39" rx="21" ry="19" fill="' + s + '"' + W + '/>' +
+        '<circle cx="24" cy="35" r="5" fill="' + E + '"/><circle cx="40" cy="35" r="5" fill="' + E + '"/>' +
+        '<circle cx="25.5" cy="33.5" r="1.6" fill="#fff"/><circle cx="41.5" cy="33.5" r="1.6" fill="#fff"/>' +
+        '<circle cx="28" cy="46" r="5" fill="#dde3f2"/><circle cx="36" cy="46" r="5" fill="#dde3f2"/><path d="M30 41h4l-2 2.5Z" fill="' + E + '"/>' +
+        '<path d="M10 44l10 1M10 49l10-2M54 44l-10 1M54 49l-10-2" stroke="' + E + '" stroke-width="1.5" stroke-linecap="round"/>' + hat(6, -5);
+    },
+    function nagual() {
+      var j = '#f2b33a', d = '#7a4a12';
+      return '<circle cx="17" cy="23" r="6" fill="' + j + '"' + W + '/><circle cx="47" cy="23" r="6" fill="' + j + '"' + W + '/>' +
+        '<ellipse cx="32" cy="38" rx="21" ry="19" fill="' + j + '"' + W + '/>' +
+        '<circle cx="17" cy="33" r="2.4" fill="' + d + '"/><circle cx="47" cy="33" r="2.4" fill="' + d + '"/><circle cx="15" cy="42" r="2" fill="' + d + '"/>' +
+        '<circle cx="49" cy="42" r="2" fill="' + d + '"/><circle cx="22" cy="27" r="1.8" fill="' + d + '"/><circle cx="42" cy="27" r="1.8" fill="' + d + '"/>' +
+        slit(19, 35, '#9be36b') + slit(35, 35, '#9be36b') +
+        '<ellipse cx="32" cy="47" rx="9" ry="6.5" fill="#fff4dc"' + st(2) + '/><path d="M29.5 43h5l-2.5 3Z" fill="#c2566b"/>' +
+        '<path d="M32 46v2.5q-2 2-4 1M32 48.5q2 2 4 1" stroke="' + E + '" stroke-width="1.6" fill="none" stroke-linecap="round"/>' + hat(5, -8);
+    },
+    function kartu() {
+      var c = '#e5483f', s = '#a52a25';
+      return '<rect x="22" y="54" width="7" height="8" rx="3" fill="' + s + '"' + st(2.5) + '/><rect x="35" y="54" width="7" height="8" rx="3" fill="' + s + '"' + st(2.5) + '/>' +
+        '<rect x="14" y="17" width="36" height="40" rx="8" fill="' + c + '"' + W + '/>' +
+        '<rect x="18" y="21" width="28" height="32" rx="5" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.6"/>' +
+        eye(26, 33, 5.2, 1.6) + eye(38, 33, 5.2, 1.6) +
+        '<path d="M21 26l9 2.5M43 26l-9 2.5" stroke="' + E + '" stroke-width="2.6" stroke-linecap="round"/>' +
+        '<path d="M28 45q4 2 8 0" stroke="' + E + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>' + hat(4);
+    },
+    function mochi() {
+      var c = '#3f6ff0', s = '#2a4bb0';
+      return '<ellipse cx="23" cy="59" rx="6" ry="3.5" fill="' + s + '"' + st(2.5) + '/><ellipse cx="41" cy="59" rx="6" ry="3.5" fill="' + s + '"' + st(2.5) + '/>' +
+        '<path d="M9 48Q9 19 32 19Q55 19 55 48Q55 58 45 58H19Q9 58 9 48Z" fill="' + c + '"' + W + '/>' +
+        '<path d="M14 46Q15 54 22 55" stroke="' + s + '" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+        eye(25, 37, 5.2, -1.8) + eye(39, 37, 5.2, -1.8) +
+        '<ellipse cx="19" cy="45" rx="3" ry="1.8" fill="#fff" opacity=".35"/><ellipse cx="45" cy="45" rx="3" ry="1.8" fill="#fff" opacity=".35"/>' +
+        '<path d="M29 47h6" stroke="' + E + '" stroke-width="2.4" stroke-linecap="round"/>' + hat(5);
+    },
+    function topeng() {
+      var c = '#33b85c', s = '#22803f';
+      return '<circle cx="32" cy="39" r="20" fill="' + c + '"' + W + '/>' +
+        '<path d="M16 47Q19 56 28 58" stroke="' + s + '" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+        '<path d="M12 35Q12 29 20 29H44Q52 29 52 35Q52 42 44 42Q38 42 35 38H29Q26 42 20 42Q12 42 12 35Z" fill="' + E + '"/>' +
+        '<ellipse cx="22" cy="35.5" rx="4" ry="3.2" fill="#fff"/><ellipse cx="42" cy="35.5" rx="4" ry="3.2" fill="#fff"/>' +
+        '<circle cx="23" cy="36" r="1.7" fill="' + E + '"/><circle cx="43" cy="36" r="1.7" fill="' + E + '"/>' +
+        '<path d="M27 49q5 3 10 0" stroke="' + E + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>' +
+        '<circle cx="12" cy="48" r="4" fill="' + s + '"' + st(2.5) + '/><circle cx="52" cy="48" r="4" fill="' + s + '"' + st(2.5) + '/>' + hat(7);
+    }
+  ];
+  function charSvg(k) {
+    return '<svg viewBox="0 0 64 64" aria-hidden="true"><g class="bean">' + CHARS[k % CHARS.length]() + '</g></svg>';
+  }
+  // Tiap pemain dapat tokoh berbeda. Dihitung dari nama + garam (kode room online),
+  // jadi semua layar di room yang sama melihat tokoh yang sama tanpa perlu server.
+  function hashStr(s) {
+    var h = 2166136261, i;
+    for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  ui.charSalt = String(Math.random());
+  function pickChars(names) {
+    var salt = net && net.mode === 'online' ? (net.code || game.code || '') : ui.charSalt;
+    var used = {}, out = [];
+    names.forEach(function (n) {
+      var k = hashStr(salt + '|' + n) % CHARS.length;
+      while (used[k]) k = (k + 1) % CHARS.length;
+      used[k] = true; out.push(k);
+    });
+    return out;
+  }
+  function seatNames(list) {
+    return list.map(function (p, i) { return p && p.name ? p.name : '#' + i; });
+  }
+  // Tokoh untuk kursi pid di meja main (lobby memakai daftar lobby).
+  function avatar(pid, list) {
+    var ks = pickChars(seatNames(list || game.players || []));
+    return charSvg(ks[pid] == null ? pid : ks[pid]);
   }
 
   // ---------- teks tetap ----------
@@ -331,7 +445,7 @@
     $('lobbyMsg').textContent = ui.lobbyMsg ? T(ui.lobbyMsg) : '';
     var pl = game.lobbyPlayers || [], h = '', i;
     for (i = 0; i < pl.length; i++) {
-      h += '<div class="suspect' + (i === game.you ? ' you' : '') + (pl[i].connected ? '' : ' offline') + '"><div class="ava">' + avatar(i) + '</div>' +
+      h += '<div class="suspect' + (i === game.you ? ' you' : '') + (pl[i].connected ? '' : ' offline') + '"><div class="ava">' + avatar(i, pl) + '</div>' +
         '<div class="name">' + esc(pl[i].name) + '</div>' +
         '<small class="tag-line">' + (i === game.host ? T('hostTag') : pl[i].connected ? '&nbsp;' : T('offline')) + '</small></div>';
     }
@@ -426,20 +540,21 @@
     $('factObs').textContent = SPEEDS[speed] / 1000;
   }
 
-  // ---------- logo: tokoh merah bertopi, kaca depan bertulis 24 ----------
-  var LOGO = '<svg viewBox="0 0 64 70" role="img" aria-label="Mathfia 24"><g transform="translate(0 4)">' +
-    beanParts(BODY[0], SHADE[0]) +
-    '<rect x="25" y="20" width="27" height="16" rx="8" fill="#9fe3f5" stroke="' + EDGE + '" stroke-width="3"/>' +
-    '<text x="38.5" y="32.6" text-anchor="middle" font-family="Fredoka, Arial Rounded MT Bold, sans-serif" font-weight="600" font-size="12" fill="' + EDGE + '">24</text>' +
-    '<g transform="rotate(-8 32 12)">' + hat() + '</g></g></svg>';
+  // ---------- logo: kepala kitsune bertopi dengan lencana 24 ----------
+  var LOGO = '<svg viewBox="0 0 64 70" role="img" aria-label="Mathfia 24"><g transform="translate(0 4)">' + CHARS[0]() +
+    '<circle cx="51" cy="54" r="10" fill="#ffd23f"' + st(2.5) + '/>' +
+    '<text x="51" y="58" text-anchor="middle" font-family="Fredoka, Arial Rounded MT Bold, sans-serif" font-weight="600" font-size="11" fill="' + E + '">24</text>' +
+    '</g></svg>';
+  // Menu memakai susunan solo yang sama, jadi tokoh di menu = tokoh saat main solo.
+  var SOLO_LIST = [{ name: 'Bot A' }, { name: 'Bot B' }, { name: 'Bot C' }, {}];
   function renderLineup() {
     var el = $('lineup');
     if (!el) return;
     el.innerHTML = LINEUP.map(function (b, i) {
-      return '<div class="suspect" style="--i:' + i + '"><div class="ava">' + avatar(i) + '</div>' +
+      return '<div class="suspect" style="--i:' + i + '"><div class="ava">' + avatar(i, SOLO_LIST) + '</div>' +
         '<div class="name">' + b[0] + '</div><small>???</small></div>';
     }).join('') +
-      '<div class="suspect you" style="--i:3"><div class="ava">' + avatar(3) + '</div>' +
+      '<div class="suspect you" style="--i:3"><div class="ava">' + avatar(3, SOLO_LIST) + '</div>' +
       '<div class="name">' + T('you') + '</div><small>&nbsp;</small></div>';
   }
   function renderMenuMsg() {
