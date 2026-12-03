@@ -507,19 +507,7 @@
     $('lobbyCode').textContent = game.code;
     $('lobbyKind').textContent = T(game.listed ? 'kindPublic' : 'kindPrivate');
     $('lobbyMsg').textContent = ui.lobbyMsg ? T(ui.lobbyMsg) : '';
-    var pl = game.lobbyPlayers || [], h = '', i;
-    for (i = 0; i < pl.length; i++) {
-      var mine = i === game.you, tag = mine ? 'button' : 'div';
-      h += '<' + tag + ' class="suspect' + (mine ? ' you pickable' : '') + (pl[i].connected ? '' : ' offline') + '"' +
-        (mine ? ' data-open="profile" aria-label="' + T('pickChar') + '"' : '') + '>' +
-        (mine ? '<span class="chg">' + T('changeChar') + '</span>' : '') +
-        '<div class="ava">' + avatar(i, pl) + '</div>' +
-        '<div class="name">' + esc(pl[i].name) + '</div>' +
-        '<small class="tag-line">' + (i === game.host ? T('hostTag') : pl[i].connected ? '&nbsp;' : T('offline')) + '</small></' + tag + '>';
-    }
-    for (i = pl.length; i < game.need; i++) h += '<div class="suspect empty"><div class="ava slot"></div><div class="name">—</div><small class="tag-line">&nbsp;</small></div>';
-    for (i = 0; i < game.bots; i++) h += '<div class="suspect bot"><div class="ava">' + charSvg(game.botChars[i] != null ? game.botChars[i] : i) + '</div><div class="name">' + BOT_NAMES[i] + '</div><small class="tag-line">BOT</small></div>';
-    $('lobbyNames').innerHTML = h;
+    renderBoard();
     renderSettings();
     var isHost = game.host === game.you;
     $('startRoom').classList.toggle('hidden', !isHost);
@@ -531,6 +519,52 @@
   }
 
   var BOT_NAMES = ['Bot A', 'Bot B', 'Bot C'];
+
+  // ---------- lobby: papan kasus ----------
+  // Tiap kursi = foto tersangka yang ditempel di papan, disambung benang merah ke catatan "SIAPA?" di tengah.
+  // Urutan: manusia (sesuai pid), kursi kosong, lalu bot. Posisi tetap per jumlah kursi (persen dari papan).
+  var BOARD_POS = {
+    1: [[50, 24]],
+    2: [[24, 40], [76, 40]],
+    3: [[19, 26], [81, 26], [50, 76]],
+    4: [[20, 23], [80, 23], [23, 76], [77, 76]]
+  };
+  var BOARD_TILT = [-6, 5, 4, -4];
+  var NOTE_POS = { 1: [50, 72], 2: [50, 74], 3: [50, 44], 4: [50, 52] };
+  ui.pinned = {}; // nama yang sudah pernah ditempel: hanya foto baru yang dianimasikan
+  function renderBoard() {
+    var pl = game.lobbyPlayers || [], slots = [], i;
+    for (i = 0; i < pl.length; i++) {
+      slots.push({ kind: 'human', name: pl[i].name, char: charOf(i, pl), mine: i === game.you, host: i === game.host, off: !pl[i].connected });
+    }
+    for (i = pl.length; i < game.need; i++) slots.push({ kind: 'empty' });
+    for (i = 0; i < game.bots; i++) slots.push({ kind: 'bot', name: BOT_NAMES[i], char: game.botChars[i] != null ? game.botChars[i] : i });
+    var n = Math.max(1, Math.min(4, slots.length)), pos = BOARD_POS[n], note = NOTE_POS[n];
+    var lines = '', photos = '', seen = {};
+    slots.slice(0, 4).forEach(function (s, k) {
+      var p = pos[k], key = s.kind === 'empty' ? '' : s.kind + ':' + s.name;
+      var fresh = key && !ui.pinned[key];
+      if (key) seen[key] = true;
+      // Benang: dari foto ke catatan tengah. Kursi kosong memakai benang putus-putus.
+      lines += '<line x1="' + p[0] + '" y1="' + p[1] + '" x2="' + note[0] + '" y2="' + note[1] + '"' + (s.kind === 'empty' ? ' class="loose"' : '') + '/>';
+      var cls = 'photo' + (s.kind === 'bot' ? ' bot' : '') + (s.kind === 'empty' ? ' empty' : '') + (s.mine ? ' you pickable' : '') + (s.off ? ' offline' : '') + (fresh ? ' fresh' : '');
+      var tag = s.mine ? 'button' : 'div';
+      var label = s.kind === 'empty' ? '?' : esc(s.name);
+      var sub = s.kind === 'bot' ? 'BOT' : s.kind === 'empty' ? T('boardWaiting') : s.host ? T('hostTag') : s.off ? T('offline') : '&nbsp;';
+      photos += '<' + tag + ' class="' + cls + '" style="left:' + p[0] + '%;top:' + p[1] + '%;--r:' + BOARD_TILT[k] + 'deg;--d:' + (k * 0.08) + 's"' +
+        (s.mine ? ' data-open="profile" aria-label="' + T('pickChar') + '"' : '') + '>' +
+        '<span class="pin" aria-hidden="true"></span>' +
+        (s.mine ? '<span class="chg">' + T('changeChar') + '</span>' : '') +
+        (s.kind === 'empty' ? '<div class="ava slot"><b>?</b></div>' : '<div class="ava">' + charSvg(s.char) + '</div>') +
+        '<div class="name">' + label + '</div><small class="tag-line">' + sub + '</small></' + tag + '>';
+    });
+    ui.pinned = seen;
+    var full = slots.every(function (s) { return s.kind !== 'empty'; });
+    $('lobbyNames').innerHTML =
+      '<svg class="strings" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + lines + '</svg>' + photos +
+      '<div class="case-note' + (full ? ' ready' : '') + '" style="left:' + note[0] + '%;top:' + note[1] + '%" aria-hidden="true">' + T(full ? 'boardReady' : 'boardWho') + '</div>';
+    $('lobbyNames').className = 'case-board n' + n;
+  }
 
   /** Pengaturan room: tuan rumah bisa mengubah, pemain lain hanya melihat. */
   function renderSettings() {

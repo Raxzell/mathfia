@@ -105,14 +105,17 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
   </section>
 
   <section id="lobby" class="panel lobby hidden">
-    <div class="stamp big" data-i18n="lobbyTitle"></div>
-    <p class="muted" id="lobbyInfo"></p>
-    <div class="lobby-code">
-      <b id="lobbyCode"></b>
-      <button class="icon-btn" id="copyCode" data-icon="copy" data-i18n-aria="copyCode"></button>
+    <!-- Lobby = papan kasus. Kode room jadi nomor kasus. -->
+    <div class="case-head">
+      <span class="case-label" data-i18n="caseLabel"></span>
+      <div class="lobby-code">
+        <b id="lobbyCode"></b>
+        <button class="icon-btn" id="copyCode" data-icon="copy" data-i18n-aria="copyCode"></button>
+      </div>
+      <span class="tag" id="lobbyKind"></span>
     </div>
-    <div class="lobby-sub"><span class="tag" id="lobbyKind"></span></div>
-    <div class="lineup lobby-names" id="lobbyNames"></div>
+    <p class="muted" id="lobbyInfo"></p>
+    <div class="case-board" id="lobbyNames"></div>
     <div class="lobby-act">
       <button class="btn pri big-btn hidden" id="startRoom" data-i18n="startRoom"></button>
       <button class="btn big-btn" id="share"><span data-icon="share"></span><span data-i18n="share"></span></button>

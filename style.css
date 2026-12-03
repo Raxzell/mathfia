@@ -489,6 +489,49 @@ body.in-game .bg-syms { opacity: .35; }
   .sc-lamp .cone { left: -120px; width: 240px; }
 }
 
+/* ---------- tahap 5b: lobby papan kasus ---------- */
+.case-head { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.case-label { font: 1.6rem/1 var(--fD); color: var(--mute); text-shadow: 0 3px 0 var(--edge); }
+.case-head .lobby-code { margin-top: 0; }
+.lobby #lobbyInfo { margin: 8px 0 0; }
+.case-board { position: relative; height: 360px; max-width: 560px; margin: 16px auto 0; border: 3px solid var(--edge); border-radius: 18px;
+  background-color: #1a1f3a; background-image: radial-gradient(rgba(255, 255, 255, .06) 1px, transparent 1px); background-size: 12px 12px;
+  box-shadow: 0 6px 0 var(--edge), inset 0 0 0 6px rgba(255, 255, 255, .03); overflow: hidden; }
+.case-board .strings { position: absolute; inset: 0; width: 100%; height: 100%; }
+.case-board .strings line { stroke: var(--red); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.case-board .strings line.loose { stroke: var(--line); stroke-dasharray: 6 6; }
+.photo { position: absolute; width: 108px; padding: 8px 8px 10px; transform: translate(-50%, -50%) rotate(var(--r, 0deg)); background: var(--paper); color: var(--paperInk);
+  border: 3px solid var(--edge); border-radius: 6px; box-shadow: 0 5px 0 var(--edge); display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font: inherit; text-align: center; z-index: 2; }
+.photo .ava { width: 100%; height: 70px; display: grid; place-items: end center; background: #1b2147; border-radius: 3px; overflow: hidden; }
+.photo .ava svg { width: 64px; height: 64px; margin-bottom: -4px; }
+.photo .ava.slot { border: 0; border-radius: 3px; place-items: center; background: #252c55; }
+.photo .ava.slot b { font: 2.2rem var(--fD); color: var(--line); }
+.photo .name { font: 1.05rem/1.1 var(--fD); margin-top: 4px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--paperInk); text-shadow: none; }
+.photo .tag-line { font: .65rem var(--fT); text-transform: uppercase; letter-spacing: .1em; color: #5a628a; }
+.photo .pin { position: absolute; top: -9px; left: 50%; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--red); border: 3px solid var(--edge); }
+.photo.bot .pin { background: var(--cyan); }
+.photo.empty { background: #2b3260; color: var(--mute); border-style: dashed; box-shadow: none; }
+.photo.empty .name { color: var(--mute); }
+.photo.empty .pin { background: var(--line); }
+.photo.offline { filter: grayscale(.8) brightness(.8); }
+.photo.pickable { cursor: pointer; }
+.photo.pickable:hover { filter: brightness(1.05); }
+.photo.pickable .chg { top: -12px; right: -14px; }
+.photo.fresh { animation: pinIn .5s var(--d, 0s) cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes pinIn { from { transform: translate(-50%, -90%) rotate(calc(var(--r, 0deg) * -3)) scale(1.15); opacity: 0; } }
+.case-note { position: absolute; transform: translate(-50%, -50%) rotate(-4deg); background: var(--lamp); color: var(--paperInk); font: 1.15rem var(--fD);
+  padding: 6px 12px; border: 3px solid var(--edge); box-shadow: 0 4px 0 var(--edge); z-index: 1; white-space: nowrap; }
+.case-note.ready { background: #33b85c; color: #fff; text-shadow: 0 2px 0 var(--edge); animation: pop .4s cubic-bezier(.2, 1.5, .4, 1) both; }
+@media (max-width: 680px) {
+  .case-board { height: 340px; }
+  .photo { width: 92px; padding: 6px 6px 8px; }
+  .photo .ava { height: 58px; }
+  .photo .ava svg { width: 54px; height: 54px; }
+  .photo .name { font-size: .95rem; }
+  .case-label { font-size: 1.3rem; }
+}
+
 /* ---------- form masukan ---------- */
 .fb-form { display: grid; gap: 12px; }
 .fb-intro, .fb-privacy { margin: 0; font-size: .85rem; }
