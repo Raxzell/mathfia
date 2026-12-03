@@ -1,83 +1,254 @@
-/* Layar: menggambar state game dan menerima klik. */
+/* Layar: menggambar state game dan menerima klik. Sumber game: solo (lokal) atau online (server). */
 (function (G) {
   'use strict';
-  var I = G.I18n, T = I.t, S = G.Sound, Deck = G.Deck, Parser = G.Parser;
-  var HUMAN = G.Game.HUMAN;
-  var game = new G.Game();
+  var I = G.I18n, T = I.t, S = G.Sound, Cards = G.Cards, Parser = G.Parser;
+  var soloNet = G.Session.solo();
+  var net = soloNet;      // sesi yang sedang dipakai
+  var game = net.view;    // data layar dari sesi itu
   var $ = function (id) { return document.getElementById(id); };
-  var ui = { calc: [], err: null, lastRound: -1, lastSec: null, bubbleT: {}, log: '', prevPen: [0, 0, 0, 0] };
+  var ui = { calc: [], err: null, lastRound: -1, lastSec: null, bubbleT: {}, log: '', prevPen: [0, 0, 0, 0], seatKey: '', menuMsg: '', emoteUntil: 0, reconnecting: false };
+  var store = (function () { try { return localStorage; } catch (e) { return null; } })();
+  // Sesi online disimpan per tab (sessionStorage): tahan muat ulang, tidak bentrok antar tab.
+  var ss = (function () { try { return sessionStorage; } catch (e) { return null; } })();
+  var SESSION_KEY = 'g24_session', SESSION_MAX_AGE = 10 * 60 * 1000, EMOTE_COOLDOWN = 3000;
+  function saveSession(o) { try { if (ss && o && o.token) ss.setItem(SESSION_KEY, JSON.stringify(o.session())); } catch (e) { /* abaikan */ } }
+  function clearSession() { try { if (ss) ss.removeItem(SESSION_KEY); } catch (e) { /* abaikan */ } }
+  function readSession() {
+    try {
+      var s = JSON.parse(ss && ss.getItem(SESSION_KEY));
+      if (!s || typeof s.code !== 'string' || typeof s.token !== 'string' || Date.now() - s.t > SESSION_MAX_AGE) return null;
+      return s;
+    } catch (e) { return null; }
+  }
+
+  // ---------- emote: ikon garis, bukan emoji ----------
+  var EMOTE_SVG = [
+    // 0 yakin: senyum miring
+    '<circle cx="14" cy="14" r="11"/><circle cx="10" cy="11.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="11.5" r="1.2" fill="currentColor" stroke="none"/><path d="M9 17.5q5 3.5 10-1.5"/>',
+    // 1 curiga: satu alis naik
+    '<circle cx="14" cy="14" r="11"/><circle cx="10" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M7.5 9.5h5M15.5 7.5l5 1.5M10 19h8"/>',
+    // 2 ngetawain: mata tertutup, mulut terbuka
+    '<circle cx="14" cy="14" r="11"/><path d="M7.5 12q2.5-3 5 0M15.5 12q2.5-3 5 0"/><path d="M8.5 16.5h11q-1 5.5-5.5 5.5t-5.5-5.5z"/>',
+    // 3 GG
+    '<rect x="2.5" y="5.5" width="23" height="17" rx="5"/><text x="14" y="18.5" text-anchor="middle" font-family="Fredoka, Arial Rounded MT Bold, sans-serif" font-weight="600" font-size="10.5" fill="currentColor" stroke="none">GG</text>'
+  ];
+  function emoteSvg(id) {
+    return '<svg class="emo" viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + EMOTE_SVG[id] + '</svg>';
+  }
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  function nm(pid) { var p = game.players[pid]; return p.human ? T('you') : p.name; }
+  function nm(pid) {
+    if (pid === game.you) return T('you');
+    var p = game.players[pid];
+    return p && p.name ? p.name : '';
+  }
+  function isBot(pid) { var p = game.players[pid]; return !!p && !p.human; }
 
-  // ---------- wajah noir (topi fedora) ----------
-  var HAT = ['#2b2b31', '#3d1517', '#1c2a34', '#0e0e11'];
-  var BAND = ['#c9a14a', '#e3342f', '#7fa6bd', '#f2b84b'];
-  var SKIN = ['#d9cdb5', '#e2c9b0', '#c8b79c', '#d6c6a8'];
-  function avatar(i) {
-    return '<svg viewBox="0 0 64 64" aria-hidden="true">' +
-      '<path d="M12 64c2-12 9-17 20-17s18 5 20 17z" fill="#24242a"/>' +
-      '<path d="M26 47l6 7 6-7z" fill="' + BAND[i] + '" opacity=".8"/>' +
-      '<circle cx="32" cy="35" r="13" fill="' + SKIN[i] + '"/>' +
-      '<rect x="22" y="31" width="20" height="3" rx="1.5" fill="#000" opacity=".18"/>' +
-      '<ellipse class="eye" cx="27" cy="36" rx="2" ry="2.3" fill="#111"/>' +
-      '<ellipse class="eye" cx="37" cy="36" rx="2" ry="2.3" fill="#111"/>' +
-      '<path d="M28 42.5q4 1.6 8 0" stroke="#111" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
-      '<rect x="7" y="25" width="50" height="4.5" rx="2.2" fill="' + HAT[i] + '"/>' +
-      '<path d="M18 26c0-10 5-15 14-15s14 5 14 15z" fill="' + HAT[i] + '"/>' +
-      '<path d="M28 13q4 3 8 0" stroke="#000" stroke-width="1.5" fill="none" opacity=".35"/>' +
-      '<rect x="18" y="21" width="28" height="3.6" fill="' + BAND[i] + '"/>' +
-      '</svg>';
+  // ---------- tokoh: makhluk penyamar dari cerita rakyat + 3 tokoh Mathfia, semua bertopi kecil ----------
+  var E = '#04050c';
+  var W = ' stroke="' + E + '" stroke-width="3" stroke-linejoin="round"';
+  function st(w) { return ' stroke="' + E + '" stroke-width="' + w + '"'; }
+  function hat(y, r) {
+    return '<g transform="translate(0 ' + (y || 0) + ') rotate(' + (r || 0) + ' 32 12)">' +
+      '<path d="M23 15.5Q23 6 32 6Q41 6 41 15.5Z" fill="#1d2140"' + st(2.5) + '/>' +
+      '<rect x="17" y="13.5" width="30" height="4.5" rx="2.2" fill="#1d2140"' + st(2.5) + '/>' +
+      '<rect x="23.5" y="11" width="17" height="2.6" fill="#ffd23f"/></g>';
+  }
+  function eye(x, y, r, dx) {
+    return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#fff"' + st(1.8) + '/>' +
+      '<circle cx="' + (x + dx) + '" cy="' + y + '" r="' + (r * 0.48) + '" fill="' + E + '"/>';
+  }
+  function slit(x, y, c) {
+    return '<path d="M' + x + ' ' + y + 'q5-5 10 0q-5 4-10 0Z" fill="' + c + '"' + st(2) + '/>' +
+      '<rect x="' + (x + 4) + '" y="' + (y - 3.5) + '" width="2" height="7" rx="1" fill="' + E + '"/>';
+  }
+  function nostrils(y) {
+    return '<ellipse cx="28.5" cy="' + y + '" rx="1.6" ry="2.4" fill="' + E + '"/><ellipse cx="35.5" cy="' + y + '" rx="1.6" ry="2.4" fill="' + E + '"/>';
+  }
+  var CHARS = [
+    function kitsune() {
+      var o = '#f28a2e';
+      return '<path d="M12 10L27 24L13 31Z" fill="' + o + '"' + W + '/><path d="M52 10L37 24L51 31Z" fill="' + o + '"' + W + '/>' +
+        '<path d="M12 31Q12 21 32 21Q52 21 52 31Q52 46 32 59Q12 46 12 31Z" fill="' + o + '"' + W + '/>' +
+        '<path d="M14 35Q25 36 32 49Q39 36 50 35Q47 48 32 59Q17 48 14 35Z" fill="#fff"' + st(2) + '/>' +
+        '<path d="M20 32q4-3 8 0M36 32q4-3 8 0" stroke="' + E + '" stroke-width="2.8" fill="none" stroke-linecap="round"/>' +
+        '<path d="M22 27l3-3M42 27l-3-3" stroke="#e5483f" stroke-width="2.4" stroke-linecap="round"/>' +
+        '<ellipse cx="32" cy="55" rx="3" ry="2.2" fill="' + E + '"/>' + hat(7);
+    },
+    function tanuki() {
+      var b = '#9a6a45';
+      return '<circle cx="18" cy="23" r="6" fill="' + b + '"' + W + '/><circle cx="46" cy="23" r="6" fill="' + b + '"' + W + '/>' +
+        '<ellipse cx="32" cy="38" rx="21" ry="19" fill="' + b + '"' + W + '/>' +
+        '<ellipse cx="23" cy="36" rx="7.5" ry="5.5" fill="#3a2618" transform="rotate(20 23 36)"/>' +
+        '<ellipse cx="41" cy="36" rx="7.5" ry="5.5" fill="#3a2618" transform="rotate(-20 41 36)"/>' +
+        eye(24, 35, 3, 0.8) + eye(40, 35, 3, -0.8) +
+        '<ellipse cx="32" cy="47" rx="9" ry="6.5" fill="#efdcc2"' + st(2) + '/><ellipse cx="32" cy="44.5" rx="3" ry="2" fill="' + E + '"/>' +
+        '<path d="M29 50q3 2 6 0" stroke="' + E + '" stroke-width="1.8" fill="none" stroke-linecap="round"/>' + hat(6, -6) +
+        '<path d="M33 2Q44 4 39 14Q28 12 33 2Z" fill="#33b85c"' + st(2) + '/><path d="M34 4L38 12" stroke="' + E + '" stroke-width="1.2"/>';
+    },
+    function ngepet() {
+      var p = '#5b4a6e';
+      return '<path d="M12 28L14 12L26 22Z" fill="' + p + '"' + W + '/><path d="M52 28L50 12L38 22Z" fill="' + p + '"' + W + '/>' +
+        '<path d="M11 36Q11 19 32 19Q53 19 53 36Q53 56 32 58Q11 56 11 36Z" fill="' + p + '"' + W + '/>' +
+        '<path d="M20 31l8 2M44 31l-8 2" stroke="' + E + '" stroke-width="2.6" stroke-linecap="round"/>' + eye(24, 36, 3, 1) + eye(40, 36, 3, 1) +
+        '<path d="M22 50L19 42L26 47Z" fill="#fff"' + st(1.5) + '/><path d="M42 50L45 42L38 47Z" fill="#fff"' + st(1.5) + '/>' +
+        '<ellipse cx="32" cy="47" rx="9" ry="6.5" fill="#f2a1b5"' + st(2.5) + '/>' + nostrils(47) +
+        '<circle cx="52" cy="54" r="6" fill="#ffd23f"' + st(2.2) + '/><path d="M52 51v6" stroke="' + E + '" stroke-width="1.6"/>' + hat(5);
+    },
+    function kelpie() {
+      var k = '#2fa3a0';
+      return '<path d="M23 22L21 9L30 18Z" fill="' + k + '"' + W + '/><path d="M41 22L43 9L34 18Z" fill="' + k + '"' + W + '/>' +
+        '<path d="M20 22Q32 14 44 22L47 46Q47 60 32 60Q17 60 17 46Z" fill="' + k + '"' + W + '/>' +
+        '<path d="M21 21q-9 6-4 12q-7 6-2 12q-6 5 0 10" stroke="#33b85c" stroke-width="4.5" fill="none" stroke-linecap="round"/>' +
+        eye(26, 33, 3.2, 1) + eye(39, 33, 3.2, 1) +
+        '<ellipse cx="32" cy="50" rx="11" ry="7.5" fill="#8fdbd2"' + st(2.5) + '/>' + nostrils(50) + hat(6, 8);
+    },
+    function selkie() {
+      var s = '#8ea0c4';
+      return '<ellipse cx="14" cy="54" rx="8" ry="4" fill="#6c7fa6"' + W + ' transform="rotate(-25 14 54)"/>' +
+        '<ellipse cx="50" cy="54" rx="8" ry="4" fill="#6c7fa6"' + W + ' transform="rotate(25 50 54)"/>' +
+        '<ellipse cx="32" cy="39" rx="21" ry="19" fill="' + s + '"' + W + '/>' +
+        '<circle cx="24" cy="35" r="5" fill="' + E + '"/><circle cx="40" cy="35" r="5" fill="' + E + '"/>' +
+        '<circle cx="25.5" cy="33.5" r="1.6" fill="#fff"/><circle cx="41.5" cy="33.5" r="1.6" fill="#fff"/>' +
+        '<circle cx="28" cy="46" r="5" fill="#dde3f2"/><circle cx="36" cy="46" r="5" fill="#dde3f2"/><path d="M30 41h4l-2 2.5Z" fill="' + E + '"/>' +
+        '<path d="M10 44l10 1M10 49l10-2M54 44l-10 1M54 49l-10-2" stroke="' + E + '" stroke-width="1.5" stroke-linecap="round"/>' + hat(6, -5);
+    },
+    function nagual() {
+      var j = '#f2b33a', d = '#7a4a12';
+      return '<circle cx="17" cy="23" r="6" fill="' + j + '"' + W + '/><circle cx="47" cy="23" r="6" fill="' + j + '"' + W + '/>' +
+        '<ellipse cx="32" cy="38" rx="21" ry="19" fill="' + j + '"' + W + '/>' +
+        '<circle cx="17" cy="33" r="2.4" fill="' + d + '"/><circle cx="47" cy="33" r="2.4" fill="' + d + '"/><circle cx="15" cy="42" r="2" fill="' + d + '"/>' +
+        '<circle cx="49" cy="42" r="2" fill="' + d + '"/><circle cx="22" cy="27" r="1.8" fill="' + d + '"/><circle cx="42" cy="27" r="1.8" fill="' + d + '"/>' +
+        slit(19, 35, '#9be36b') + slit(35, 35, '#9be36b') +
+        '<ellipse cx="32" cy="47" rx="9" ry="6.5" fill="#fff4dc"' + st(2) + '/><path d="M29.5 43h5l-2.5 3Z" fill="#c2566b"/>' +
+        '<path d="M32 46v2.5q-2 2-4 1M32 48.5q2 2 4 1" stroke="' + E + '" stroke-width="1.6" fill="none" stroke-linecap="round"/>' + hat(5, -8);
+    },
+    function kartu() {
+      var c = '#e5483f', s = '#a52a25';
+      return '<rect x="22" y="54" width="7" height="8" rx="3" fill="' + s + '"' + st(2.5) + '/><rect x="35" y="54" width="7" height="8" rx="3" fill="' + s + '"' + st(2.5) + '/>' +
+        '<rect x="14" y="17" width="36" height="40" rx="8" fill="' + c + '"' + W + '/>' +
+        '<rect x="18" y="21" width="28" height="32" rx="5" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.6"/>' +
+        eye(26, 33, 5.2, 1.6) + eye(38, 33, 5.2, 1.6) +
+        '<path d="M21 26l9 2.5M43 26l-9 2.5" stroke="' + E + '" stroke-width="2.6" stroke-linecap="round"/>' +
+        '<path d="M28 45q4 2 8 0" stroke="' + E + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>' + hat(4);
+    },
+    function mochi() {
+      var c = '#3f6ff0', s = '#2a4bb0';
+      return '<ellipse cx="23" cy="59" rx="6" ry="3.5" fill="' + s + '"' + st(2.5) + '/><ellipse cx="41" cy="59" rx="6" ry="3.5" fill="' + s + '"' + st(2.5) + '/>' +
+        '<path d="M9 48Q9 19 32 19Q55 19 55 48Q55 58 45 58H19Q9 58 9 48Z" fill="' + c + '"' + W + '/>' +
+        '<path d="M14 46Q15 54 22 55" stroke="' + s + '" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+        eye(25, 37, 5.2, -1.8) + eye(39, 37, 5.2, -1.8) +
+        '<ellipse cx="19" cy="45" rx="3" ry="1.8" fill="#fff" opacity=".35"/><ellipse cx="45" cy="45" rx="3" ry="1.8" fill="#fff" opacity=".35"/>' +
+        '<path d="M29 47h6" stroke="' + E + '" stroke-width="2.4" stroke-linecap="round"/>' + hat(5);
+    },
+    function topeng() {
+      var c = '#33b85c', s = '#22803f';
+      return '<circle cx="32" cy="39" r="20" fill="' + c + '"' + W + '/>' +
+        '<path d="M16 47Q19 56 28 58" stroke="' + s + '" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+        '<path d="M12 35Q12 29 20 29H44Q52 29 52 35Q52 42 44 42Q38 42 35 38H29Q26 42 20 42Q12 42 12 35Z" fill="' + E + '"/>' +
+        '<ellipse cx="22" cy="35.5" rx="4" ry="3.2" fill="#fff"/><ellipse cx="42" cy="35.5" rx="4" ry="3.2" fill="#fff"/>' +
+        '<circle cx="23" cy="36" r="1.7" fill="' + E + '"/><circle cx="43" cy="36" r="1.7" fill="' + E + '"/>' +
+        '<path d="M27 49q5 3 10 0" stroke="' + E + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>' +
+        '<circle cx="12" cy="48" r="4" fill="' + s + '"' + st(2.5) + '/><circle cx="52" cy="48" r="4" fill="' + s + '"' + st(2.5) + '/>' + hat(7);
+    }
+  ];
+  function charSvg(k) {
+    return '<svg viewBox="0 0 64 64" aria-hidden="true"><g class="bean">' + CHARS[k % CHARS.length]() + '</g></svg>';
+  }
+  // Tiap pemain dapat tokoh berbeda. Dihitung dari nama + garam (kode room online),
+  // jadi semua layar di room yang sama melihat tokoh yang sama tanpa perlu server.
+  function hashStr(s) {
+    var h = 2166136261, i;
+    for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  ui.charSalt = String(Math.random());
+  function pickChars(names) {
+    var salt = net && net.mode === 'online' ? (net.code || game.code || '') : ui.charSalt;
+    var used = {}, out = [];
+    names.forEach(function (n) {
+      var k = hashStr(salt + '|' + n) % CHARS.length;
+      while (used[k]) k = (k + 1) % CHARS.length;
+      used[k] = true; out.push(k);
+    });
+    return out;
+  }
+  function seatNames(list) {
+    return list.map(function (p, i) { return p && p.name ? p.name : '#' + i; });
+  }
+  // Tokoh untuk kursi pid di meja main (lobby memakai daftar lobby).
+  function avatar(pid, list) {
+    var ks = pickChars(seatNames(list || game.players || []));
+    return charSvg(ks[pid] == null ? pid : ks[pid]);
   }
 
   // ---------- teks tetap ----------
   function applyStatic() {
     document.documentElement.lang = I.lang;
     document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = T(el.getAttribute('data-i18n')); });
+    document.querySelectorAll('[data-i18n-ph]').forEach(function (el) { el.setAttribute('placeholder', T(el.getAttribute('data-i18n-ph'))); });
     document.querySelectorAll('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === I.lang)); });
     $('sound').textContent = T(S.muted ? 'soundOff' : 'soundOn');
     document.querySelectorAll('.howtoHtml').forEach(function (el) { el.innerHTML = T('howtoHtml'); });
     renderLineup();
     renderSpeed();
+    renderMenuMsg();
+    renderRooms();
   }
 
-  // ---------- kursi bot ----------
+  // ---------- kursi lawan ----------
+  function opponents() {
+    return game.players.filter(function (p) { return p.id !== game.you; });
+  }
+
   function buildSeats() {
+    var opp = opponents();
     var h = '';
-    for (var i = 0; i < 3; i++) {
+    opp.forEach(function (p) {
+      var i = p.id;
       h += '<div class="seat" id="seat' + i + '">' +
         '<div class="bubble" id="bub' + i + '"></div>' +
+        '<div class="off-tag hidden" id="off' + i + '">' + T('offline') + '</div>' +
         '<div class="ava">' + avatar(i) + '</div>' +
-        '<div><div class="name">' + esc(game.players[i].name) + '</div>' +
+        '<div><div class="name">' + esc(p.name || '') + '</div>' +
         '<span class="lamp" id="lamp' + i + '"><i></i><span></span></span></div>' +
-        '<div class="pen" id="penw' + i + '"><b id="pen' + i + '">0</b><em data-i18n="penalty">' + T('penalty') + '</em></div>' +
+        '<div class="pen" id="penw' + i + '"><b id="pen' + i + '">0</b><em>' + T('penalty') + '</em></div>' +
         '<button class="btn danger accuse hidden" id="acc' + i + '" data-pick="' + i + '"></button>' +
         '</div>';
-    }
-    $('bots').innerHTML = h;
+    });
+    var box = $('bots');
+    box.innerHTML = h;
+    box.style.setProperty('--n', opp.length);
+    box.className = 'bots' + (opp.length === 1 ? ' n1' : '');
   }
 
   function bumpPen(el, pid) {
     var p = game.players[pid];
-    if (p.penalty > ui.prevPen[pid]) {
+    if (el && p && p.penalty > ui.prevPen[pid]) {
       el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
     }
   }
 
   function renderSeats() {
+    var key = game.players.map(function (p) { return p.id + ':' + p.name; }).join('|') + '/' + game.you;
+    if (key !== ui.seatKey) { ui.seatKey = key; buildSeats(); }
     var ph = game.phase;
-    for (var i = 0; i < 3; i++) {
-      var p = game.players[i], cls = 'seat';
+    opponents().forEach(function (p) {
+      var i = p.id, cls = 'seat';
       if (p.on) cls += ' on';
       var isCand = ph === 'pick' && game.candidates.indexOf(i) >= 0;
       if (ph === 'pick' && !isCand && game.accuser !== i) cls += ' dim';
-      if (isCand && game.accuser === HUMAN) cls += ' cand';
+      if (isCand && game.accuser === game.you) cls += ' cand';
       if ((ph === 'pick' || ph === 'prove') && game.accuser === i) cls += ' accuser';
       if (ph === 'prove' && game.accused === i) cls += ' target';
+      var offline = p.human && p.connected === false && !p.out;
+      if (offline) cls += ' offline';
+      $('off' + i).classList.toggle('hidden', !offline);
+      $('off' + i).textContent = T('offline');
       var el = $('seat' + i);
       if (el.className !== cls) el.className = cls;
       var lamp = $('lamp' + i);
@@ -86,15 +257,16 @@
       $('pen' + i).textContent = p.penalty;
       bumpPen($('penw' + i), i);
       var btn = $('acc' + i);
-      var showBtn = isCand && game.accuser === HUMAN;
+      var showBtn = isCand && game.accuser === game.you;
       btn.classList.toggle('hidden', !showBtn);
       if (showBtn) btn.textContent = T('accuseBtn', { n: p.name });
-    }
+    });
   }
 
   function bubble(pid, text) {
-    if (pid === HUMAN || !text) return;
+    if (pid === game.you || !isBot(pid) || !text) return;
     var el = $('bub' + pid);
+    if (!el) return;
     el.textContent = text;
     el.classList.add('show');
     clearTimeout(ui.bubbleT[pid]);
@@ -103,9 +275,9 @@
 
   // ---------- kartu ----------
   function cardFace(c) {
-    var s = Deck.SYMBOL[c.suit];
+    var s = Cards.SYMBOL[c.suit];
     var val = c.rank === 'A' ? '1 / 11' : (c.rank === 'J' || c.rank === 'Q' || c.rank === 'K') ? '= 10' : '';
-    return '<div class="face front' + (Deck.isRed(c) ? ' red' : '') + '">' +
+    return '<div class="face front' + (Cards.isRed(c) ? ' red' : '') + '">' +
       '<div class="corner"><b>' + c.rank + '</b><span>' + s + '</span></div>' +
       '<div class="pip">' + s + '</div>' +
       '<div class="corner br"><b>' + c.rank + '</b><span>' + s + '</span></div>' +
@@ -117,7 +289,7 @@
     ui.calc.forEach(function (t) { if (t.t === 'num') u[t.card] = true; });
     return u;
   }
-  function humanProving() { return game.phase === 'prove' && game.accused === HUMAN; }
+  function humanProving() { return game.phase === 'prove' && game.accused === game.you; }
 
   function renderCards() {
     if (game.round !== ui.lastRound) {
@@ -131,10 +303,11 @@
     var u = usedCards(), proving = humanProving();
     game.cards.forEach(function (c, i) {
       var el = $('card' + i);
+      if (!el) return;
       el.classList.toggle('used', proving && !!u[i]);
       el.classList.toggle('tap', proving && !u[i] && c.rank !== 'A');
     });
-    $('deckInfo').textContent = T('deckLeft', { k: game.deck.length });
+    $('deckInfo').textContent = T('deckLeft', { k: game.deckLeft });
   }
 
   // ---------- panel kamu ----------
@@ -156,12 +329,12 @@
       (ui.calc.length ? '<span>' + ui.calc.map(tokLabel).join(' ') + '</span>' : '<span class="ph">' + T('placeholder') + '</span>') +
       res + '</div><div class="keys">';
     game.cards.forEach(function (c, i) {
-      var s = Deck.SYMBOL[c.suit], red = Deck.isRed(c) ? ' red' : '', dis = u[i] ? ' disabled' : '';
+      var s = Cards.SYMBOL[c.suit], red = Cards.isRed(c) ? ' red' : '', dis = u[i] ? ' disabled' : '';
       if (c.rank === 'A') {
         h += '<button class="key c' + red + '" data-card="' + i + '" data-v="1"' + dis + '>1<small>A' + s + '</small></button>';
         h += '<button class="key c' + red + '" data-card="' + i + '" data-v="11"' + dis + '>11<small>A' + s + '</small></button>';
       } else {
-        var v = Deck.values(c)[0];
+        var v = Cards.values(c)[0];
         h += '<button class="key c' + red + '" data-card="' + i + '" data-v="' + v + '"' + dis + '>' + v + '<small>' + c.rank + s + '</small></button>';
       }
     });
@@ -177,34 +350,42 @@
   }
 
   function renderMe() {
-    var me = game.players[HUMAN], ph = game.phase, h = '';
+    var me = game.players[game.you], ph = game.phase, h = '';
     var canToggle = ph === 'observe';
-    h += '<div class="me-row"><div class="me-id"><div class="ava">' + avatar(3) + '</div><div>' +
+    h += '<div class="me-row"><div class="me-id"><div class="ava">' + avatar(game.you) + '</div><div>' +
       '<div class="name">' + T('you') + '</div>' +
-      '<div class="pen" id="penw3"><b>' + me.penalty + '</b><em>' + T('penalty') + '</em></div></div></div>' +
+      '<div class="pen" id="penwMe"><b>' + me.penalty + '</b><em>' + T('penalty') + '</em></div></div></div>' +
       '<button class="sw' + (me.on ? ' is-on' : '') + '" role="switch" aria-checked="' + me.on + '" id="sw"' + (canToggle ? '' : ' disabled') + '>' +
       '<span class="track"><span class="knob"></span></span>' +
       '<span class="sw-txt"><b>' + T(me.on ? 'meOn' : 'meOff') + '</b><small>' + T(canToggle ? 'meHint' : 'meLocked') + '</small></span></button></div>';
-    if (ph === 'pick' && game.accuser === HUMAN) {
+    if (ph === 'pick' && game.accuser === game.you) {
       h += '<div class="sub"><b>' + T('pickTitle') + '</b><p>' + T('pickHint') + '</p><div class="pick">' +
         game.candidates.map(function (id) { return '<button class="btn danger" data-pick="' + id + '">' + T('accuseBtn', { n: esc(nm(id)) }) + '</button>'; }).join('') +
         '</div></div>';
     }
     if (humanProving()) h += '<div class="sub">' + renderCalc() + '</div>';
+    if (net.mode === 'online') {
+      var cool = Date.now() < ui.emoteUntil;
+      h += '<div class="emotes" role="group" aria-label="' + T('emotes') + '">';
+      for (var k = 0; k < EMOTE_SVG.length; k++) {
+        h += '<button class="emote" data-emote="' + k + '" aria-label="' + T('emote' + k) + '" title="' + T('emote' + k) + '"' + (cool ? ' disabled' : '') + '>' + emoteSvg(k) + '</button>';
+      }
+      h += '</div>';
+    }
     var el = $('me');
     el.innerHTML = h;
     el.className = 'panel' + (me.on ? ' on' : '') + (humanProving() ? ' hot' : '');
-    bumpPen($('penw3'), HUMAN);
+    bumpPen($('penwMe'), game.you);
   }
 
   // ---------- pengumuman ----------
   function renderBanner() {
     var b = $('banner'), ph = game.phase, h = '', info = false;
     if (ph === 'pick') {
-      if (game.accuser === HUMAN) h = '<b>' + T('pickTitle') + '</b>';
+      if (game.accuser === game.you) h = '<b>' + T('pickTitle') + '</b>';
       else { h = '<b>' + T('botPicking', { n: esc(nm(game.accuser)) }) + '</b>'; info = true; }
     } else if (ph === 'prove') {
-      if (game.accused === HUMAN) h = '<b>' + T('accusedYou', { a: esc(nm(game.accuser)) }) + '</b><span>' + T('accusedYouHint') + '</span>';
+      if (game.accused === game.you) h = '<b>' + T('accusedYou', { a: esc(nm(game.accuser)) }) + '</b><span>' + T('accusedYouHint') + '</span>';
       else h = '<b>' + T('botAccused', { a: esc(nm(game.accuser)), t: esc(nm(game.accused)) }) + '</b><span>' + T('botProving', { t: esc(nm(game.accused)) }) + '</span>';
     }
     b.className = 'banner' + (info ? ' info' : '') + (h ? '' : ' hidden');
@@ -231,35 +412,96 @@
     if (!(r.kind === 'proof' && r.success)) {
       sol = '<div class="sol">' + (r.solution ? esc(T('solution', { e: Parser.pretty(r.solution.expr) })) : T('impossible')) + '</div>';
     }
-    var last = game.round >= G.Game.ROUNDS;
+    var last = game.round >= game.totalRounds;
+    // Online: ronde lanjut sendiri dari server, jadi tidak ada tombol.
+    var nextBtn = net.mode === 'solo' ? '<button class="btn" id="next">' + T(last ? 'finish' : 'next') + '</button>' : '';
     box.innerHTML = '<div class="file"><div class="stamp' + scls + '">' + T(stamp) + '</div>' +
       (big ? '<div class="expr-big">' + big + '</div>' : '') +
       '<p>' + text + '</p>' + (gains.length ? '<div class="gains">' + gains.join('') + '</div>' : '') + sol +
-      '<div class="row"><button class="btn" id="next">' + T(last ? 'finish' : 'next') + '</button><small id="autoNext"></small></div></div>';
+      '<div class="row">' + nextBtn + '<small id="autoNext"></small></div></div>';
     box.classList.remove('hidden');
   }
 
   // ---------- akhir ----------
   function renderEnd() {
-    var end = game.phase === 'end';
-    $('game').classList.toggle('hidden', end);
-    $('final').classList.toggle('hidden', !end);
-    if (!end) return;
     var h = '<tr><th>' + T('player') + '</th><th>' + T('status') + '</th><th style="text-align:right">' + T('pens') + '</th></tr>';
-    game.standings().forEach(function (s, i) {
+    game.standings.forEach(function (s, i) {
       var p = game.players[s.id];
       h += '<tr class="' + s.tag + '" style="animation-delay:' + (i * 0.12) + 's"><td><span class="who">' + esc(nm(s.id)) + '</span>' +
-        (p.persona ? '<small>' + T('persona_' + p.persona) + '</small>' : '') + '</td>' +
+        (p && p.persona ? '<small>' + T('persona_' + p.persona) + '</small>' : '') + '</td>' +
         '<td>' + (s.tag ? T(s.tag) : '') + '</td><td class="n">' + s.penalty + '</td></tr>';
     });
     $('board').innerHTML = h;
+  }
+
+  // ---------- lobby online ----------
+  function inviteUrl() { return location.origin + '/r/' + game.code; }
+
+  function renderLobby() {
+    var names = game.lobbyNames || [];
+    $('lobbyInfo').textContent = T('lobbyWait', { k: names.length, n: game.need });
+    $('lobbyCode').textContent = game.code;
+    $('lobbyKind').textContent = T(game.listed ? 'kindPublic' : 'kindPrivate');
+    $('lobbyMsg').textContent = ui.lobbyMsg ? T(ui.lobbyMsg) : '';
+    var pl = game.lobbyPlayers || [], h = '', i;
+    for (i = 0; i < pl.length; i++) {
+      h += '<div class="suspect' + (i === game.you ? ' you' : '') + (pl[i].connected ? '' : ' offline') + '"><div class="ava">' + avatar(i, pl) + '</div>' +
+        '<div class="name">' + esc(pl[i].name) + '</div>' +
+        '<small class="tag-line">' + (i === game.host ? T('hostTag') : pl[i].connected ? '&nbsp;' : T('offline')) + '</small></div>';
+    }
+    for (i = pl.length; i < game.need; i++) h += '<div class="suspect empty"><div class="ava slot"></div><div class="name">—</div><small class="tag-line">&nbsp;</small></div>';
+    for (i = 0; i < game.bots; i++) h += '<div class="suspect bot"><div class="ava">' + avatar(pl.length + i) + '</div><div class="name">' + BOT_NAMES[i] + '</div><small class="tag-line">BOT</small></div>';
+    $('lobbyNames').innerHTML = h;
+    renderSettings();
+    var isHost = game.host === game.you;
+    $('startRoom').classList.toggle('hidden', !isHost);
+    $('startRoom').disabled = !game.canStart;
+  }
+
+  var BOT_NAMES = ['Bot A', 'Bot B', 'Bot C'];
+
+  /** Pengaturan room: tuan rumah bisa mengubah, pemain lain hanya melihat. */
+  function renderSettings() {
+    var st = game.settings, el = $('lobbySettings');
+    if (!st) { el.innerHTML = ''; return; }
+    var isHost = game.host === game.you, h = '';
+    function group(key, label, opts, cur) {
+      var s = '<div class="opt-group"><span class="opt-l">' + label + '</span><div class="opt-row">';
+      opts.forEach(function (o) {
+        s += '<button class="opt" data-set="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (String(cur) === String(o[0])) + '"' + (isHost ? '' : ' disabled') + '>' + o[1] + '</button>';
+      });
+      return s + '</div></div>';
+    }
+    var maxBots = Math.min(3, 3); // 0..3, dibatasi server: bot paling banyak kursi - 1
+    var botOpts = []; for (var b = 0; b <= maxBots; b++) botOpts.push([b, String(b)]);
+    h += group('speed', T('setSpeed'), [['relax', T('speed_relax') + ' 120'], ['normal', T('speed_normal') + ' 90'], ['fast', T('speed_fast') + ' 45']], st.speed);
+    h += group('decks', T('setDecks'), [[1, '1 · 13'], [2, '2 · 26'], [3, '3 · 39']], st.decks);
+    h += group('seats', T('setSeats'), [[2, '2'], [3, '3'], [4, '4']], st.seats);
+    h += group('bots', T('setBots'), botOpts, st.bots);
+    h += group('leaveMode', T('setLeave'), st.bots > 0 ? [['bot', T('leave_bot')], ['continue', T('leave_continue')]] : [['continue', T('leave_continue')]], st.leaveMode);
+    h += group('listed', T('setVisible'), [['true', T('kindPublic')], ['false', T('kindPrivate')]], st.listed);
+    if (!isHost) h += '<div class="opt-note">' + T('hostOnly') + '</div>';
+    el.innerHTML = h;
+  }
+
+  function sendSetting(key, raw) {
+    if (game.host !== game.you || !net.settings) return;
+    var st = game.settings, patch = {}, v;
+    if (key === 'speed' || key === 'leaveMode') v = raw;
+    else if (key === 'listed') v = raw === 'true';
+    else v = parseInt(raw, 10);
+    patch[key] = v;
+    if (key === 'seats' && st.bots > v - 1) patch.bots = v - 1;
+    if (key === 'bots' && v > st.seats - 1) patch.seats = v + 1;
+    net.settings(patch, function (r) { if (!r.ok) flash($('lobbyMsg'), T('set_' + r.error) !== 'set_' + r.error ? 'set_' + r.error : 'set_bad'); });
   }
 
   // ---------- jam ----------
   function renderTimer() {
     var ph = game.phase, rem = game.remaining(), total = game.phaseTotal || 1;
     var sec = Math.ceil(rem / 1000);
-    var botPicking = ph === 'pick' && game.accuser !== HUMAN;
+    var accP = game.players[game.accuser];
+    var botPicking = ph === 'pick' && !(accP && accP.human);
     var timed = ph === 'observe' || ph === 'prove' || (ph === 'pick' && !botPicking);
     $('bar').firstElementChild.style.width = (timed ? (rem / total) * 100 : 0) + '%';
     var warn = (ph === 'observe' || ph === 'prove') && sec <= 10;
@@ -274,6 +516,7 @@
 
   function renderMeta() {
     $('rn').textContent = game.round;
+    $('rnTotal').textContent = '/' + game.totalRounds;
     var pl = $('phaseLabel');
     pl.textContent = T('phase_' + game.phase);
     pl.className = 'phase' + (game.phase === 'pick' || game.phase === 'prove' ? ' hot' : '');
@@ -283,9 +526,8 @@
   // ---------- menu ----------
   var LINEUP = [['Bot A', 'honest'], ['Bot B', 'bluffer'], ['Bot C', 'medium']];
 
-  // ---------- pilihan waktu mengamati ----------
+  // ---------- pilihan waktu mengamati (solo) ----------
   var SPEEDS = { relax: 120000, normal: 90000, fast: 45000 };
-  var store = (function () { try { return localStorage; } catch (e) { return null; } })();
   var speed = (store && store.getItem('g24_speed')) || 'normal';
   if (!SPEEDS[speed]) speed = 'normal';
   function renderSpeed() {
@@ -298,54 +540,83 @@
     $('factObs').textContent = SPEEDS[speed] / 1000;
   }
 
-  // ---------- logo: topi fedora di atas cap 24 ----------
-  var LOGO = '<svg viewBox="0 0 120 132" role="img" aria-label="Mathfia 24">' +
-    '<circle cx="60" cy="80" r="44" fill="none" stroke="#e3342f" stroke-width="5"/>' +
-    '<circle cx="60" cy="80" r="36.5" fill="none" stroke="#e3342f" stroke-width="1.6"/>' +
-    '<text x="60" y="98" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="50" fill="#e3342f">24</text>' +
-    '<g transform="rotate(-9 60 40)">' +
-    '<ellipse cx="60" cy="42" rx="46" ry="8" fill="#141418" stroke="#f2b84b" stroke-opacity=".6" stroke-width="1.2"/>' +
-    '<path d="M34 41C33 22 40 10 50 9C55 8.5 57 13 60 13C63 13 65 8.5 70 9C80 10 87 22 86 41Z" fill="#1d1d23" stroke="#f2b84b" stroke-opacity=".6" stroke-width="1.2"/>' +
-    '<path d="M34.6 31H85.4L85.9 38H34.1Z" fill="#f2b84b"/>' +
-    '<path d="M44 15C47 12 51 12 54 15" stroke="#fff" stroke-opacity=".25" stroke-width="2" fill="none" stroke-linecap="round"/>' +
+  // ---------- logo: kepala kitsune bertopi dengan lencana 24 ----------
+  var LOGO = '<svg viewBox="0 0 64 70" role="img" aria-label="Mathfia 24"><g transform="translate(0 4)">' + CHARS[0]() +
+    '<circle cx="51" cy="54" r="10" fill="#ffd23f"' + st(2.5) + '/>' +
+    '<text x="51" y="58" text-anchor="middle" font-family="Fredoka, Arial Rounded MT Bold, sans-serif" font-weight="600" font-size="11" fill="' + E + '">24</text>' +
     '</g></svg>';
+  // Menu memakai susunan solo yang sama, jadi tokoh di menu = tokoh saat main solo.
+  var SOLO_LIST = [{ name: 'Bot A' }, { name: 'Bot B' }, { name: 'Bot C' }, {}];
   function renderLineup() {
     var el = $('lineup');
     if (!el) return;
     el.innerHTML = LINEUP.map(function (b, i) {
-      return '<div class="suspect" style="--i:' + i + '"><div class="ava">' + avatar(i) + '</div>' +
+      return '<div class="suspect" style="--i:' + i + '"><div class="ava">' + avatar(i, SOLO_LIST) + '</div>' +
         '<div class="name">' + b[0] + '</div><small>???</small></div>';
     }).join('') +
-      '<div class="suspect you" style="--i:3"><div class="ava">' + avatar(3) + '</div>' +
+      '<div class="suspect you" style="--i:3"><div class="ava">' + avatar(3, SOLO_LIST) + '</div>' +
       '<div class="name">' + T('you') + '</div><small>&nbsp;</small></div>';
   }
+  function renderMenuMsg() {
+    var el = $('onlineMsg');
+    if (!el) return;
+    el.textContent = ui.menuMsg ? T(ui.menuMsg, ui.menuVars) : '';
+    el.classList.toggle('ok', ui.menuMsg === 'inviteMsg' || ui.menuMsg === 'onlineConnecting');
+  }
 
-  function showMenu(on) {
-    $('menu').classList.toggle('hidden', !on);
-    $('toMenu').classList.toggle('hidden', on);
-    $('restart').classList.toggle('hidden', on);
-    if (on) { $('game').classList.add('hidden'); $('final').classList.add('hidden'); }
+  // ---------- daftar room terbuka (hanya saat dibuka lewat server) ----------
+  var served = /^https?:$/.test(location.protocol);
+  var roomList = null; // null = belum dimuat
+  function renderRooms() {
+    var el = $('rooms');
+    if (!el) return;
+    if (!served) { el.innerHTML = ''; return; }
+    var h = '<div class="rooms-title">' + T('roomsTitle') + '</div>';
+    if (!roomList || !roomList.length) h += '<div class="rooms-empty">' + T('roomsEmpty') + '</div>';
+    else roomList.forEach(function (r) {
+      h += '<div class="room-row"><span class="room-code">' + esc(r.code) + '</span>' +
+        '<span class="room-host">' + esc(T('roomsHost', { n: r.host })) + '</span>' +
+        '<span class="room-count">' + (+r.count) + '/' + (+r.need) + '</span>' +
+        '<button class="btn" data-room="' + esc(r.code) + '">' + T('joinRoom') + '</button></div>';
+    });
+    el.innerHTML = h;
+  }
+  function pollRooms() {
+    if (!served || game.phase !== 'idle' || document.hidden) return;
+    fetch('/api/rooms', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (j && Array.isArray(j.rooms)) { roomList = j.rooms.slice(0, 20); renderRooms(); }
+    }).catch(function () {});
+  }
+
+  function showScreen(name) {
+    ['menu', 'lobby', 'game', 'final'].forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
+    $('toMenu').classList.toggle('hidden', name === 'menu');
+    $('restart').classList.toggle('hidden', name === 'menu' || name === 'lobby' || net.mode !== 'solo');
   }
 
   function renderAll() {
-    showMenu(game.phase === 'idle');
-    if (game.phase === 'idle') return;
-    renderEnd();
-    if (game.phase !== 'end') {
+    var ph = game.phase;
+    renderNet();
+    if (ph === 'idle') { showScreen('menu'); renderMenuMsg(); return; }
+    if (ph === 'lobby') { showScreen('lobby'); renderLobby(); return; }
+    if (ph === 'end') { showScreen('final'); renderEnd(); }
+    else {
+      showScreen('game');
       renderMeta(); renderSeats(); renderCards(); renderMe(); renderBanner(); renderResult(); renderTimer();
+      renderPop();
     }
     ui.prevPen = game.players.map(function (p) { return p.penalty; });
   }
 
-  // ---------- kejadian dari mesin ----------
-  game.on(function (type, d) {
-    if (type === 'newgame') { ui.lastRound = -1; ui.prevPen = [0, 0, 0, 0]; }
+  // ---------- kejadian dari sesi ----------
+  function onNet(type, d) {
+    if (type === 'newgame') { ui.lastRound = -1; ui.prevPen = [0, 0, 0, 0]; ui.seatKey = ''; ui.menuMsg = ''; }
     if (type === 'round') { ui.calc = []; ui.err = null; ui.log = T('log_start', { r: game.round }); }
     if (type === 'toggle') {
       ui.log = T(d.on ? 'log_on' : 'log_off', { n: nm(d.pid) });
-      if (d.pid !== HUMAN) { bubble(d.pid, I.pick(d.on ? 'quip_on' : 'quip_off')); S[d.on ? 'on' : 'off'](); }
+      if (d.pid !== game.you) { bubble(d.pid, I.pick(d.on ? 'quip_on' : 'quip_off')); S[d.on ? 'on' : 'off'](); }
     }
-    if (type === 'pick') { S.alarm(); if (game.accuser !== HUMAN) bubble(game.accuser, I.pick('quip_think')); }
+    if (type === 'pick') { S.alarm(); if (game.accuser !== game.you) bubble(game.accuser, I.pick('quip_think')); }
     if (type === 'prove') {
       ui.calc = []; ui.err = null;
       ui.log = T('botAccused', { a: nm(game.accuser), t: nm(game.accused) });
@@ -356,18 +627,177 @@
     if (type === 'result') {
       var r = game.result;
       S.stamp();
-      if (r.kind === 'proof') {
+      if (r && r.kind === 'proof') {
         bubble(r.accused, I.pick(r.success ? 'quip_ok' : 'quip_fail'));
-        var humanLost = r.gains.some(function (g) { return g.pid === HUMAN; });
-        if (!humanLost && (r.accuser === HUMAN || r.accused === HUMAN)) setTimeout(S.good, 350);
+        var humanLost = r.gains.some(function (g) { return g.pid === game.you; });
+        if (!humanLost && (r.accuser === game.you || r.accused === game.you)) setTimeout(S.good, 350);
       }
     }
     if (type === 'end') {
-      var st = game.standings().filter(function (s) { return s.id === HUMAN; })[0];
-      setTimeout(st.tag === 'loser' ? S.lose : S.win, 300);
+      clearSession(); // kursi dikosongkan server, token lama tidak berlaku lagi
+      var st = game.standings.filter(function (s) { return s.id === game.you; })[0];
+      setTimeout(st && st.tag === 'loser' ? S.lose : S.win, 300);
+    }
+    if (type === 'connection') {
+      if (d.pid !== game.you) ui.log = T(d.connected ? 'log_back' : 'log_offline', { n: nm(d.pid) });
+    }
+    if (type === 'replaced') ui.log = T('log_replaced', { n: nm(d.pid) });
+    if (type === 'out') ui.log = T('log_out', { n: nm(d.pid) });
+    if (type === 'emote') showEmote(d.pid, d.id);
+    if (type === 'reconnecting') { ui.reconnecting = true; renderNet(); }
+    if (type === 'reconnected') { ui.reconnecting = false; renderNet(); }
+    if (type === 'disconnected') {
+      ui.reconnecting = false; clearSession(); setRoomUrl('');
+      ui.menuMsg = d && d.key ? d.key : 'lostServer'; ui.menuVars = null;
     }
     if (type === 'change') renderAll();
-  });
+  }
+
+  // ---------- banner sambung ulang ----------
+  function renderNet() {
+    var el = $('netBanner');
+    if (!el) return;
+    el.classList.toggle('hidden', !ui.reconnecting);
+    el.textContent = ui.reconnecting ? T('reconnecting') : '';
+  }
+
+  // ---------- emote ----------
+  /** Elemen #myPop ada di luar panel yang digambar ulang, jadi emote sendiri tidak hilang. Hanya tampil saat online. */
+  function renderPop() { var el = $('myPop'); if (el && net.mode !== 'online') { el.classList.remove('show', 'emo-pop'); el.innerHTML = ''; } }
+
+  function sendEmote(id) {
+    if (net.mode !== 'online' || Date.now() < ui.emoteUntil) return;
+    S.click();
+    net.emote(id, function (r) {
+      if (!r.ok) return;
+      ui.emoteUntil = Date.now() + EMOTE_COOLDOWN;
+      renderAll();
+      setTimeout(renderAll, EMOTE_COOLDOWN + 50);
+    });
+  }
+
+  function showEmote(pid, id) {
+    if (!(id >= 0 && id < EMOTE_SVG.length)) return;
+    var mine = pid === game.you;
+    var el = mine ? $('myPop') : $('bub' + pid);
+    if (!el) return;
+    el.innerHTML = emoteSvg(id);
+    el.classList.add('show', 'emo-pop');
+    var key = mine ? 'me' : pid;
+    clearTimeout(ui.bubbleT[key]);
+    ui.bubbleT[key] = setTimeout(function () { el.classList.remove('show', 'emo-pop'); }, 2600);
+  }
+
+  function useSession(s) {
+    if (net === s) return;
+    net = s; game = s.view;
+    ui.seatKey = ''; ui.lastRound = -1;
+  }
+  soloNet.on(onNet);
+
+  // ---------- mulai solo / online ----------
+  function startSolo() {
+    useSession(soloNet);
+    ui.menuMsg = '';
+    soloNet.start(SPEEDS[speed]);
+    window.scrollTo(0, 0);
+  }
+
+  var ONLINE_BTNS = ['create', 'joinCode'];
+  function lockOnline(on) {
+    ONLINE_BTNS.forEach(function (id) { $(id).disabled = on; });
+    document.querySelectorAll('[data-room]').forEach(function (b) { b.disabled = on; });
+  }
+
+  function setRoomUrl(code) {
+    try { if (served) history.replaceState(null, '', code ? '/r/' + code : '/'); } catch (e) { /* abaikan */ }
+  }
+
+  /** mode: 'create' atau 'join'. code dipakai untuk join. */
+  function startOnline(mode, code) {
+    var nick = ($('nick').value || '').trim();
+    if (store) store.setItem('g24_nick', nick);
+    if (!nick) { ui.menuMsg = 'needNick'; ui.menuVars = null; renderMenuMsg(); $('nick').focus(); return; }
+    var o = G.Session.online();
+    o.on(onNet);
+    ui.menuMsg = 'onlineConnecting'; ui.menuVars = null; ui.lobbyMsg = '';
+    renderMenuMsg();
+    lockOnline(true);
+    o.connect(nick, { mode: mode, code: code, listed: $('listed').checked }, function (err) {
+      lockOnline(false);
+      if (err) {
+        var key = err === 'file' ? 'onlineFile' : err === 'noserver' ? 'onlineNoServer' : 'join_' + err;
+        ui.menuMsg = T(key) !== key ? key : 'join_failed'; ui.menuVars = null;
+        renderMenuMsg();
+        return;
+      }
+      ui.menuMsg = ''; ui.menuVars = null;
+      useSession(o);
+      saveSession(o);
+      setRoomUrl(o.code);
+      window.scrollTo(0, 0);
+      renderAll();
+    });
+  }
+
+  /** Halaman dimuat ulang di tab yang masih punya kursi: sambung ke kursi itu. */
+  function tryResume(invCode) {
+    var s = readSession();
+    if (!s) { clearSession(); return; }
+    var o = G.Session.online();
+    o.on(onNet);
+    ui.menuMsg = 'onlineResuming'; ui.menuVars = null;
+    renderMenuMsg();
+    lockOnline(true);
+    o.resume(s, function (err) {
+      lockOnline(false);
+      if (err) {
+        clearSession();
+        ui.menuMsg = invCode ? 'inviteMsg' : ''; ui.menuVars = invCode ? { c: invCode } : null;
+        renderMenuMsg();
+        return;
+      }
+      ui.menuMsg = ''; ui.menuVars = null;
+      useSession(o);
+      saveSession(o);
+      setRoomUrl(o.code);
+      renderAll();
+    });
+  }
+
+  function flash(el, key) {
+    ui.lobbyMsg = key; if (el) el.textContent = T(key);
+    clearTimeout(ui.lobbyMsgT);
+    ui.lobbyMsgT = setTimeout(function () { ui.lobbyMsg = ''; var e2 = $('lobbyMsg'); if (e2) e2.textContent = ''; }, 3000);
+  }
+
+  function copyText(text, okKey) {
+    var el = $('lobbyMsg');
+    function fallback() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        var done = document.execCommand('copy');
+        document.body.removeChild(ta);
+        flash(el, done ? okKey : 'copyFail');
+      } catch (e) { flash(el, 'copyFail'); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { flash(el, okKey); }, fallback);
+    } else fallback();
+  }
+
+  /** Bagikan: lembar bagikan di HP, salin link di desktop. */
+  function shareRoom() {
+    var url = inviteUrl(), text = T('shareText', { c: game.code });
+    if (navigator.share) {
+      navigator.share({ title: 'Mathfia', text: text, url: url }).catch(function (e) {
+        if (e && e.name === 'AbortError') return; // pemain menutup lembar bagikan
+        copyText(url, 'copiedLink');
+      });
+    } else copyText(url, 'copiedLink');
+  }
 
   // ---------- klik ----------
   function pushCard(i, v) {
@@ -380,7 +810,7 @@
     var tap = e.target.closest('[data-tap]');
     if (tap && humanProving()) {
       var ci = +tap.getAttribute('data-tap'), c = game.cards[ci];
-      if (c.rank !== 'A') pushCard(ci, Deck.values(c)[0]);
+      if (c.rank !== 'A') pushCard(ci, Cards.values(c)[0]);
       return;
     }
     var b = e.target.closest('button');
@@ -392,11 +822,40 @@
       if (store) store.setItem('g24_speed', speed);
       S.click(); renderSpeed(); return;
     }
-    if (b.id === 'start' || b.id === 'restart' || b.id === 'again') { S.click(); game.observeMs = SPEEDS[speed]; game.newGame(); window.scrollTo(0, 0); return; }
-    if (b.id === 'toMenu' || b.id === 'backMenu') { S.click(); game.stop(); window.scrollTo(0, 0); return; }
-    if (b.id === 'sw') { var me = game.players[HUMAN]; S[me.on ? 'off' : 'on'](); game.setOn(HUMAN, !me.on); return; }
-    if (b.id === 'next') { S.click(); game.next(); return; }
-    if (b.hasAttribute('data-pick')) { S.click(); game.accuse(+b.getAttribute('data-pick')); return; }
+    if (b.id === 'start') { S.click(); startSolo(); return; }
+    if (b.hasAttribute('data-set')) { S.click(); sendSetting(b.getAttribute('data-set'), b.getAttribute('data-val')); return; }
+    if (b.id === 'startRoom') {
+      S.click();
+      net.startRoom(function (r) { if (!r.ok) flash($('lobbyMsg'), T('start_' + r.error) !== 'start_' + r.error ? 'start_' + r.error : 'set_bad'); });
+      return;
+    }
+    if (b.hasAttribute('data-emote')) { sendEmote(+b.getAttribute('data-emote')); return; }
+    if (b.id === 'create') { S.click(); startOnline('create'); return; }
+    if (b.id === 'joinCode') { S.click(); startOnline('join', $('code').value); return; }
+    if (b.hasAttribute('data-room')) { S.click(); startOnline('join', b.getAttribute('data-room')); return; }
+    if (b.id === 'share') { S.click(); shareRoom(); return; }
+    if (b.id === 'copyCode') { S.click(); copyText(game.code, 'copiedCode'); return; }
+    if (b.id === 'restart') { S.click(); if (net.mode === 'solo') startSolo(); return; }
+    if (b.id === 'again') {
+      S.click();
+      if (net.mode === 'solo') startSolo();
+      else net.again(function (err) {
+        if (err) {
+          clearSession(); setRoomUrl('');
+          var k = 'join_' + err;
+          ui.menuMsg = T(k) !== k ? k : 'join_failed'; ui.menuVars = null;
+          renderAll();
+        } else saveSession(net);
+        window.scrollTo(0, 0);
+      });
+      return;
+    }
+    if (b.id === 'toMenu' || b.id === 'backMenu' || b.id === 'lobbyLeave') {
+      S.click(); ui.menuMsg = ''; ui.lobbyMsg = ''; ui.reconnecting = false; clearSession(); net.leave(); setRoomUrl(''); renderNet(); pollRooms(); window.scrollTo(0, 0); return;
+    }
+    if (b.id === 'sw') { var me = game.players[game.you]; S[me.on ? 'off' : 'on'](); net.toggle(!me.on); return; }
+    if (b.id === 'next') { S.click(); net.next(); return; }
+    if (b.hasAttribute('data-pick')) { S.click(); net.pick(+b.getAttribute('data-pick')); return; }
     if (!humanProving()) return;
     if (b.hasAttribute('data-card')) { pushCard(+b.getAttribute('data-card'), +b.getAttribute('data-v')); return; }
     if (b.hasAttribute('data-op')) {
@@ -407,8 +866,9 @@
     if (b.id === 'undo') { ui.calc.pop(); ui.err = null; renderAll(); return; }
     if (b.id === 'clr') { ui.calc = []; ui.err = null; renderAll(); return; }
     if (b.id === 'sub') {
-      var r = game.submit(ui.calc);
-      if (!r.ok) { ui.err = r.error; renderAll(); }
+      net.submit(ui.calc, function (r) {
+        if (!r.ok) { ui.err = r.error; renderAll(); }
+      });
     }
   });
 
@@ -428,16 +888,26 @@
 
   // ---------- mulai ----------
   document.querySelectorAll('.logo').forEach(function (el) { el.innerHTML = LOGO; });
+  if (store && store.getItem('g24_nick')) $('nick').value = store.getItem('g24_nick');
+  // Dibuka lewat link undangan /r/KODE: isi kolom kode dan tunggu pemain mengisi nama.
+  var inv = served ? location.pathname.match(/^\/r\/([A-Za-z0-9]{5})\/?$/) : null;
+  if (inv) {
+    $('code').value = inv[1].toUpperCase();
+    ui.menuMsg = 'inviteMsg'; ui.menuVars = { c: inv[1].toUpperCase() };
+  }
   applyStatic();
-  game.players = [{ name: 'Bot A' }, { name: 'Bot B' }, { name: 'Bot C' }, { human: true }];
-  buildSeats();
-  showMenu(true);
+  renderAll();
+  pollRooms();
+  setInterval(pollRooms, 4000);
+  if (inv) $('nick').focus();
+  if (served) tryResume(inv ? inv[1].toUpperCase() : '');
   setInterval(function () {
-    if (game.phase === 'idle') return;
-    game.tick();
-    if (game.phase !== 'end' && game.phase !== 'idle') renderTimer();
+    net.tick();
+    var ph = game.phase;
+    if (ph !== 'idle' && ph !== 'lobby' && ph !== 'end') renderTimer();
   }, 100);
 
-  // untuk uji di konsol
-  window.__g24 = game;
+  // untuk uji di konsol: mesin solo, dan sesi yang sedang dipakai
+  window.__g24 = soloNet.game;
+  window.__session = function () { return net; };
 })(globalThis.G24 = globalThis.G24 || {});

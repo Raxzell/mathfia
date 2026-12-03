@@ -1,4 +1,4 @@
-# Mathfia
+﻿# Mathfia
 
 > **Make 24. Trust no one.**
 
@@ -171,20 +171,36 @@ npm install
 npm start
 ```
 
-Lalu buka `http://127.0.0.1:3024` di 2 tab browser. Halaman ini cuma halaman uji polos (`server/dev-client.html`).
+Lalu buka `http://127.0.0.1:3024` di 2 tab browser. Server mengirim layar asli Mathfia. Di menu, isi nama, lalu:
+
+- **Buat room**: dapat kode 5 karakter. Centang "Tampilkan di daftar" kalau room mau terbuka untuk umum.
+- **Bagikan**: di HP membuka lembar bagikan, di laptop menyalin link `http://.../r/KODE`.
+- **Gabung**: ketik kode, atau pilih dari daftar "Room terbuka", atau buka link `/r/KODE`.
+
+Kalau server sudah jalan dari sebelumnya, matikan dulu (`Ctrl + C`) lalu `npm start` lagi.
+
+Room punya 2 kursi. Game mulai sendiri saat kursi kedua terisi. Room kosong dihapus. Setelah game selesai, kodenya hidup 60 detik supaya "Main lagi" bisa masuk lagi ke kode yang sama.
+
+Halaman uji polos masih ada di `http://127.0.0.1:3024/dev` (`server/dev-client.html`).
+
+Solo tetap bisa dibuka langsung dari `index.html`. Main online tidak jalan dari file, karena butuh server.
 
 Mau dicoba dari HP lewat Wi-Fi rumah? Jalankan `$env:HOST="0.0.0.0"; npm start` di PowerShell. Selama itu jalan, semua perangkat di Wi-Fi yang sama bisa membuka server.
 
 | File | Guna |
 |---|---|
 | `server/index.js` | HTTP + Socket.IO, `tick()` tiap 100 ms |
-| `server/room.js` | Room: join, aksi, cek pengirim, batas laju, kirim snapshot |
+| `server/rooms.js` | Banyak room: kode, daftar room public, batas per IP, sapu room kosong |
+| `server/room.js` | Satu room: join, aksi, cek pengirim, batas laju, kirim snapshot |
 | `server/engine.js` | Memuat mesin dari `js/` |
+| `js/net.js` | Penghubung layar ke sumber game: `Session.solo()` (mesin lokal) atau `Session.online()` (server) |
+| `js/cards.js` | Nilai dan simbol kartu. Dipakai server dan layar. `deck.js` (kocok kartu) tidak dipakai layar online. |
 | `server/test/server-test.js` | Tes room dan tes lewat socket sungguhan |
 
 | Pesan klien | Isi |
 |---|---|
-| `join` | `{ nickname }` |
+| `create` | `{ nickname, listed }`. Balasan: `{ ok, pid, code }` |
+| `join` | `{ code, nickname }` |
 | `toggle` | `true` / `false` |
 | `pick` | id pemain yang dituding |
 | `submit` | daftar token rumus |
@@ -193,7 +209,10 @@ Server membalas lewat `state` (snapshot), `event`, dan `fail`. Aturan pengamanny
 
 - Token rumus dibangun ulang di server. Field yang tidak dikenal dibuang, dan jumlah token paling banyak 24.
 - Tiap pemain paling banyak mengirim 10 pesan per detik.
-- Pemain ketiga, atau yang masuk saat game sudah jalan, ditolak.
+- Yang masuk saat game sudah jalan, atau saat room penuh, ditolak.
+- Kode: 5 karakter, tanpa `0 O 1 I L`. Tebakan kode yang gagal dibatasi 10 per menit per IP. Buat room dibatasi 10 per menit per IP, dan paling banyak 200 room.
+- Server membaca IP dari koneksi langsung. Di belakang proxy (Langkah 4), pembatas ini perlu dipasang ulang.
+- `GET /api/rooms` hanya mengirim kode, nama tuan rumah, dan jumlah pemain dari room public yang menunggu.
 
 Tes server:
 
@@ -282,9 +301,20 @@ Disimpan di `localStorage` browser.
   - [x] Langkah 1: mesin game untuk 2–4 kursi, banyak dek, pemain keluar, snapshot.
   - [x] Langkah 2: server minimal.
   - [ ] Langkah 3: layar online, lobby, room, reconnect, emote.
+    - [x] 3a: layar asli jalan lewat server (1 room, 2 pemain). Solo tetap jalan.
+    - [x] 3b: kode room, link `/r/<kode>`, daftar room, tombol Bagikan.
+    - [x] 3c: reconnect, bot di room, opsi host, emote.
 
 ---
 
 ## Catatan
 
 Nama "Mathfia" masih nama sementara.
+
+
+## Fitur online 3c
+
+- Sambung ulang: token disimpan per tab (sessionStorage, maksimal 10 menit). Pesan baru: esume, leave, settings, start, emote.
+- Kursi ditahan 45 detik saat putus. Ronde berikutnya diisi bot (medium) atau pemain dianggap keluar, sesuai pilihan host.
+- Host (pemain terhubung paling awal) mengatur kecepatan, jumlah dek 1-3, kursi 2-4, bot 0-3, mode keluar, dan daftar publik. Hanya host yang bisa menekan Mulai.
+- Emote: 4 ikon (yakin, curiga, tertawa, GG), jeda 3 detik.
