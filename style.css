@@ -297,6 +297,29 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--lamp); ou
 .opt:disabled { cursor: default; opacity: .75; }
 .opt[aria-pressed="false"]:disabled { opacity: .35; }
 .opt-note { font: .8rem var(--fT); color: var(--mute); }
+/* lembar (sheet): muncul dari bawah di HP, di tengah di layar lebar */
+.overlay { position: fixed; inset: 0; z-index: 70; background: rgba(4, 6, 16, .72); display: flex; align-items: center; justify-content: center; padding: 16px; animation: fade .2s; }
+.sheet { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--panel); color: var(--ink);
+  border: 3px solid var(--edge); border-radius: 24px; box-shadow: 0 6px 0 var(--edge); padding: 16px; animation: pop .3s cubic-bezier(.2, 1.5, .4, 1) both; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.sheet-head h3 { margin: 0; font: 1.5rem/1.1 var(--fD); text-shadow: 0 2px 0 var(--edge); }
+.icon-btn { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border: 2px solid var(--edge); border-radius: 12px;
+  background: var(--panel2); color: var(--ink); box-shadow: 0 3px 0 var(--edge); padding: 0; transition: transform .08s, box-shadow .08s; }
+.icon-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
+.char-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.char-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 4px 10px; border: 3px solid var(--edge); border-radius: 16px;
+  background: var(--panel2); box-shadow: 0 4px 0 var(--edge); transition: transform .08s, box-shadow .08s; }
+.char-opt:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+.char-opt b { font: 1rem/1.1 var(--fD); margin-top: 4px; }
+.char-opt small { font: .72rem var(--fT); color: var(--mute); }
+.char-opt[aria-pressed="true"] { border-color: var(--lamp); background: #2c3360; }
+.char-opt:disabled { opacity: .35; cursor: default; }
+.char-opt .ava svg { width: 60px; height: 60px; }
+.suspect.pickable { position: relative; font: inherit; color: inherit; cursor: pointer; transition: transform .08s, box-shadow .08s; }
+.suspect.pickable:hover { filter: brightness(1.1); }
+.suspect.pickable:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--edge); }
+.chg { position: absolute; top: -10px; right: -8px; background: var(--lamp); color: var(--paperInk); font: .72rem/1 var(--fD); padding: 4px 8px;
+  border: 2px solid var(--edge); border-radius: 999px; box-shadow: 0 2px 0 var(--edge); }
 /* sambung ulang dan emote */
 .net-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 60; padding: 8px 14px; text-align: center; background: var(--red); color: #fff; font: .9rem var(--fT); }
 .seat.offline { opacity: .5; }

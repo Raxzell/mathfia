@@ -8,6 +8,7 @@
  *   join({code, nickname})       masuk room lewat kode. Balasan memuat token.
  *   resume({code, token})        sambung ulang ke kursi lama
  *   leave()                      keluar sekarang (beda dengan koneksi putus)
+ *   char(k)                      pilih tokoh 0..8 di lobby. Ditolak 'taken' kalau dipakai manusia lain.
  *   settings({...})  start()     hanya tuan rumah, hanya di lobby
  *   toggle(bool), pick(pid), submit(tokens), emote(id)
  * Server -> klien: state(snapshot), event({type, data}), fail({error}).
@@ -116,6 +117,10 @@ function createServer(opts) {
     socket.on('settings', function (payload, ack) {
       var room = mgr.roomOf(socket.id);
       reply(ack, room ? room.setSettings(socket.id, payload) : { ok: false, error: 'notjoined' });
+    });
+    socket.on('char', function (k, ack) {
+      var room = mgr.roomOf(socket.id);
+      reply(ack, room ? room.setChar(socket.id, k) : { ok: false, error: 'notjoined' });
     });
     socket.on('start', function (p, ack) {
       var room = mgr.roomOf(socket.id);

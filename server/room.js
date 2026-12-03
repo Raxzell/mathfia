@@ -14,6 +14,7 @@ var NAME_MAX = 16;
 var RATE_MAX = 10, RATE_WINDOW = 1000;   // paling banyak 10 pesan per detik per pemain
 var GRACE_MS = 45000;                    // jendela reconnect
 var EMOTE_COUNT = 4, EMOTE_COOLDOWN = 3000;
+var CHAR_COUNT = 9;                      // jumlah tokoh di js/ui.js (CHARS)
 var SPEEDS = { relax: 120000, normal: 90000, fast: 45000 };
 var LEAVE_MODES = ['bot', 'continue'];
 var BOTS = [
@@ -112,7 +113,7 @@ R.join = function (id, name, send) {
   var pid = this.humans.length;
   var h = {
     name: this.uniqueName(name, pid), token: crypto.randomBytes(16).toString('hex'),
-    connId: id, send: send, hits: [], graceUntil: null, gone: false, lastEmote: -1e9
+    connId: id, send: send, hits: [], graceUntil: null, gone: false, lastEmote: -1e9, char: -1
   };
   this.humans.push(h);
   this.members[id] = h;
@@ -233,6 +234,46 @@ R.setSettings = function (id, p) {
   return { ok: true };
 };
 
+/** Pemain memilih tokoh di lobby. Tokoh yang sudah dipakai manusia lain ditolak. */
+R.setChar = function (id, k) {
+  var h = this.members[id];
+  if (!h) return { ok: false, error: 'notjoined' };
+  if (this.limited(h)) return { ok: false, error: 'rate' };
+  if (this.running()) return { ok: false, error: 'started' };
+  if (!inRange(k, 0, CHAR_COUNT - 1)) return { ok: false, error: 'bad' };
+  if (this.humans.some(function (x) { return x !== h && x.char === k; })) return { ok: false, error: 'taken' };
+  h.char = k;
+  this.broadcastLobby();
+  return { ok: true };
+};
+
+/**
+ * Tokoh tiap kursi: manusia dulu (sesuai urutan pid), lalu bot.
+ * Manusia yang belum memilih dan bot mendapat tokoh sisa. Tidak ada yang dobel.
+ */
+R.seatChars = function () {
+  var used = {}, out = [], st = this.settings, n = this.humans.length + st.bots, i;
+  this.humans.forEach(function (h) { if (h.char >= 0 && !used[h.char]) used[h.char] = true; });
+  var seed = 0;
+  for (i = 0; i < this.code.length; i++) seed += this.code.charCodeAt(i);
+  var next = seed % CHAR_COUNT;
+  function free() {
+    for (var t = 0; t < CHAR_COUNT; t++) {
+      var k = (next + t) % CHAR_COUNT;
+      if (!used[k]) { used[k] = true; next = (k + 1) % CHAR_COUNT; return k; }
+    }
+    return 0;
+  }
+  var claimed = {};
+  for (i = 0; i < n; i++) {
+    var h = this.humans[i];
+    if (h && h.char >= 0 && !claimed[h.char]) { claimed[h.char] = true; out.push(h.char); }
+    else out.push(-1);
+  }
+  for (i = 0; i < n; i++) if (out[i] < 0) out[i] = free();
+  return out;
+};
+
 R.startBy = function (id) {
   var c = this.hostCheck(id);
   if (c.err) return { ok: false, error: c.err };
@@ -247,6 +288,7 @@ R.start = function () {
   for (var i = 0; i < st.bots; i++) seats.push({ human: false, name: BOTS[i].name, persona: BOTS[i].persona });
   this.game.observeMs = this.forceObserveMs || SPEEDS[st.speed];
   this.endHandled = false;
+  this.chars = this.seatChars(); // tetap selama game, bot pengganti memakai tokoh kursinya
   this.game.newGame({ seats: seats, decks: st.decks, leaveMode: st.leaveMode });
   this.humans.forEach(function (h, pid) { if (h.connId === null) self.game.setConnected(pid, false); });
   this.broadcastState();
@@ -300,10 +342,12 @@ R.sendAll = function (ev, data) {
 };
 
 R.lobbyState = function (h) {
-  var st = this.settings, host = this.host();
+  var st = this.settings, host = this.host(), chars = this.seatChars(), nh = this.humans.length;
   return {
     phase: 'lobby', you: this.pidOf(h), host: host ? this.pidOf(host) : -1, need: this.cap(), bots: st.bots,
-    players: this.humans.map(function (x) { return { name: x.name, connected: x.connId !== null }; }),
+    players: this.humans.map(function (x, i) { return { name: x.name, connected: x.connId !== null, char: chars[i] }; }),
+    botChars: chars.slice(nh),
+    taken: this.humans.filter(function (x) { return x !== h && x.char >= 0; }).map(function (x) { return x.char; }),
     settings: { speed: st.speed, decks: st.decks, seats: st.seats, bots: st.bots, leaveMode: st.leaveMode, listed: this.listed },
     canStart: this.humans.length >= 1 && this.humans.length + st.bots >= 2,
     serverNow: this.clock(), code: this.code, listed: this.listed
@@ -317,7 +361,13 @@ R.broadcastLobby = function () {
 
 R.broadcastState = function () {
   var self = this;
-  this.humans.forEach(function (h, pid) { if (h.connId !== null && h.send) h.send('state', self.game.snapshotFor(pid)); });
+  var chars = (this.chars || []).slice();
+  this.humans.forEach(function (h, pid) {
+    if (h.connId === null || !h.send) return;
+    var snap = self.game.snapshotFor(pid);
+    snap.chars = chars;
+    h.send('state', snap);
+  });
   if (this.game.phase === 'end' && !this.endHandled) {
     // Game selesai: kursi dikosongkan, tapi kode room hidup sebentar supaya "Main lagi" bisa masuk lagi.
     this.endHandled = true;
@@ -343,5 +393,5 @@ R.onGame = function (type, d, g) {
 
 module.exports = {
   Room: Room, cleanTokens: cleanTokens, cleanName: cleanName,
-  SPEEDS: SPEEDS, BOTS: BOTS, GRACE_MS: GRACE_MS, EMOTE_COOLDOWN: EMOTE_COOLDOWN
+  SPEEDS: SPEEDS, BOTS: BOTS, GRACE_MS: GRACE_MS, EMOTE_COOLDOWN: EMOTE_COOLDOWN, CHAR_COUNT: CHAR_COUNT
 };

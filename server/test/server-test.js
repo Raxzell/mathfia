@@ -258,6 +258,27 @@ function solveTokens(g) {
   ok(room.action('a', 'emote', 4).error === 'bad' && room.action('a', 'emote', -1).error === 'bad' && room.action('a', 'emote', '1').error === 'bad' && room.action('a', 'emote', 1.5).error === 'bad', 'emote: id di luar 0..3 ditolak');
 })();
 
+// --- Pilih tokoh
+(function () {
+  var t = mk({ seed: 18, observeMs: 20000 }), room = t.room, p = twoHumans(t);
+  var lob = p.a.last('state');
+  ok(lob.players.length === 2 && lob.players[0].char >= 0 && lob.players[1].char >= 0 && lob.players[0].char !== lob.players[1].char, 'tokoh: tanpa memilih, tiap pemain tetap dapat tokoh berbeda');
+  ok(room.setChar('a', 4).ok && p.b.last('state').players[0].char === 4, 'tokoh: pilihan Ana terlihat oleh Budi');
+  ok(room.setChar('b', 4).error === 'taken', 'tokoh: tokoh milik pemain lain ditolak');
+  ok(p.b.last('state').taken.indexOf(4) >= 0 && p.a.last('state').taken.indexOf(4) < 0, 'tokoh: daftar "taken" hanya berisi tokoh pemain lain');
+  ok(room.setChar('a', 9).error === 'bad' && room.setChar('a', -1).error === 'bad' && room.setChar('a', '2').error === 'bad' && room.setChar('a', 1.5).error === 'bad', 'tokoh: nilai di luar 0..8 ditolak');
+  ok(room.setChar('zz', 1).error === 'notjoined', 'tokoh: bukan anggota ditolak');
+  room.setChar('b', 7);
+  room.setSettings('a', { seats: 4, bots: 2 });
+  var st = p.a.last('state'), all = st.players.map(function (x) { return x.char; }).concat(st.botChars);
+  ok(all.length === 4 && all[0] === 4 && all[1] === 7 && all.every(function (k, i) { return k >= 0 && k < roomMod.CHAR_COUNT && all.indexOf(k) === i; }), 'tokoh: bot dapat tokoh sisa, tidak ada yang dobel');
+  advance(t, 1100);
+  room.startBy('a');
+  var snap = p.b.last('state');
+  ok(snap.phase === 'observe' && JSON.stringify(snap.chars) === JSON.stringify(all), 'tokoh: snapshot game memuat tokoh yang sama dengan lobby');
+  ok(room.setChar('a', 1).error === 'started', 'tokoh: tidak bisa ganti saat game berjalan');
+})();
+
 // --- cleanTokens
 (function () {
   var ct = roomMod.cleanTokens;
@@ -459,6 +480,8 @@ async function socketTest() {
     ok((await call(a, 'settings', { speed: 'fast', decks: 'x' })).error === 'bad', 'socket: pengaturan salah ditolak');
     ok((await call(a, 'settings', { speed: 'fast' })).ok, 'socket: Ana ubah kecepatan');
     await waitFor(function () { return last(b).settings.speed === 'fast'; });
+    ok((await call(a, 'char', 5)).ok && (await call(b, 'char', 5)).error === 'taken', 'socket: pilih tokoh, tokoh yang dipakai ditolak');
+    await waitFor(function () { return last(b).players[0].char === 5; });
     ok(JSON.parse((await get('/api/rooms')).body).rooms.length === 0, 'http: room penuh hilang dari daftar');
     ok((await call(a, 'start')).ok, 'socket: Ana mulai');
     await waitFor(function () { return last(a).phase === 'observe' && last(b).phase === 'observe'; });
