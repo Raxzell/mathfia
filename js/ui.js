@@ -30,7 +30,7 @@
     // 2 ngetawain: mata tertutup, mulut terbuka
     '<circle cx="14" cy="14" r="11"/><path d="M7.5 12q2.5-3 5 0M15.5 12q2.5-3 5 0"/><path d="M8.5 16.5h11q-1 5.5-5.5 5.5t-5.5-5.5z"/>',
     // 3 GG
-    '<rect x="2.5" y="5.5" width="23" height="17" rx="5"/><text x="14" y="18.5" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="12" fill="currentColor" stroke="none">GG</text>'
+    '<rect x="2.5" y="5.5" width="23" height="17" rx="5"/><text x="14" y="18.5" text-anchor="middle" font-family="Fredoka, Arial Rounded MT Bold, sans-serif" font-weight="600" font-size="10.5" fill="currentColor" stroke="none">GG</text>'
   ];
   function emoteSvg(id) {
     return '<svg class="emo" viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + EMOTE_SVG[id] + '</svg>';
@@ -48,25 +48,28 @@
   }
   function isBot(pid) { var p = game.players[pid]; return !!p && !p.human; }
 
-  // ---------- wajah noir (topi fedora) ----------
-  var HAT = ['#2b2b31', '#3d1517', '#1c2a34', '#0e0e11'];
-  var BAND = ['#c9a14a', '#e3342f', '#7fa6bd', '#f2b84b'];
-  var SKIN = ['#d9cdb5', '#e2c9b0', '#c8b79c', '#d6c6a8'];
+  // ---------- tokoh: badan bulat berwarna, kaca depan, topi fedora kecil ----------
+  var BODY = ['#e5483f', '#3f6ff0', '#33b85c', '#f2c93a'];
+  var SHADE = ['#a52a25', '#2a4bb0', '#22803f', '#b8921f'];
+  var EDGE = '#04050c';
+  // Badan dan ransel: dipakai tokoh kursi dan logo.
+  function beanParts(c, s) {
+    return '<rect x="9" y="27" width="11" height="20" rx="4.5" fill="' + s + '" stroke="' + EDGE + '" stroke-width="3"/>' +
+      '<path d="M18 52V28C18 17 24 12 32 12C40 12 46 17 46 28V55Q46 59 42 59H37.5Q35 59 35 56V52H29V56Q29 59 26.5 59H22Q18 59 18 55Z" fill="' + c + '" stroke="' + EDGE + '" stroke-width="3" stroke-linejoin="round"/>' +
+      '<path d="M21 44Q22 54 27 55" stroke="' + s + '" stroke-width="3" fill="none" stroke-linecap="round"/>';
+  }
+  function hat() {
+    return '<path d="M22 15.5Q22 5 32 5Q42 5 42 15.5Z" fill="#1d2140" stroke="' + EDGE + '" stroke-width="2.5" stroke-linejoin="round"/>' +
+      '<rect x="17" y="13.5" width="30" height="4.5" rx="2.2" fill="#1d2140" stroke="' + EDGE + '" stroke-width="2.5"/>' +
+      '<rect x="23" y="11" width="18" height="2.6" fill="#ffd23f"/>';
+  }
   function avatar(i) {
     i = i % 4;
-    return '<svg viewBox="0 0 64 64" aria-hidden="true">' +
-      '<path d="M12 64c2-12 9-17 20-17s18 5 20 17z" fill="#24242a"/>' +
-      '<path d="M26 47l6 7 6-7z" fill="' + BAND[i] + '" opacity=".8"/>' +
-      '<circle cx="32" cy="35" r="13" fill="' + SKIN[i] + '"/>' +
-      '<rect x="22" y="31" width="20" height="3" rx="1.5" fill="#000" opacity=".18"/>' +
-      '<ellipse class="eye" cx="27" cy="36" rx="2" ry="2.3" fill="#111"/>' +
-      '<ellipse class="eye" cx="37" cy="36" rx="2" ry="2.3" fill="#111"/>' +
-      '<path d="M28 42.5q4 1.6 8 0" stroke="#111" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
-      '<rect x="7" y="25" width="50" height="4.5" rx="2.2" fill="' + HAT[i] + '"/>' +
-      '<path d="M18 26c0-10 5-15 14-15s14 5 14 15z" fill="' + HAT[i] + '"/>' +
-      '<path d="M28 13q4 3 8 0" stroke="#000" stroke-width="1.5" fill="none" opacity=".35"/>' +
-      '<rect x="18" y="21" width="28" height="3.6" fill="' + BAND[i] + '"/>' +
-      '</svg>';
+    return '<svg viewBox="0 0 64 64" aria-hidden="true"><g class="bean">' +
+      beanParts(BODY[i], SHADE[i]) +
+      '<rect class="visor" x="28" y="21" width="22" height="13" rx="6.5" fill="#9fe3f5" stroke="' + EDGE + '" stroke-width="3"/>' +
+      '<rect class="shine" x="36" y="24" width="10" height="3.4" rx="1.7" fill="#fff" opacity=".85"/>' +
+      hat() + '</g></svg>';
   }
 
   // ---------- teks tetap ----------
@@ -423,17 +426,12 @@
     $('factObs').textContent = SPEEDS[speed] / 1000;
   }
 
-  // ---------- logo: topi fedora di atas cap 24 ----------
-  var LOGO = '<svg viewBox="0 0 120 132" role="img" aria-label="Mathfia 24">' +
-    '<circle cx="60" cy="80" r="44" fill="none" stroke="#e3342f" stroke-width="5"/>' +
-    '<circle cx="60" cy="80" r="36.5" fill="none" stroke="#e3342f" stroke-width="1.6"/>' +
-    '<text x="60" y="98" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="50" fill="#e3342f">24</text>' +
-    '<g transform="rotate(-9 60 40)">' +
-    '<ellipse cx="60" cy="42" rx="46" ry="8" fill="#141418" stroke="#f2b84b" stroke-opacity=".6" stroke-width="1.2"/>' +
-    '<path d="M34 41C33 22 40 10 50 9C55 8.5 57 13 60 13C63 13 65 8.5 70 9C80 10 87 22 86 41Z" fill="#1d1d23" stroke="#f2b84b" stroke-opacity=".6" stroke-width="1.2"/>' +
-    '<path d="M34.6 31H85.4L85.9 38H34.1Z" fill="#f2b84b"/>' +
-    '<path d="M44 15C47 12 51 12 54 15" stroke="#fff" stroke-opacity=".25" stroke-width="2" fill="none" stroke-linecap="round"/>' +
-    '</g></svg>';
+  // ---------- logo: tokoh merah bertopi, kaca depan bertulis 24 ----------
+  var LOGO = '<svg viewBox="0 0 64 70" role="img" aria-label="Mathfia 24"><g transform="translate(0 4)">' +
+    beanParts(BODY[0], SHADE[0]) +
+    '<rect x="25" y="20" width="27" height="16" rx="8" fill="#9fe3f5" stroke="' + EDGE + '" stroke-width="3"/>' +
+    '<text x="38.5" y="32.6" text-anchor="middle" font-family="Fredoka, Arial Rounded MT Bold, sans-serif" font-weight="600" font-size="12" fill="' + EDGE + '">24</text>' +
+    '<g transform="rotate(-8 32 12)">' + hat() + '</g></g></svg>';
   function renderLineup() {
     var el = $('lineup');
     if (!el) return;
