@@ -227,6 +227,7 @@
     ['fbMenu', 'fbFinal'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', !served); });
     renderLineup();
     renderProfile();
+    renderTutBadge();
     renderSpeed();
     renderMenuMsg();
     renderRooms();
@@ -1004,7 +1005,13 @@
     if (!ui.sheet) { ov.classList.add('hidden'); el.innerHTML = ''; return; }
     var h = '';
     if (ui.sheet === 'howto') {
-      h = sheetHead('howto') + '<div class="howto howto-sheet">' + T('howtoHtml') + '</div>';
+      h = sheetHead('howto') +
+        '<button class="tut-start" id="tutStart"><span class="ava">' + charSvg(curChar()) + '</span><span class="prof-txt"><b>' + T('tutStart') + '</b><small>' + T('tutStartSub') + '</small></span>' +
+        '<span class="prof-edit">' + ICON.book + '<span>' + T('tutGo') + '</span></span></button>' +
+        '<div class="box-label">' + T('rulesShort') + '</div>' +
+        '<div class="howto howto-sheet">' + T('howtoHtml') + '</div>';
+    } else if (ui.sheet === 'tutorial') {
+      h = sheetHead('tutTitle') + tutorialSlide();
     } else if (ui.sheet === 'profile') {
       // Di lobby nama sudah tercatat di server, jadi hanya tokoh yang bisa diganti (langsung terkirim).
       // Di menu: nama dan tokoh, disimpan lewat tombol Simpan.
@@ -1035,6 +1042,79 @@
     }
     el.innerHTML = h;
     ov.classList.remove('hidden');
+  }
+
+  // ---------- tutorial: 6 slide bergambar ----------
+  // Gambar memakai bagian asli game (kartu, tokoh, saklar, cap), jadi yang dilihat sama dengan saat main.
+  var TUT_STEPS = 6;
+  ui.tutStep = 0;
+  function tutCard(rank, suit) {
+    var c = { rank: rank, suit: suit };
+    return '<span class="sc-card' + (Cards.isRed(c) ? ' red' : '') + '" style="--i:0"><b>' + rank + '</b><i>' + Cards.SYMBOL[suit] + '</i></span>';
+  }
+  function tutChar(k, extra) { return '<span class="tut-ch' + (extra || '') + '">' + charSvg(k) + '</span>'; }
+  function tutVisual(i) {
+    var me = curChar(), o = soloChars(4, 3);
+    if (i === 0) {
+      return '<div class="tut-cards">' + tutCard('6', 'H') + tutCard('6', 'S') + tutCard('2', 'D') + tutCard('2', 'C') + '</div>' +
+        '<div class="tut-eq">6 × 2 + 6 × 2 = <b>24</b></div><div class="tut-note">A = 1 / 11 · J Q K = 10</div>';
+    }
+    if (i === 1) {
+      return '<div class="tut-row">' + tutChar(me, ' hop') +
+        '<span class="sw is-on tut-sw" aria-hidden="true"><span class="track"><span class="knob"></span></span></span></div>' +
+        '<div class="tut-note">' + T('tut_1_note') + '</div>';
+    }
+    if (i === 2) {
+      return '<div class="tut-row">' + [o[0], o[1], o[2]].map(function (k) {
+        return '<span class="tut-seat on">' + tutChar(k) + '<i class="tut-lamp"></i></span>';
+      }).join('') + '<span class="tut-seat off">' + tutChar(me) + '<i class="tut-lamp"></i></span></div>' +
+        '<div class="tut-note">' + T('tut_2_note') + '</div>';
+    }
+    if (i === 3) {
+      return '<div class="tut-band"><span class="sp-char">' + charSvg(me) + '</span><b>' + T('splashAccuse') + '</b><span class="sp-char tut-shake">' + charSvg(o[1]) + '</span></div>' +
+        '<div class="tut-row"><span class="clock tut-clock"><b>30</b></span><span class="tut-note">' + T('tut_3_note') + '</span></div>';
+    }
+    if (i === 4) {
+      return '<div class="tut-two">' +
+        '<div class="tut-case"><span class="stamp proven">' + T('st_proven') + '</span><div class="tut-row">' + tutChar(o[1]) + '<span class="tut-arrow">vs</span>' + tutChar(me, ' sad') + '<span class="tut-plus">+4</span>' + '</div><small>' + T('tut_4_a') + '</small></div>' +
+        '<div class="tut-case"><span class="stamp">' + T('st_bluff') + '</span><div class="tut-row">' + '<span class="tut-plus">+4</span>' + tutChar(o[1], ' sad') + '<span class="tut-arrow">vs</span>' + tutChar(me) + '</div><small>' + T('tut_4_x') + '</small></div></div>';
+    }
+    return '<div class="tut-row"><span class="champ"><span class="ava">' + charSvg(me) + '</span></span></div><div class="tut-note">' + T('tut_5_note') + '</div>';
+  }
+  function tutorialSlide() {
+    var i = ui.tutStep, last = i === TUT_STEPS - 1;
+    var dots = '';
+    for (var d = 0; d < TUT_STEPS; d++) dots += '<button class="tut-dot' + (d === i ? ' on' : '') + '" data-tut="' + d + '" aria-label="' + T('tutStep', { n: d + 1, t: TUT_STEPS }) + '"' + (d === i ? ' aria-current="step"' : '') + '></button>';
+    return '<div class="tut" aria-live="polite">' +
+      '<div class="tut-vis" aria-hidden="true">' + tutVisual(i) + '</div>' +
+      '<div class="tut-count">' + T('tutStep', { n: i + 1, t: TUT_STEPS }) + '</div>' +
+      '<h4 class="tut-title">' + T('tut_' + i + '_t') + '</h4>' +
+      '<p class="tut-body">' + T('tut_' + i + '_b') + '</p>' +
+      '<div class="tut-dots">' + dots + '</div>' +
+      '<div class="tut-nav">' +
+      '<button class="btn" data-tut="prev"' + (i === 0 ? ' disabled' : '') + '>' + T('back') + '</button>' +
+      (last ? '<button class="btn pri" id="tutPlay">' + T('tutPlay') + '</button>' : '<button class="btn pri" data-tut="next">' + T('tutNext') + '</button>') +
+      '</div></div>';
+  }
+  function tutGo(n) {
+    ui.tutStep = Math.max(0, Math.min(TUT_STEPS - 1, n));
+    renderSheet();
+    var b = $('tutPlay') || $('sheet').querySelector('[data-tut="next"]');
+    if (b) b.focus();
+  }
+  function startTutorial() {
+    if (store) store.setItem('g24_seenTut', '1');
+    ui.tutStep = 0;
+    ui.sheet = 'tutorial';
+    renderSheet();
+    renderTutBadge();
+    var b = $('sheet').querySelector('[data-tut="next"]');
+    if (b) b.focus();
+  }
+  /** Tanda "Baru" di tombol Cara main sampai tutorial pernah dibuka. */
+  function renderTutBadge() {
+    var b = $('openHowto');
+    if (b) b.classList.toggle('new', !(store && store.getItem('g24_seenTut') === '1'));
   }
 
   // ---------- form masukan ----------
@@ -1314,6 +1394,19 @@
       return;
     }
     if (b.id === 'profSave') { S.click(); saveProfile(); return; }
+    if (b.id === 'tutStart') { S.click(); startTutorial(); return; }
+    if (b.hasAttribute('data-tut')) {
+      S.click();
+      var tv = b.getAttribute('data-tut');
+      tutGo(tv === 'next' ? ui.tutStep + 1 : tv === 'prev' ? ui.tutStep - 1 : +tv);
+      return;
+    }
+    if (b.id === 'tutPlay') {
+      // Dari menu: langsung ke layar solo dengan tingkat Mudah. Dari tengah game: cukup tutup.
+      S.click(); closeSheet();
+      if (game.phase === 'idle') { setLevel('easy'); setSoloOpen(true); }
+      return;
+    }
     if (b.id === 'howtoOpts') { S.click(); closeOpts(); openSheet('howto'); return; }
     if (b.hasAttribute('data-lang')) { I.setLang(b.getAttribute('data-lang')); applyStatic(); renderAll(); return; }
     if (b.id === 'sound') { S.toggle(); applyStatic(); return; }
@@ -1378,6 +1471,7 @@
     if (ui.sheet) {
       if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
       else if (e.key === 'Enter' && e.target.id === 'profName') { e.preventDefault(); saveProfile(); }
+      else if (ui.sheet === 'tutorial' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); tutGo(ui.tutStep + (e.key === 'ArrowRight' ? 1 : -1)); }
       return;
     }
     // Panah kiri/kanan/atas/bawah memindah pilihan tingkat (pola radiogroup).

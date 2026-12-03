@@ -532,6 +532,68 @@ body.in-game .bg-syms { opacity: .35; }
   .case-label { font-size: 1.3rem; }
 }
 
+/* ---------- tahap 4c: tutorial ---------- */
+.tut-start { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; text-align: left; color: var(--paperInk);
+  background: var(--lamp); border: 3px solid var(--edge); border-radius: 18px; box-shadow: 0 5px 0 var(--edge); transition: transform .08s, box-shadow .08s; }
+.tut-start:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--edge); }
+.tut-start .ava { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: #0b0f26; border: 3px solid var(--edge); }
+.tut-start .ava svg { width: 42px; height: 42px; }
+.tut-start .prof-txt small { color: var(--paperInk); opacity: .75; }
+.tut-start .prof-edit { background: var(--paperInk); color: var(--lamp); }
+.foot-btn.new { position: relative; }
+.foot-btn.new::after { content: ""; position: absolute; top: -4px; right: -2px; width: 12px; height: 12px; border-radius: 50%; background: var(--red); border: 2px solid var(--edge); }
+.tut { display: grid; gap: 8px; }
+.tut-vis { min-height: 170px; border: 3px solid var(--edge); border-radius: 18px; background-color: #0b0f26; padding: 16px 10px;
+  background-image: radial-gradient(1.4px 1.4px at 20px 24px, #fff, transparent), radial-gradient(1px 1px at 90px 70px, #cfd8ff, transparent);
+  background-size: 140px 100px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; overflow: hidden; }
+.tut-cards { display: flex; gap: 8px; }
+.tut-cards .sc-card { width: 44px; height: 62px; }
+.tut-cards .sc-card b { font-size: 1.4rem; }
+.tut-eq { font: 1.4rem var(--fD); text-shadow: 0 2px 0 var(--edge); }
+.tut-eq b { color: var(--lamp); }
+.tut-note { font: .85rem/1.35 var(--fT); color: var(--mute); text-align: center; max-width: 360px; }
+.tut-row { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.tut-ch { display: inline-block; line-height: 0; }
+.tut-ch svg { width: 62px; height: 62px; overflow: visible; }
+.tut-ch.hop svg { animation: hop 1.2s ease-in-out infinite; }
+.tut-ch.sad svg { filter: grayscale(.6) brightness(.75); }
+.tut-sw { pointer-events: none; }
+.tut-sw .knob { animation: tutKnob 2.4s ease-in-out infinite; }
+.tut-sw .track { animation: tutTrack 2.4s ease-in-out infinite; }
+@keyframes tutKnob { 0%, 35% { transform: none; background: var(--mute); } 50%, 100% { transform: translateX(34px); background: #fff; } }
+@keyframes tutTrack { 0%, 35% { background: #2b3260; } 50%, 100% { background: var(--lamp); } }
+.tut-seat { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.tut-seat .tut-ch svg { width: 52px; height: 52px; }
+.tut-lamp { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--edge); background: #3a4270; }
+.tut-seat.on .tut-lamp { background: var(--lamp); }
+.tut-seat.off { padding: 4px; border: 3px dashed var(--red); border-radius: 14px; }
+.tut-band { width: calc(100% + 20px); display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px; transform: skewY(-3deg);
+  background: repeating-linear-gradient(-45deg, #ff4d4d 0 18px, #e8393f 18px 36px); border-block: 3px solid var(--edge); }
+.tut-band b { font: 1.7rem/1 var(--fD); color: #fff; text-shadow: 0 3px 0 var(--edge); }
+.tut-band .sp-char svg { width: 54px; height: 54px; }
+.tut-shake { animation: shake .45s 1s 3; }
+.tut-clock { width: 52px; height: 52px; }
+.tut-clock b { font-size: 1.4rem; }
+.tut-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.tut-case { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.tut-case .stamp { font-size: 1.1rem; padding: 4px 10px 2px; animation: none; transform: rotate(-3deg); }
+.tut-case .tut-ch svg { width: 44px; height: 44px; }
+.tut-case small { font: .78rem/1.3 var(--fT); color: var(--mute); }
+.tut-arrow { font: .9rem var(--fD); color: var(--mute); }
+.tut-plus { font: 1rem var(--fD); color: #fff; background: var(--red); border: 2px solid var(--edge); border-radius: 999px; padding: 1px 7px; }
+.tut-case .tut-row { gap: 6px; }
+.tut-start .prof-txt b { white-space: normal; }
+.tut .champ .ava { width: 104px; height: 104px; }
+.tut .champ .ava svg { width: 82px; height: 82px; }
+.tut-count { font: .78rem var(--fT); color: var(--mute); text-transform: uppercase; letter-spacing: .12em; margin-top: 4px; }
+.tut-title { margin: 0; font: 1.4rem/1.15 var(--fD); text-shadow: 0 2px 0 var(--edge); }
+.tut-body { margin: 0; font: .95rem/1.5 var(--fT); }
+.tut-dots { display: flex; justify-content: center; gap: 8px; margin-top: 4px; }
+.tut-dot { width: 12px; height: 12px; padding: 0; border-radius: 50%; border: 2px solid var(--edge); background: var(--line); }
+.tut-dot.on { background: var(--lamp); width: 26px; border-radius: 999px; }
+.tut-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.tut-nav .btn.pri { margin-left: auto; }
+
 /* ---------- form masukan ---------- */
 .fb-form { display: grid; gap: 12px; }
 .fb-intro, .fb-privacy { margin: 0; font-size: .85rem; }
