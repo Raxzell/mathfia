@@ -1,4 +1,4 @@
-# Mathfia
+﻿# Mathfia
 
 > **Make 24. Trust no one.**
 
@@ -303,10 +303,18 @@ Disimpan di `localStorage` browser.
   - [ ] Langkah 3: layar online, lobby, room, reconnect, emote.
     - [x] 3a: layar asli jalan lewat server (1 room, 2 pemain). Solo tetap jalan.
     - [x] 3b: kode room, link `/r/<kode>`, daftar room, tombol Bagikan.
-    - [ ] 3c: reconnect, bot di room, opsi host, emote.
+    - [x] 3c: reconnect, bot di room, opsi host, emote.
 
 ---
 
 ## Catatan
 
 Nama "Mathfia" masih nama sementara.
+
+
+## Fitur online 3c
+
+- Sambung ulang: token disimpan per tab (sessionStorage, maksimal 10 menit). Pesan baru: esume, leave, settings, start, emote.
+- Kursi ditahan 45 detik saat putus. Ronde berikutnya diisi bot (medium) atau pemain dianggap keluar, sesuai pilihan host.
+- Host (pemain terhubung paling awal) mengatur kecepatan, jumlah dek 1-3, kursi 2-4, bot 0-3, mode keluar, dan daftar publik. Hanya host yang bisa menekan Mulai.
+- Emote: 4 ikon (yakin, curiga, tertawa, GG), jeda 3 detik.

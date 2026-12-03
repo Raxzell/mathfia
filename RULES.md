@@ -186,3 +186,10 @@ Dengan 3 pemain: 1 ON, 2 OFF → tiap OFF dapat 2.
 
 - Kalau tinggal 1 pemain aktif, game selesai.
 - Di online, ronde lanjut sendiri setelah 8 detik. Tidak ada tombol "Lanjut".
+
+### Sambung ulang dan emote (3c)
+
+- Pemain putus ditahan kursinya 45 detik. Keluar lewat tombol berarti langsung pergi.
+- Pengganti baru masuk di batas ronde: bot atau mode lanjut (pemain keluar dihitung kalah).
+- Game berakhir bila pemain aktif kurang dari 2.
+- Host mengatur kecepatan, dek, kursi, bot, dan mode keluar di lobi.

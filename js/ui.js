@@ -6,8 +6,35 @@
   var net = soloNet;      // sesi yang sedang dipakai
   var game = net.view;    // data layar dari sesi itu
   var $ = function (id) { return document.getElementById(id); };
-  var ui = { calc: [], err: null, lastRound: -1, lastSec: null, bubbleT: {}, log: '', prevPen: [0, 0, 0, 0], seatKey: '', menuMsg: '' };
+  var ui = { calc: [], err: null, lastRound: -1, lastSec: null, bubbleT: {}, log: '', prevPen: [0, 0, 0, 0], seatKey: '', menuMsg: '', emoteUntil: 0, reconnecting: false };
   var store = (function () { try { return localStorage; } catch (e) { return null; } })();
+  // Sesi online disimpan per tab (sessionStorage): tahan muat ulang, tidak bentrok antar tab.
+  var ss = (function () { try { return sessionStorage; } catch (e) { return null; } })();
+  var SESSION_KEY = 'g24_session', SESSION_MAX_AGE = 10 * 60 * 1000, EMOTE_COOLDOWN = 3000;
+  function saveSession(o) { try { if (ss && o && o.token) ss.setItem(SESSION_KEY, JSON.stringify(o.session())); } catch (e) { /* abaikan */ } }
+  function clearSession() { try { if (ss) ss.removeItem(SESSION_KEY); } catch (e) { /* abaikan */ } }
+  function readSession() {
+    try {
+      var s = JSON.parse(ss && ss.getItem(SESSION_KEY));
+      if (!s || typeof s.code !== 'string' || typeof s.token !== 'string' || Date.now() - s.t > SESSION_MAX_AGE) return null;
+      return s;
+    } catch (e) { return null; }
+  }
+
+  // ---------- emote: ikon garis, bukan emoji ----------
+  var EMOTE_SVG = [
+    // 0 yakin: senyum miring
+    '<circle cx="14" cy="14" r="11"/><circle cx="10" cy="11.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="11.5" r="1.2" fill="currentColor" stroke="none"/><path d="M9 17.5q5 3.5 10-1.5"/>',
+    // 1 curiga: satu alis naik
+    '<circle cx="14" cy="14" r="11"/><circle cx="10" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="18" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M7.5 9.5h5M15.5 7.5l5 1.5M10 19h8"/>',
+    // 2 ngetawain: mata tertutup, mulut terbuka
+    '<circle cx="14" cy="14" r="11"/><path d="M7.5 12q2.5-3 5 0M15.5 12q2.5-3 5 0"/><path d="M8.5 16.5h11q-1 5.5-5.5 5.5t-5.5-5.5z"/>',
+    // 3 GG
+    '<rect x="2.5" y="5.5" width="23" height="17" rx="5"/><text x="14" y="18.5" text-anchor="middle" font-family="Bebas Neue, Impact, sans-serif" font-size="12" fill="currentColor" stroke="none">GG</text>'
+  ];
+  function emoteSvg(id) {
+    return '<svg class="emo" viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + EMOTE_SVG[id] + '</svg>';
+  }
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -68,6 +95,7 @@
       var i = p.id;
       h += '<div class="seat" id="seat' + i + '">' +
         '<div class="bubble" id="bub' + i + '"></div>' +
+        '<div class="off-tag hidden" id="off' + i + '">' + T('offline') + '</div>' +
         '<div class="ava">' + avatar(i) + '</div>' +
         '<div><div class="name">' + esc(p.name || '') + '</div>' +
         '<span class="lamp" id="lamp' + i + '"><i></i><span></span></span></div>' +
@@ -100,6 +128,10 @@
       if (isCand && game.accuser === game.you) cls += ' cand';
       if ((ph === 'pick' || ph === 'prove') && game.accuser === i) cls += ' accuser';
       if (ph === 'prove' && game.accused === i) cls += ' target';
+      var offline = p.human && p.connected === false && !p.out;
+      if (offline) cls += ' offline';
+      $('off' + i).classList.toggle('hidden', !offline);
+      $('off' + i).textContent = T('offline');
       var el = $('seat' + i);
       if (el.className !== cls) el.className = cls;
       var lamp = $('lamp' + i);
@@ -215,6 +247,14 @@
         '</div></div>';
     }
     if (humanProving()) h += '<div class="sub">' + renderCalc() + '</div>';
+    if (net.mode === 'online') {
+      var cool = Date.now() < ui.emoteUntil;
+      h += '<div class="emotes" role="group" aria-label="' + T('emotes') + '">';
+      for (var k = 0; k < EMOTE_SVG.length; k++) {
+        h += '<button class="emote" data-emote="' + k + '" aria-label="' + T('emote' + k) + '" title="' + T('emote' + k) + '"' + (cool ? ' disabled' : '') + '>' + emoteSvg(k) + '</button>';
+      }
+      h += '</div>';
+    }
     var el = $('me');
     el.innerHTML = h;
     el.className = 'panel' + (me.on ? ' on' : '') + (humanProving() ? ' hot' : '');
@@ -286,10 +326,57 @@
     $('lobbyCode').textContent = game.code;
     $('lobbyKind').textContent = T(game.listed ? 'kindPublic' : 'kindPrivate');
     $('lobbyMsg').textContent = ui.lobbyMsg ? T(ui.lobbyMsg) : '';
-    $('lobbyNames').innerHTML = names.map(function (n, i) {
-      return '<div class="suspect' + (i === game.you ? ' you' : '') + '"><div class="ava">' + avatar(i) + '</div>' +
-        '<div class="name">' + esc(n) + '</div></div>';
-    }).join('');
+    var pl = game.lobbyPlayers || [], h = '', i;
+    for (i = 0; i < pl.length; i++) {
+      h += '<div class="suspect' + (i === game.you ? ' you' : '') + (pl[i].connected ? '' : ' offline') + '"><div class="ava">' + avatar(i) + '</div>' +
+        '<div class="name">' + esc(pl[i].name) + '</div>' +
+        '<small class="tag-line">' + (i === game.host ? T('hostTag') : pl[i].connected ? '&nbsp;' : T('offline')) + '</small></div>';
+    }
+    for (i = pl.length; i < game.need; i++) h += '<div class="suspect empty"><div class="ava slot"></div><div class="name">—</div><small class="tag-line">&nbsp;</small></div>';
+    for (i = 0; i < game.bots; i++) h += '<div class="suspect bot"><div class="ava">' + avatar(pl.length + i) + '</div><div class="name">' + BOT_NAMES[i] + '</div><small class="tag-line">BOT</small></div>';
+    $('lobbyNames').innerHTML = h;
+    renderSettings();
+    var isHost = game.host === game.you;
+    $('startRoom').classList.toggle('hidden', !isHost);
+    $('startRoom').disabled = !game.canStart;
+  }
+
+  var BOT_NAMES = ['Bot A', 'Bot B', 'Bot C'];
+
+  /** Pengaturan room: tuan rumah bisa mengubah, pemain lain hanya melihat. */
+  function renderSettings() {
+    var st = game.settings, el = $('lobbySettings');
+    if (!st) { el.innerHTML = ''; return; }
+    var isHost = game.host === game.you, h = '';
+    function group(key, label, opts, cur) {
+      var s = '<div class="opt-group"><span class="opt-l">' + label + '</span><div class="opt-row">';
+      opts.forEach(function (o) {
+        s += '<button class="opt" data-set="' + key + '" data-val="' + o[0] + '" aria-pressed="' + (String(cur) === String(o[0])) + '"' + (isHost ? '' : ' disabled') + '>' + o[1] + '</button>';
+      });
+      return s + '</div></div>';
+    }
+    var maxBots = Math.min(3, 3); // 0..3, dibatasi server: bot paling banyak kursi - 1
+    var botOpts = []; for (var b = 0; b <= maxBots; b++) botOpts.push([b, String(b)]);
+    h += group('speed', T('setSpeed'), [['relax', T('speed_relax') + ' 120'], ['normal', T('speed_normal') + ' 90'], ['fast', T('speed_fast') + ' 45']], st.speed);
+    h += group('decks', T('setDecks'), [[1, '1 · 13'], [2, '2 · 26'], [3, '3 · 39']], st.decks);
+    h += group('seats', T('setSeats'), [[2, '2'], [3, '3'], [4, '4']], st.seats);
+    h += group('bots', T('setBots'), botOpts, st.bots);
+    h += group('leaveMode', T('setLeave'), st.bots > 0 ? [['bot', T('leave_bot')], ['continue', T('leave_continue')]] : [['continue', T('leave_continue')]], st.leaveMode);
+    h += group('listed', T('setVisible'), [['true', T('kindPublic')], ['false', T('kindPrivate')]], st.listed);
+    if (!isHost) h += '<div class="opt-note">' + T('hostOnly') + '</div>';
+    el.innerHTML = h;
+  }
+
+  function sendSetting(key, raw) {
+    if (game.host !== game.you || !net.settings) return;
+    var st = game.settings, patch = {}, v;
+    if (key === 'speed' || key === 'leaveMode') v = raw;
+    else if (key === 'listed') v = raw === 'true';
+    else v = parseInt(raw, 10);
+    patch[key] = v;
+    if (key === 'seats' && st.bots > v - 1) patch.bots = v - 1;
+    if (key === 'bots' && v > st.seats - 1) patch.seats = v + 1;
+    net.settings(patch, function (r) { if (!r.ok) flash($('lobbyMsg'), T('set_' + r.error) !== 'set_' + r.error ? 'set_' + r.error : 'set_bad'); });
   }
 
   // ---------- jam ----------
@@ -396,12 +483,14 @@
 
   function renderAll() {
     var ph = game.phase;
+    renderNet();
     if (ph === 'idle') { showScreen('menu'); renderMenuMsg(); return; }
     if (ph === 'lobby') { showScreen('lobby'); renderLobby(); return; }
     if (ph === 'end') { showScreen('final'); renderEnd(); }
     else {
       showScreen('game');
       renderMeta(); renderSeats(); renderCards(); renderMe(); renderBanner(); renderResult(); renderTimer();
+      renderPop();
     }
     ui.prevPen = game.players.map(function (p) { return p.penalty; });
   }
@@ -432,11 +521,58 @@
       }
     }
     if (type === 'end') {
+      clearSession(); // kursi dikosongkan server, token lama tidak berlaku lagi
       var st = game.standings.filter(function (s) { return s.id === game.you; })[0];
       setTimeout(st && st.tag === 'loser' ? S.lose : S.win, 300);
     }
-    if (type === 'disconnected') { ui.menuMsg = 'lostServer'; ui.menuVars = null; setRoomUrl(''); }
+    if (type === 'connection') {
+      if (d.pid !== game.you) ui.log = T(d.connected ? 'log_back' : 'log_offline', { n: nm(d.pid) });
+    }
+    if (type === 'replaced') ui.log = T('log_replaced', { n: nm(d.pid) });
+    if (type === 'out') ui.log = T('log_out', { n: nm(d.pid) });
+    if (type === 'emote') showEmote(d.pid, d.id);
+    if (type === 'reconnecting') { ui.reconnecting = true; renderNet(); }
+    if (type === 'reconnected') { ui.reconnecting = false; renderNet(); }
+    if (type === 'disconnected') {
+      ui.reconnecting = false; clearSession(); setRoomUrl('');
+      ui.menuMsg = d && d.key ? d.key : 'lostServer'; ui.menuVars = null;
+    }
     if (type === 'change') renderAll();
+  }
+
+  // ---------- banner sambung ulang ----------
+  function renderNet() {
+    var el = $('netBanner');
+    if (!el) return;
+    el.classList.toggle('hidden', !ui.reconnecting);
+    el.textContent = ui.reconnecting ? T('reconnecting') : '';
+  }
+
+  // ---------- emote ----------
+  /** Elemen #myPop ada di luar panel yang digambar ulang, jadi emote sendiri tidak hilang. Hanya tampil saat online. */
+  function renderPop() { var el = $('myPop'); if (el && net.mode !== 'online') { el.classList.remove('show', 'emo-pop'); el.innerHTML = ''; } }
+
+  function sendEmote(id) {
+    if (net.mode !== 'online' || Date.now() < ui.emoteUntil) return;
+    S.click();
+    net.emote(id, function (r) {
+      if (!r.ok) return;
+      ui.emoteUntil = Date.now() + EMOTE_COOLDOWN;
+      renderAll();
+      setTimeout(renderAll, EMOTE_COOLDOWN + 50);
+    });
+  }
+
+  function showEmote(pid, id) {
+    if (!(id >= 0 && id < EMOTE_SVG.length)) return;
+    var mine = pid === game.you;
+    var el = mine ? $('myPop') : $('bub' + pid);
+    if (!el) return;
+    el.innerHTML = emoteSvg(id);
+    el.classList.add('show', 'emo-pop');
+    var key = mine ? 'me' : pid;
+    clearTimeout(ui.bubbleT[key]);
+    ui.bubbleT[key] = setTimeout(function () { el.classList.remove('show', 'emo-pop'); }, 2600);
   }
 
   function useSession(s) {
@@ -484,8 +620,34 @@
       }
       ui.menuMsg = ''; ui.menuVars = null;
       useSession(o);
+      saveSession(o);
       setRoomUrl(o.code);
       window.scrollTo(0, 0);
+      renderAll();
+    });
+  }
+
+  /** Halaman dimuat ulang di tab yang masih punya kursi: sambung ke kursi itu. */
+  function tryResume(invCode) {
+    var s = readSession();
+    if (!s) { clearSession(); return; }
+    var o = G.Session.online();
+    o.on(onNet);
+    ui.menuMsg = 'onlineResuming'; ui.menuVars = null;
+    renderMenuMsg();
+    lockOnline(true);
+    o.resume(s, function (err) {
+      lockOnline(false);
+      if (err) {
+        clearSession();
+        ui.menuMsg = invCode ? 'inviteMsg' : ''; ui.menuVars = invCode ? { c: invCode } : null;
+        renderMenuMsg();
+        return;
+      }
+      ui.menuMsg = ''; ui.menuVars = null;
+      useSession(o);
+      saveSession(o);
+      setRoomUrl(o.code);
       renderAll();
     });
   }
@@ -548,6 +710,13 @@
       S.click(); renderSpeed(); return;
     }
     if (b.id === 'start') { S.click(); startSolo(); return; }
+    if (b.hasAttribute('data-set')) { S.click(); sendSetting(b.getAttribute('data-set'), b.getAttribute('data-val')); return; }
+    if (b.id === 'startRoom') {
+      S.click();
+      net.startRoom(function (r) { if (!r.ok) flash($('lobbyMsg'), T('start_' + r.error) !== 'start_' + r.error ? 'start_' + r.error : 'set_bad'); });
+      return;
+    }
+    if (b.hasAttribute('data-emote')) { sendEmote(+b.getAttribute('data-emote')); return; }
     if (b.id === 'create') { S.click(); startOnline('create'); return; }
     if (b.id === 'joinCode') { S.click(); startOnline('join', $('code').value); return; }
     if (b.hasAttribute('data-room')) { S.click(); startOnline('join', b.getAttribute('data-room')); return; }
@@ -558,13 +727,18 @@
       S.click();
       if (net.mode === 'solo') startSolo();
       else net.again(function (err) {
-        if (err) { ui.menuMsg = err === 'started' ? 'join_started' : 'join_failed'; renderAll(); }
+        if (err) {
+          clearSession(); setRoomUrl('');
+          var k = 'join_' + err;
+          ui.menuMsg = T(k) !== k ? k : 'join_failed'; ui.menuVars = null;
+          renderAll();
+        } else saveSession(net);
         window.scrollTo(0, 0);
       });
       return;
     }
     if (b.id === 'toMenu' || b.id === 'backMenu' || b.id === 'lobbyLeave') {
-      S.click(); ui.menuMsg = ''; ui.lobbyMsg = ''; net.leave(); setRoomUrl(''); pollRooms(); window.scrollTo(0, 0); return;
+      S.click(); ui.menuMsg = ''; ui.lobbyMsg = ''; ui.reconnecting = false; clearSession(); net.leave(); setRoomUrl(''); renderNet(); pollRooms(); window.scrollTo(0, 0); return;
     }
     if (b.id === 'sw') { var me = game.players[game.you]; S[me.on ? 'off' : 'on'](); net.toggle(!me.on); return; }
     if (b.id === 'next') { S.click(); net.next(); return; }
@@ -613,12 +787,14 @@
   pollRooms();
   setInterval(pollRooms, 4000);
   if (inv) $('nick').focus();
+  if (served) tryResume(inv ? inv[1].toUpperCase() : '');
   setInterval(function () {
     net.tick();
     var ph = game.phase;
     if (ph !== 'idle' && ph !== 'lobby' && ph !== 'end') renderTimer();
   }, 100);
 
-  // untuk uji di konsol (mesin solo saja)
+  // untuk uji di konsol: mesin solo, dan sesi yang sedang dipakai
   window.__g24 = soloNet.game;
+  window.__session = function () { return net; };
 })(globalThis.G24 = globalThis.G24 || {});

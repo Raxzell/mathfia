@@ -14,6 +14,7 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="net-banner hidden" id="netBanner" role="alert"></div>
 <div class="wrap">
   <header class="top">
     <div class="brand">
@@ -74,8 +75,10 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       <span class="tag" id="lobbyKind"></span>
     </div>
     <div class="lineup lobby-names" id="lobbyNames"></div>
+    <div class="settings" id="lobbySettings"></div>
     <div class="lobby-act">
-      <button class="btn pri" id="share" data-i18n="share"></button>
+      <button class="btn pri hidden" id="startRoom" data-i18n="startRoom"></button>
+      <button class="btn" id="share" data-i18n="share"></button>
       <button class="btn" id="copyCode" data-i18n="copyCode"></button>
       <button class="btn" id="lobbyLeave" data-i18n="cancel"></button>
     </div>
@@ -100,7 +103,10 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       <div id="result" class="result hidden"></div>
     </div>
 
-    <div class="panel" id="me"></div>
+    <div class="me-wrap">
+      <div class="emo-self" id="myPop" aria-hidden="true"></div>
+      <div class="panel" id="me"></div>
+    </div>
 
     <details class="howto">
       <summary data-i18n="howto"></summary>
