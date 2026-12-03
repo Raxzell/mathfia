@@ -847,3 +847,266 @@ html { scrollbar-color: #2d3566 #0a0d1f; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ======================================================================
+   Tahap C: muat satu layar. Pengguna tidak perlu menggulir (kecuali daftar room dan lembar).
+   Layar pendek dikecilkan bertahap lewat tinggi layar: 860, 740, 650, 560 px.
+   --cw = lebar paling besar satu kartu. --av = ukuran tokoh di kursi.
+   ====================================================================== */
+:root { --cw: 150px; --av: 58px; }
+.wrap { padding-bottom: 12px; }
+.table { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: calc(var(--cw) * 4 + 42px); }
+.seat .ava svg, .me-id .ava svg { width: var(--av); height: var(--av); }
+.menu.solo-mode .hero, .menu.solo-mode .scene { display: none; }
+.menu.solo-mode { padding-top: 20px; }
+.solo-box { margin-top: 0; }
+/* emote: tombol kecil di baris nama, pilihannya melayang di atas panel */
+.me-id .emote-wrap { position: relative; margin: 0 0 0 8px; }
+.me-id .emotes { position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 20; margin: 0; padding: 8px; background: var(--panel);
+  border: 3px solid var(--edge); border-radius: 16px; box-shadow: 0 5px 0 var(--edge); }
+.me-id .emote-btn { width: 38px; height: 38px; }
+.me-row .me-id { align-items: center; }
+/* kursi: tombol "ketuk untuk menuding" melayang, tidak menambah tinggi */
+.seat { position: relative; }
+.acc-chip { position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%); grid-column: auto; white-space: nowrap; }
+
+@media (max-height: 860px) {
+  :root { --cw: 128px; --av: 48px; }
+  .wrap { padding-top: 10px; }
+  .top .brand small { display: none; }
+  .brand h1 { font-size: 1.6rem; }
+  .logo { width: 40px; height: 44px; }
+  .icon-btn { width: 38px; height: 38px; }
+  /* menu */
+  .menu { margin-top: 12px; padding: 20px 20px 18px; }
+  .menu .hero h2 { font-size: clamp(1.8rem, 6vh, 3rem); margin: 2px 0 4px; }
+  .hero p { display: none; }
+  .scene { zoom: .86; margin: 12px auto 0; }
+  .menu-main { margin-top: 10px; gap: 10px; }
+  .btn.start { font-size: 1.45rem; padding: 12px 36px; }
+  .profile { padding: 8px 10px; }
+  .profile .ava { width: 50px; height: 50px; }
+  .profile .ava svg { width: 40px; height: 40px; }
+  /* game */
+  .meta { margin-top: 8px; }
+  .round b { font-size: 2.2rem; }
+  .clock { width: 54px; height: 54px; }
+  .clock b { font-size: 1.6rem; }
+  .bar { margin: 8px 0 4px; height: 10px; }
+  .banner { margin-top: 8px; padding: 8px 14px; }
+  .bots { margin-top: 12px; gap: 10px; }
+  .seat { padding: 8px 12px; }
+  .table-wrap { margin: 16px 0 14px; padding: 18px 16px 12px; }
+  .deck-info { margin-top: 8px; }
+  .panel { padding: 10px 14px; }
+  .sub { margin-top: 8px; padding-top: 8px; }
+  .expr { min-height: 48px; margin-top: 8px; font-size: 1.7rem; padding: 6px 14px; }
+  .keys { margin-top: 8px; gap: 6px; }
+  .key { min-height: 44px; font-size: 1.3rem; }
+  .act { margin-top: 8px; }
+  .err { margin-top: 4px; min-height: 1.1em; font-size: .8rem; }
+  /* lobby */
+  .lobby { margin-top: 12px; padding: 16px; }
+  .case-label { font-size: 1.3rem; }
+  .lobby-code b { font-size: 2.2rem; }
+  .lobby #lobbyInfo { margin-top: 4px; font-size: .85rem; }
+  .case-board { height: clamp(250px, 40vh, 360px); margin-top: 8px; }
+  .room-sum { margin-top: 8px; }
+  .lobby-act { margin-top: 12px; }
+  .big-btn { font-size: 1.1rem; padding: 9px 22px; }
+  .lobby #lobbyLeave { margin-top: 6px; }
+  .wait-host { margin: 8px 0 0; font-size: .85rem; }
+  /* solo, online */
+  .solo-box .online-head, .on-top { margin-bottom: 10px; }
+  .box-label { margin: 10px 0 6px; }
+  .solo-lineup .suspect { padding: 8px 4px 6px; }
+  .solo-lineup .ava svg { width: 40px; height: 40px; }
+  .level { padding: 8px 12px; }
+  .levels { gap: 8px; }
+  .solo-box .btn.start { margin-top: 10px; padding: 10px; }
+  .on-art { height: 100px; }
+  /* akhir */
+  .final { margin-top: 12px; padding: 16px; }
+  .stamp.big { font-size: 2.2rem; }
+  .board { margin: 8px auto; }
+  .board td { padding: 9px 10px; }
+  .board td .who { font-size: 1.2rem; }
+  .board .n { font-size: 1.6rem; }
+  .champ .ava { width: 84px; height: 84px; }
+  .champ .ava svg { width: 66px; height: 66px; }
+  .podium:not(:empty) { min-height: 0; margin-top: 6px; }
+}
+
+@media (max-height: 740px) {
+  :root { --cw: 106px; --av: 42px; }
+  .scene { zoom: .7; margin-top: 6px; }
+  .menu { padding: 16px 18px 14px; }
+  .menu-main { margin-top: 6px; gap: 8px; }
+  .btn.start { font-size: 1.3rem; padding: 9px 30px; }
+  .sw-txt small { display: none; }
+  .meta { margin-top: 4px; }
+  .round b { font-size: 1.9rem; }
+  .clock { width: 48px; height: 48px; }
+  .clock b { font-size: 1.4rem; }
+  .banner b { font-size: 1.15rem; }
+  .bots { margin-top: 8px; }
+  .seat { padding: 6px 10px; }
+  .name { font-size: 1.2rem; }
+  .table-wrap { margin: 14px 0 12px; padding: 14px 12px 8px; }
+  .photo { width: 88px; padding: 5px 5px 7px; }
+  .photo .ava { height: 50px; }
+  .photo .ava svg { width: 46px; height: 46px; }
+  .photo .name { font-size: .9rem; }
+  .case-board { height: clamp(236px, 38vh, 330px); }
+  .lv-txt small { display: none; }
+  .final .muted { display: none; }
+  .board td { padding: 6px 10px; }
+  .champ .ava { width: 68px; height: 68px; }
+  .champ .ava svg { width: 54px; height: 54px; }
+  #game.proving .bots { display: none; }
+  #game.proving .deck-info { display: none; }
+  #game.proving { --cw: 78px; }
+}
+
+@media (max-height: 650px) {
+  :root { --cw: 90px; --av: 38px; }
+  .scene { zoom: .56; margin-top: 2px; }
+  .brand h1 { font-size: 1.4rem; }
+  .logo { width: 34px; height: 38px; }
+  .menu { padding: 12px 16px 12px; margin-top: 8px; }
+  .menu .hero h2 { font-size: clamp(1.5rem, 5.5vh, 2.4rem); }
+  .btn.start { padding: 8px 26px; font-size: 1.2rem; }
+  .profile .ava { width: 44px; height: 44px; }
+  .profile .ava svg { width: 36px; height: 36px; }
+  .foot-btn { padding: 5px 12px; }
+  .seat .lamp { font-size: .7rem; margin-top: 2px; }
+  .seat .pen b { font-size: 1.4rem; }
+  .table-wrap { margin: 12px 0 10px; padding: 10px 10px 6px; }
+  .deck-info { display: none; }
+  .log { font-size: .78rem; min-height: 1.2em; }
+  .photo { width: 80px; }
+  .photo .ava { height: 44px; }
+  .photo .ava svg { width: 40px; height: 40px; }
+  .case-board { height: clamp(220px, 36vh, 300px); }
+  .lobby-code b { font-size: 1.9rem; }
+  .lobby #lobbyInfo { display: none; }
+  .board td .who { font-size: 1.05rem; }
+  .board .n { font-size: 1.4rem; }
+  .podium { display: none; }
+  .solo-lineup .suspect .name { font-size: .95rem; }
+  .solo-lineup .suspect small { display: none; }
+  .on-art { height: 84px; }
+}
+
+@media (max-height: 560px) {
+  .scene { display: none; }
+  .menu .hero h2 { font-size: 1.5rem; }
+  :root { --cw: 74px; }
+}
+
+/* fase membuktikan: kalkulator butuh tinggi, jadi bagian lain mengalah di semua ukuran layar */
+#game.proving .sw { display: none; }          /* saklar terkunci saat membuktikan, tidak berguna */
+.act .btn { padding: 8px 14px; }
+@media (max-height: 1100px) {
+  #game.proving .bots, #game.proving .deck-info { display: none; }
+  #game.proving { --cw: 100px; }
+}
+@media (max-height: 740px) {
+  .key { min-height: 40px; font-size: 1.2rem; }
+  .expr { min-height: 44px; font-size: 1.5rem; }
+  .me-row { gap: 6px; }
+}
+@media (max-width: 680px) {
+  .case-label { display: none; }
+  .case-head { gap: 6px; }
+  .lobby-code b { font-size: 2rem; letter-spacing: .14em; }
+  .lobby-act { gap: 6px; }
+  .lobby-act .btn { padding: 8px 12px; font-size: 1rem; }
+  .photo .name { max-width: 100%; }
+}
+
+/* HP kecil: tombol aksi satu baris, tombol angka 5 kolom, pengumuman satu baris */
+.act { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; }
+.act .pri { margin-left: 0; }
+@media (max-width: 680px) {
+  .keys { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .lobby-act { flex-wrap: nowrap; }
+  .lobby-act .btn { flex: 1 1 0; min-width: 0; padding: 8px 4px; font-size: .95rem; justify-content: center; }
+  .lobby-act .btn svg { display: none; }
+  .room-sum { gap: 4px; }
+  .rs-chip { font-size: .78rem; padding: 2px 8px; }
+}
+@media (max-height: 740px) {
+  .banner span { display: none; }
+  .banner { padding: 6px 12px; }
+  .banner b { font-size: 1.05rem; }
+}
+@media (max-height: 650px) {
+  #game.proving { --cw: 70px; }
+  .sub { margin-top: 6px; padding-top: 6px; }
+  .seat .pen em { display: none; }
+}
+@media (max-height: 610px) {
+  .scene { zoom: .5; }
+  .menu-main .btn.start { padding: 6px 20px; }
+  .on-art { height: 72px; }
+  .log { display: none; }
+  .bar { margin: 6px 0 2px; }
+}
+
+/* kalkulator di HP: 6 kolom supaya 11 tombol (kartu + tanda) jadi 2 baris, tombol aksi tidak pecah baris */
+.act .btn { white-space: nowrap; }
+@media (max-width: 680px) {
+  .keys { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .act .btn { font-size: .95rem; padding: 8px 10px; }
+  .key small { font-size: .62rem; }
+}
+
+/* layar sangat pendek (HP kecil lama, 568 px ke bawah) */
+@media (max-height: 600px) {
+  #game.proving { --cw: 58px; }
+  .top { margin-bottom: -2px; }
+  .meta { margin-top: 0; }
+  .banner { margin-top: 4px; }
+  .table-wrap { margin: 8px 0 8px; padding: 8px 8px 4px; }
+  .panel { padding: 8px 12px; }
+  .on-tile { padding: 8px; }
+  .on-top { margin-bottom: 6px; }
+  .on-art { height: 64px; }
+  .key { min-height: 36px; }
+  .expr { min-height: 40px; font-size: 1.35rem; }
+}
+.err:empty { display: none; }
+
+/* kartu: ukuran huruf dan simbol mengikuti lebar kartu itu sendiri (bukan lebar layar), jadi tetap rapi saat kartu mengecil */
+.card { container-type: inline-size; }
+.corner b { font-size: clamp(.9rem, 22cqw, 2.4rem); }
+.corner span { font-size: clamp(.6rem, 14cqw, 1.5rem); }
+.pip { font-size: clamp(1.4rem, 50cqw, 5rem); }
+.val { font-size: max(.5rem, 9cqw); bottom: 6cqw; }
+.corner.br { right: 7cqw; bottom: 6cqw; }
+
+/* kursi: tombol tuding di pojok kanan bawah kartu (di HP tetap di tengah bawah) */
+.acc-chip { left: auto; right: 10px; bottom: 8px; transform: none; font-size: .78rem; padding: 4px 10px; }
+@media (max-width: 680px) { .acc-chip { left: 50%; right: auto; bottom: -12px; transform: translateX(-50%); } }
+
+/* lobby: label di foto tidak boleh pecah baris, supaya tinggi foto tetap */
+.photo .tag-line { white-space: nowrap; }
+@media (max-height: 740px) { .photo .tag-line { font-size: .6rem; letter-spacing: .05em; } }
+@media (max-height: 650px) {
+  .photo { width: 78px; }
+  .case-board { height: clamp(240px, 38vh, 300px); }
+  .scene { zoom: .72; }
+  .btn.start { padding: 10px 28px; font-size: 1.3rem; }
+}
+@media (max-height: 610px) { .scene { zoom: .5; } .btn.start { padding: 6px 20px; font-size: 1.15rem; } }
+
+.acc-chip .cs { display: none; }
+@media (max-width: 680px) {
+  .acc-chip .cl { display: none; }
+  .acc-chip .cs { display: inline; }
+  .acc-chip { font-size: .75rem; padding: 3px 12px; bottom: -11px; }
+}
+.photo .tag-line { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 600px) { .banner b { font-size: .9rem; } .banner { padding: 5px 10px; } }
+.final .stamp.big { margin-bottom: 14px; }

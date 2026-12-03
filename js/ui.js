@@ -301,7 +301,8 @@
       }
       var chip = $('chip' + i);
       chip.classList.toggle('hidden', !canPick);
-      if (canPick) chip.textContent = T('accuseChip');
+      // Dua teks: panjang untuk layar lebar, pendek untuk HP (CSS memilih).
+      if (canPick) chip.innerHTML = '<span class="cl">' + T('accuseChip') + '</span><span class="cs">' + T('accuseShort') + '</span>';
     });
   }
 
@@ -394,23 +395,25 @@
   function renderMe() {
     var me = game.players[game.you], ph = game.phase, h = '';
     var canToggle = ph === 'observe';
+    // Tombol emote ada di baris nama (hanya online). Empat pilihannya muncul melayang di atas panel saat tombol ditekan,
+    // jadi tidak menambah tinggi panel.
+    var emoteHtml = '';
+    if (net.mode === 'online') {
+      var cool = Date.now() < ui.emoteUntil;
+      emoteHtml = '<div class="emote-wrap"><button class="icon-btn emote-btn" id="emoteBtn" aria-expanded="' + !!ui.emoteOpen + '" aria-label="' + T('emotes') + '"' + (cool ? ' disabled' : '') + '>' + ICON.smile + '</button>' +
+        '<div class="emotes' + (ui.emoteOpen ? '' : ' hidden') + '" role="group" aria-label="' + T('emotes') + '">';
+      for (var k = 0; k < EMOTE_SVG.length; k++) {
+        emoteHtml += '<button class="emote" data-emote="' + k + '" aria-label="' + T('emote' + k) + '" title="' + T('emote' + k) + '"' + (cool ? ' disabled' : '') + '>' + emoteSvg(k) + '</button>';
+      }
+      emoteHtml += '</div></div>';
+    }
     h += '<div class="me-row"><div class="me-id"><div class="ava">' + avatar(game.you) + '</div><div>' +
       '<div class="name">' + T('you') + '</div>' +
-      '<div class="pen" id="penwMe"><b>' + me.penalty + '</b><em>' + T('penalty') + '</em></div></div></div>' +
+      '<div class="pen" id="penwMe"><b>' + me.penalty + '</b><em>' + T('penalty') + '</em></div></div>' + emoteHtml + '</div>' +
       '<button class="sw' + (me.on ? ' is-on' : '') + '" role="switch" aria-checked="' + me.on + '" id="sw"' + (canToggle ? '' : ' disabled') + '>' +
       '<span class="track"><span class="knob"></span></span>' +
       '<span class="sw-txt"><b>' + T(me.on ? 'meOn' : 'meOff') + '</b><small>' + T(canToggle ? 'meHint' : 'meLocked') + '</small></span></button></div>';
     if (humanProving()) h += '<div class="sub">' + renderCalc() + '</div>';
-    if (net.mode === 'online') {
-      // Satu tombol emote. Empat pilihannya baru muncul saat tombol itu ditekan.
-      var cool = Date.now() < ui.emoteUntil;
-      h += '<div class="emote-wrap"><button class="icon-btn emote-btn" id="emoteBtn" aria-expanded="' + !!ui.emoteOpen + '" aria-label="' + T('emotes') + '"' + (cool ? ' disabled' : '') + '>' + ICON.smile + '</button>' +
-        '<div class="emotes' + (ui.emoteOpen ? '' : ' hidden') + '" role="group" aria-label="' + T('emotes') + '">';
-      for (var k = 0; k < EMOTE_SVG.length; k++) {
-        h += '<button class="emote" data-emote="' + k + '" aria-label="' + T('emote' + k) + '" title="' + T('emote' + k) + '"' + (cool ? ' disabled' : '') + '>' + emoteSvg(k) + '</button>';
-      }
-      h += '</div></div>';
-    }
     var el = $('me');
     el.innerHTML = h;
     el.className = 'panel' + (me.on ? ' on' : '') + (humanProving() ? ' hot' : '');
@@ -429,6 +432,8 @@
     }
     b.className = 'banner' + (info ? ' info' : '') + (h ? '' : ' hidden');
     b.innerHTML = h;
+    // Pengumuman dan baris status bicara hal yang sama. Saat pengumuman tampil, baris status disembunyikan supaya hemat tinggi.
+    $('log').classList.toggle('hidden', !!h);
   }
 
   // ---------- hasil ronde ----------
@@ -536,8 +541,8 @@
   var BOARD_POS = {
     1: [[50, 24]],
     2: [[24, 40], [76, 40]],
-    3: [[19, 26], [81, 26], [50, 76]],
-    4: [[20, 23], [80, 23], [23, 76], [77, 76]]
+    3: [[19, 28], [81, 28], [50, 76]],
+    4: [[20, 28], [80, 28], [23, 75], [77, 75]]
   };
   var BOARD_TILT = [-6, 5, 4, -4];
   var NOTE_POS = { 1: [50, 72], 2: [50, 74], 3: [50, 44], 4: [50, 52] };
@@ -833,6 +838,7 @@
       $('onlineBox').classList.toggle('hidden', view !== 'online');
       // Online memakai layar penuh: judul menu dan adegan meja disembunyikan.
       $('menu').classList.toggle('online-mode', view === 'online');
+      $('menu').classList.toggle('solo-mode', view === 'solo');
       if (view === 'online') renderOnline();
     }
   }
@@ -931,6 +937,7 @@
     if (ph === 'end') { showScreen('final'); renderEnd(); }
     else {
       showScreen('game');
+      $('game').classList.toggle('proving', humanProving()); // layar pendek: kalkulator butuh ruang, bagian lain mengecil
       renderMeta(); renderSeats(); renderCards(); renderMe(); renderBanner(); renderResult(); renderTimer();
       renderPop();
     }

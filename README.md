@@ -60,7 +60,8 @@ That makes the server reachable by every device on the network, so only do it on
 - Space theme with thick outlines and chunky buttons.
 - Nine disguise characters (Kitsune, Tanuki, Babi Ngepet, Kelpie, Selkie, Nagual, Kartu, Mochi, Topeng). Each player picks one; two humans in a room never share a character.
 - Menu scene, case-board lobby, accusation splash, tutorial (6 illustrated steps), sound effects (can be muted).
-- Layouts for phones and desktops. Animations stop when the OS asks for reduced motion.
+- Layouts for phones and desktops. Every screen (menu, solo, online, lobby, game, results) fits in one screen without scrolling, from small phones (320x568) up to large monitors. Only the open-room list and the sheets scroll when they are long. Short screens shrink spacing, cards and the menu scene step by step (see the `max-height` blocks at the end of `style.css`).
+- Animations stop when the OS asks for reduced motion.
 
 **Feedback form**
 - Available from the menu and from the end-of-game screen. Details below.
