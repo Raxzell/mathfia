@@ -38,13 +38,16 @@ var Security = require('./security');
 
 var TICK_MS = 100;
 var ROOT = path.join(__dirname, '..');
-var TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+var TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png' };
 var INVITE_RE = /^\/r\/[A-Za-z0-9]{5}\/?$/;
 
 // Daftar file yang boleh dikirim ke browser. Selain ini semuanya 404, jadi tidak ada path traversal.
 var STATIC = {};
 ['index.html', 'style.css'].forEach(function (f) { STATIC['/' + f] = path.join(ROOT, f); });
 STATIC['/'] = STATIC['/index.html'];
+// Ikon situs: tab browser, layar utama HP.
+['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'].forEach(function (f) { STATIC['/' + f] = path.join(ROOT, f); });
 ['fraction', 'cards', 'deck', 'solver', 'parser', 'bot', 'game', 'i18n', 'sound', 'net', 'ui'].forEach(function (f) {
   STATIC['/js/' + f + '.js'] = path.join(ROOT, 'js', f + '.js');
 });

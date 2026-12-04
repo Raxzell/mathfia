@@ -37,6 +37,9 @@ try {
   ok(await A.ev(`${vis('lobby')} && /^[A-Z0-9]{5}$/.test(document.getElementById('lobbyCode').textContent)`), 'WebSocket tersambung dan room terbuat');
   await A.shot('security-lobby');
 
+  // Ikon situs: tertaut di <head>, dan bisa dimuat sebagai gambar di bawah CSP.
+  ok(await A.ev(`(function(){var l=[].map.call(document.querySelectorAll('link[rel~=icon],link[rel=apple-touch-icon]'),function(e){return e.getAttribute('href')});return l.indexOf('favicon.svg')>=0&&l.indexOf('apple-touch-icon.png')>=0&&l.indexOf('favicon-32.png')>=0})()`), 'ikon situs tertaut di head');
+  ok(await A.ev(`new Promise(function(res){var i=new Image();i.onload=function(){res(i.naturalWidth>0)};i.onerror=function(){res(false)};i.src='/apple-touch-icon.png'})`), 'ikon situs bisa dimuat sebagai gambar');
   ok(A.csp.length === 0, 'tidak ada pelanggaran CSP di konsol' + (A.csp.length ? ': ' + A.csp[0].slice(0, 160) : ''));
   ok(A.errors.length === 0, 'tidak ada galat JS' + (A.errors.length ? ': ' + String(A.errors[0]).slice(0, 160) : ''));
 
