@@ -224,6 +224,11 @@
     document.querySelectorAll('[data-lang]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === I.lang)); });
     $('sound').textContent = T(S.muted ? 'sndOff' : 'sndOn');
     $('sound').setAttribute('aria-pressed', String(!S.muted));
+    $('musicBtn').textContent = T(S.musicMuted ? 'sndOff' : 'sndOn');
+    $('musicBtn').setAttribute('aria-pressed', String(!S.musicMuted));
+    $('sfxVol').value = S.sfxVolume; $('sfxVolOut').textContent = S.sfxVolume + '%';
+    $('musicVol').value = S.musicVolume; $('musicVolOut').textContent = S.musicVolume + '%';
+    $('sfxVol').disabled = S.muted; $('musicVol').disabled = S.musicMuted;
     document.querySelectorAll('.howtoHtml').forEach(function (el) { el.innerHTML = T('howtoHtml'); });
     // Masukan dikirim ke server. Dibuka langsung dari file (tanpa server), tombolnya disembunyikan.
     ['fbMenu', 'fbFinal'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', !served); });
@@ -929,6 +934,10 @@
     return true;
   }
   $('optsOverlay').addEventListener('click', function (e) { if (e.target === this) closeOpts(); });
+  // Penggeser volume: nilai tersimpan saat digeser. Efek suara berbunyi sekali saat dilepas supaya terdengar hasilnya.
+  $('sfxVol').addEventListener('input', function () { S.setSfxVolume(this.value); $('sfxVolOut').textContent = S.sfxVolume + '%'; });
+  $('sfxVol').addEventListener('change', function () { S.click(); });
+  $('musicVol').addEventListener('input', function () { S.setMusicVolume(this.value); $('musicVolOut').textContent = S.musicVolume + '%'; });
 
   function renderAll() {
     var ph = game.phase;
@@ -1600,6 +1609,7 @@
     if (b.id === 'howtoOpts') { S.click(); closeOpts(); openSheet('howto'); return; }
     if (b.hasAttribute('data-lang')) { I.setLang(b.getAttribute('data-lang')); applyStatic(); renderAll(); return; }
     if (b.id === 'sound') { S.toggle(); applyStatic(); return; }
+    if (b.id === 'musicBtn') { S.toggleMusic(); S.click(); applyStatic(); return; }
     if (b.hasAttribute('data-level')) {
       S.click(); setLevel(b.getAttribute('data-level')); return;
     }

@@ -314,6 +314,15 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--lamp); ou
 .opts-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 2px dashed var(--line); }
 .opts-block { padding: 12px 0; border-bottom: 2px dashed var(--line); }
 .opts-l { font: 1.05rem var(--fD); }
+.opts-vol { border-bottom: 2px dashed var(--line); }
+.opts-vol .opts-row { border-bottom: 0; padding-bottom: 2px; }
+.vol { display: grid; grid-template-columns: auto 1fr 3.2em; align-items: center; gap: 10px; padding: 0 0 10px; font: .85rem var(--fT); color: var(--mute); }
+.vol output { text-align: right; color: var(--ink); }
+.vol input[type=range] { width: 100%; min-width: 0; accent-color: var(--lamp); }
+.vol input[type=range]:disabled { opacity: .4; }
+/* label beta di samping nama */
+.beta { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 2px 8px; border: 2px solid var(--lamp); border-radius: 999px; color: var(--lamp);
+  font: 700 .62rem/1.2 var(--fT); letter-spacing: .12em; text-transform: uppercase; text-shadow: none; transform: translateY(-2px); }
 .opts-block .speed { margin-top: 10px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .opts-act { display: grid; gap: 10px; margin-top: 14px; }
 .opts-act .btn { width: 100%; }

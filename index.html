@@ -29,9 +29,19 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       <span class="opts-l" data-i18n="language"></span>
       <div class="lang" role="group" aria-label="Language"><button data-lang="id">ID</button><button data-lang="en">EN</button></div>
     </div>
-    <div class="opts-row">
-      <span class="opts-l" data-i18n="soundLabel"></span>
-      <button class="btn ghost" id="sound"></button>
+    <div class="opts-vol">
+      <div class="opts-row">
+        <span class="opts-l" data-i18n="soundLabel"></span>
+        <button class="btn ghost" id="sound"></button>
+      </div>
+      <label class="vol"><span data-i18n="volume"></span><input type="range" id="sfxVol" min="0" max="100" step="5"><output id="sfxVolOut"></output></label>
+    </div>
+    <div class="opts-vol">
+      <div class="opts-row">
+        <span class="opts-l" data-i18n="musicLabel"></span>
+        <button class="btn ghost" id="musicBtn"></button>
+      </div>
+      <label class="vol"><span data-i18n="volume"></span><input type="range" id="musicVol" min="0" max="100" step="5"><output id="musicVolOut"></output></label>
     </div>
     <div class="opts-act">
       <button class="btn hidden" id="restart" data-i18n="restart"></button>
@@ -45,7 +55,7 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
   <header class="top">
     <div class="brand">
       <span class="logo"></span>
-      <div><h1>Mathfia</h1><small data-i18n="subtitle"></small></div>
+      <div><h1>Mathfia <span class="beta" data-i18n="beta"></span></h1><small data-i18n="subtitle"></small></div>
     </div>
     <button class="icon-btn" id="openOpts" data-icon="gear" data-i18n-aria="settings"></button>
   </header>

@@ -281,7 +281,10 @@ After changing server code, restart the server. A server started before the feed
 | Key | Where | Meaning |
 |---|---|---|
 | `g24_lang` | localStorage | `id` or `en` |
-| `g24_mute` | localStorage | `1` when sound is off |
+| `g24_mute` | localStorage | `1` when sound effects are off |
+| `g24_sfxvol` | localStorage | Sound effect volume, 0 to 100 (default 100) |
+| `g24_musicmute` | localStorage | `1` when music is off |
+| `g24_musicvol` | localStorage | Music volume, 0 to 100 (default 60). There is no music track yet; the settings are ready for it (`Sound.musicGain()`). |
 | `g24_level` | localStorage | `easy`, `normal` or `hard` (solo) |
 | `g24_speed` | localStorage | Old look-time setting, migrated to `g24_level` |
 | `g24_nick` | localStorage | Player name |
