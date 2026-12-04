@@ -68,9 +68,16 @@
       if (type === 'change') self.push(self.game.snapshotFor(G.Game.HUMAN));
       else self.queue.push({ type: type, data: d });
     });
+    // Saat dijeda, sisa waktu berhenti di nilai mesin.
+    this.view.remaining = function () {
+      return self.game.paused ? self.game.remaining() : Math.max(0, this.deadline - (Date.now() + self.offset));
+    };
   }
   Solo.prototype = Object.create(B);
   var S = Solo.prototype;
+  /** Jeda dan lanjut (hanya solo). view.paused dipakai layar; hilang sendiri saat state baru tiba. */
+  S.pause = function () { if (this.game.pause()) { this.view.paused = true; return true; } return false; };
+  S.resume = function () { if (this.game.resume()) { this.push(this.game.snapshotFor(G.Game.HUMAN)); return true; } return false; };
   /** botLevel: 'easy' | 'normal' | 'hard'. Disimpan supaya "Main lagi" memakai tingkat yang sama. */
   S.start = function (observeMs, botLevel) {
     this.game.observeMs = observeMs || 90000;

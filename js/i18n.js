@@ -5,7 +5,7 @@
   var D = {
     id: {
       subtitle: 'Make 24. Trust no one.', round: 'Ronde', restart: 'Mulai ulang', soundOn: 'Suara: nyala', soundOff: 'Suara: mati',
-      phase_observe: 'Pengamatan', phase_pick: 'Penudingan', phase_prove: 'Pembuktian', phase_result: 'Hasil ronde', phase_end: 'Kasus ditutup',
+      phase_observe: 'Pengamatan', paused: 'Dijeda', phase_pick: 'Penudingan', phase_prove: 'Pembuktian', phase_result: 'Hasil ronde', phase_end: 'Kasus ditutup',
       on: 'Bisa jawab', off: 'Belum',
       meOn: 'Saya bisa jawab', meOff: 'Saya belum nemu', meHint: 'Bisa diubah kapan saja. Lawan melihat lampumu.',
       meLocked: 'Saklar terkunci sampai ronde berikutnya.',
@@ -142,7 +142,7 @@
     },
     en: {
       subtitle: 'Make 24. Trust no one.', round: 'Round', restart: 'Restart', soundOn: 'Sound: on', soundOff: 'Sound: off',
-      phase_observe: 'Observation', phase_pick: 'Accusation', phase_prove: 'Showdown', phase_result: 'Round result', phase_end: 'Case closed',
+      phase_observe: 'Observation', paused: 'Paused', phase_pick: 'Accusation', phase_prove: 'Showdown', phase_result: 'Round result', phase_end: 'Case closed',
       on: 'Can answer', off: 'Not yet',
       meOn: 'I can answer', meOff: 'Not found yet', meHint: 'Change it any time. Rivals can see your lamp.',
       meLocked: 'Switch locked until next round.',

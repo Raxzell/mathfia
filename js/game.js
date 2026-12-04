@@ -35,6 +35,7 @@
     this.observeMs = opts.observeMs || T_OBSERVE; // fase membuktikan selalu 30 detik
     this.totalRounds = ROUNDS;
     this.phase = 'idle';
+    this.paused = false; this.pausedAt = 0;
   }
   var P = Game.prototype;
 
@@ -50,7 +51,32 @@
     this.phaseTotal = ms;
     this.deadline = now + ms;
   };
-  P.remaining = function () { return Math.max(0, this.deadline - this.clock()); };
+  // Saat dijeda, sisa waktu berhenti di nilai saat jeda mulai.
+  P.remaining = function () { return Math.max(0, this.deadline - (this.paused ? this.pausedAt : this.clock())); };
+
+  /**
+   * Jeda (hanya solo; online tidak pernah memanggil ini). Semua jam berhenti: tick() tidak melakukan apa-apa,
+   * dan aksi pemain ditolak. Saat lanjut, semua batas waktu digeser sebesar lama jeda, jadi sisa waktu tetap
+   * dan bot (yang membaca jam yang sama) tidak melompat.
+   */
+  P.pause = function () {
+    if (this.paused || !this.players || this.phase === 'idle' || this.phase === 'end' || this.phase === 'lobby') return false;
+    this.paused = true;
+    this.pausedAt = this.clock();
+    this.emit('pause');
+    return true;
+  };
+  P.resume = function () {
+    if (!this.paused) return false;
+    var shift = this.clock() - this.pausedAt;
+    this.paused = false;
+    this.pausedAt = 0;
+    this.deadline += shift;
+    this.phaseStart += shift;
+    if (this.proveAt) this.proveAt += shift;
+    this.emit('resume');
+    return true;
+  };
 
   /** Pemain yang masih ikut (belum out). */
   P.active = function () { return this.players.filter(function (p) { return !p.out; }); };
@@ -92,6 +118,7 @@
     this.round = 0;
     this.discard = 0;
     this.result = null;
+    this.paused = false; this.pausedAt = 0;
     this.emit('newgame');
     this.startRound();
   };
@@ -99,6 +126,7 @@
   /** Kembali ke menu. Game berhenti. online: hanya dipanggil server. */
   P.stop = function () {
     this.phase = 'idle';
+    this.paused = false; this.pausedAt = 0;
     this.emit('change');
   };
 
@@ -175,7 +203,7 @@
    * Pindah dari Bisa jawab ke Mustahil (atau sebaliknya) tidak mengubah urutan menyala.
    */
   P.setOn = function (pid, val) {
-    if (this.phase !== 'observe') return false;
+    if (this.phase !== 'observe' || this.paused) return false;
     var p = this.players[pid];
     if (!p || p.out) return false;
     var claim = val === 'impossible' ? 'impossible' : (val === true || val === 'answer') ? 'answer' : null;
@@ -240,7 +268,7 @@
    */
   P.accuse = function (pid, tid) {
     if (arguments.length < 2) { tid = pid; pid = this.accuser; }
-    if (this.phase !== 'pick' || pid !== this.accuser) return false;
+    if (this.phase !== 'pick' || this.paused || pid !== this.accuser) return false;
     if (this.candidates.indexOf(tid) < 0) return false;
     this.startProve(tid);
     this.emit('change');
@@ -263,7 +291,7 @@
    */
   P.submit = function (pid, tokens) {
     if (arguments.length < 2) { tokens = pid; pid = this.accused; }
-    if (this.phase !== 'prove' || pid !== this.accused || !this.players[pid].human) return { ok: false, error: 'phase' };
+    if (this.phase !== 'prove' || this.paused || pid !== this.accused || !this.players[pid].human) return { ok: false, error: 'phase' };
     var r = G.Parser.check(tokens, this.cards);
     if (!r.ok) return r;
     this.finishProof(r.is24, {
@@ -280,7 +308,7 @@
    * online: server WAJIB mengirim pid.
    */
   P.declareImpossible = function (pid) {
-    if (this.phase !== 'prove' || pid !== this.accused || !this.players[pid].human) return { ok: false, error: 'phase' };
+    if (this.phase !== 'prove' || this.paused || pid !== this.accused || !this.players[pid].human) return { ok: false, error: 'phase' };
     this.resolveImpossible();
     return { ok: true };
   };
@@ -376,7 +404,7 @@
    * Dipanggil tick() setelah 8 detik. online: jangan jadikan pesan yang bisa dikirim klien.
    */
   P.next = function () {
-    if (this.phase !== 'result') return;
+    if (this.phase !== 'result' || this.paused) return;
     var canGo = this.applyLeaves();
     if (!canGo || this.round >= this.totalRounds) {
       this.phase = 'end';
@@ -388,6 +416,7 @@
   };
 
   P.tick = function () {
+    if (this.paused) return;
     var now = this.clock();
     if (this.phase === 'observe') {
       var el = (now - this.phaseStart) / 1000;

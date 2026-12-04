@@ -169,6 +169,12 @@ Cards must still be tapped or clicked.
 
 ---
 
+## Pause (solo only)
+
+In solo mode the game pauses while the settings sheet or another sheet is open, and while the browser tab is hidden. All timers and the bots stop. The cards and the calculator are covered while paused, so pausing does not give you extra thinking time. Online games cannot be paused, because the other players keep playing.
+
+---
+
 ## Tips
 
 - A bot whose lamp lights up fast is not always honest.

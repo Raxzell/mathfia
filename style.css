@@ -1176,3 +1176,7 @@ html { scrollbar-color: #2d3566 #0a0d1f; }
 .val { left: 6px; right: auto; text-align: left; white-space: nowrap; }
 @media (max-width: 400px) { .val { font-size: .62rem; left: 5px; } }
 @media (max-width: 340px) { .val { font-size: .54rem; left: 4px; } }
+
+/* Solo dijeda: kartu dan kalkulator ditutup (tempatnya tetap, supaya tidak ada yang bergeser), jadi tidak bisa menjeda untuk berpikir. */
+body.paused #cards, body.paused #me .sub, body.paused #deckInfo { visibility: hidden; }
+body.paused #phaseLabel { color: var(--lamp); }
