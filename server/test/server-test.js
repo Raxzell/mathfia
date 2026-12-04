@@ -501,6 +501,12 @@ async function socketTest() {
     ok(home.code === 200 && /text\/html/.test(home.type) && home.body.indexOf('Mathfia') >= 0 && home.headers['referrer-policy'] === 'no-referrer', 'static: / = index.html, tanpa referrer');
     ok((await get('/js/net.js')).code === 200 && /javascript/.test((await get('/js/ui.js')).type) && (await get('/style.css')).code === 200, 'static: file js dan css ada');
     ok((await get('/dev')).code === 404, 'static: /dev tidak disajikan secara bawaan');
+  var icons = [['/favicon.svg', /image\/svg\+xml/], ['/favicon-32.png', /image\/png/], ['/apple-touch-icon.png', /image\/png/]];
+  for (var ii = 0; ii < icons.length; ii++) {
+    var ir = await get(icons[ii][0]);
+    ok(ir.code === 200 && icons[ii][1].test(ir.type) && ir.headers['x-content-type-options'] === 'nosniff', 'static: ikon ' + icons[ii][0] + ' ada dengan tipe yang benar');
+  }
+  ok((await get('/favicon.ico')).code === 404 && (await get('/promo/brand/logo.svg')).code === 404, 'static: hanya ikon yang terdaftar, folder promo tidak disajikan');
     // header keamanan
     var hh = home.headers, csp = hh['content-security-policy'] || '';
     var inl = /<script>([\s\S]*?)<\/script>/.exec(home.body);
