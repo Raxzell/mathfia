@@ -58,14 +58,14 @@ Example for the wrong-Impossible rule: three players OFF and one lit with a wron
 | Impossible | Impossible | Accuser takes 4 |
 | Impossible | Has an answer | Accused takes 4 |
 | ON | Has an answer | Existing: proves it, accuser takes 4. Fails or times out, accused takes 4. |
-| ON | Impossible | Cannot prove it, accused takes 4 |
+| ON | Impossible | Nobody can prove it, so nobody takes cards. The result shows a taunt for the accused ("pretended to know"). |
 | Not accused | any | Safe |
 
 In the proof phase, an accused player who chose Impossible sees an "I say impossible" confirm button instead of the calculator. The server then checks the hand with the solver.
 
 ### Open decisions
 
-- An ON player accused on an impossible hand: this plan uses 4 cards (bluff caught), plus a taunt. The alternative "taunt only" means a correct accuser gets nothing.
+- Decided: an ON player accused on an impossible hand gets a taunt only, no cards. A bluff that cannot be detected is the heart of the game, so the system does not punish it.
 - Bots must use the button. Easy bots sometimes press it wrongly on purpose.
 - The round result shows each player's real choice, and the taunt line for ON on impossible hands.
 
