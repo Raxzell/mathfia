@@ -13,13 +13,16 @@
  *   toggle(bool), pick(pid), submit(tokens), emote(id)
  * Server -> klien: state(snapshot), event({type, data}), fail({error}).
  * HTTP: GET /api/rooms (daftar room public), GET /r/<kode> (halaman undangan),
- *       POST /api/feedback (masukan pemain, lihat feedback.js; webhook dari env FEEDBACK_WEBHOOK_URL).
+ *       POST /api/feedback (masukan pemain, lihat feedback.js; webhook dari env FEEDBACK_WEBHOOK_URL),
+ *       GET /healthz (pengecekan hidup untuk hosting). Semua jawaban membawa header keamanan (security.js).
  *
  * Hosting:
  *   PORT                  port (bawaan 3024)
  *   HOST                  alamat. Bawaan 127.0.0.1, atau 0.0.0.0 kalau env RENDER ada.
  *   TRUST_PROXY           jumlah proxy di depan server (lihat clientip.js). Bawaan 0 = tidak percaya X-Forwarded-For.
  *   FEEDBACK_WEBHOOK_URL  webhook Discord untuk masukan pemain.
+ *   FEEDBACK_FILE         berkas cadangan masukan (bawaan server/data/feedback.jsonl).
+ *   DEV_PAGE=1            ikut menyajikan halaman uji /dev. Jangan dinyalakan di server publik.
  */
 'use strict';
 var http = require('http');
@@ -31,19 +34,22 @@ var Manager = require('./rooms').Manager;
 var makeLimiter = require('./rooms').makeLimiter;
 var Feedback = require('./feedback');
 var ClientIp = require('./clientip');
+var Security = require('./security');
 
 var TICK_MS = 100;
 var ROOT = path.join(__dirname, '..');
 var TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
 var INVITE_RE = /^\/r\/[A-Za-z0-9]{5}\/?$/;
 
-// Daftar file yang boleh dikirim ke browser (mode dev). Hosting statis terpisah baru di Langkah 4.
-var STATIC = { '/dev': path.join(__dirname, 'dev-client.html') };
+// Daftar file yang boleh dikirim ke browser. Selain ini semuanya 404, jadi tidak ada path traversal.
+var STATIC = {};
 ['index.html', 'style.css'].forEach(function (f) { STATIC['/' + f] = path.join(ROOT, f); });
 STATIC['/'] = STATIC['/index.html'];
 ['fraction', 'cards', 'deck', 'solver', 'parser', 'bot', 'game', 'i18n', 'sound', 'net', 'ui'].forEach(function (f) {
   STATIC['/js/' + f + '.js'] = path.join(ROOT, 'js', f + '.js');
 });
+// Halaman uji polos. Hanya disajikan kalau DEV_PAGE=1 (atau opsi devPage), bukan di server publik.
+var DEV_PAGE = path.join(__dirname, 'dev-client.html');
 
 function createServer(opts) {
   opts = opts || {};
@@ -51,8 +57,11 @@ function createServer(opts) {
   // Masukan: webhook dari opts (tes) atau env. Kosong = tulis ke file.
   var fbStore = new Feedback.Store({
     webhookUrl: opts.feedbackUrl !== undefined ? opts.feedbackUrl : (process.env.FEEDBACK_WEBHOOK_URL || ''),
-    file: opts.feedbackFile, clock: opts.clock
+    file: opts.feedbackFile || process.env.FEEDBACK_FILE || undefined, clock: opts.clock
   });
+  var files = Object.assign({}, STATIC);
+  var devPage = opts.devPage !== undefined ? !!opts.devPage : process.env.DEV_PAGE === '1';
+  if (devPage) files['/dev'] = DEV_PAGE;
   var fbLimit = makeLimiter(Feedback.FB_MAX, Feedback.FB_WINDOW, opts.clock || function () { return Date.now(); });
   // Jumlah proxy tepercaya di depan server (env TRUST_PROXY). 0 = header X-Forwarded-For diabaikan.
   var hops = opts.trustProxy !== undefined ? ClientIp.parseHops(opts.trustProxy) : ClientIp.parseHops(process.env.TRUST_PROXY);
@@ -69,6 +78,16 @@ function createServer(opts) {
     var url = (req.url || '').split('?')[0];
     noteProxy(req.headers['x-forwarded-for']);
     var ip = ClientIp.clientIp(req.socket.remoteAddress, req.headers['x-forwarded-for'], hops);
+    // HSTS hanya kalau ada proxy tepercaya yang bilang permintaan asli datang lewat HTTPS.
+    var https = hops > 0 && /^https\b/i.test(String(req.headers['x-forwarded-proto'] || ''));
+    var base = Security.baseHeaders(https);
+
+    // Untuk pengecekan hidup dari hosting (Render dan sejenisnya). Tidak memuat data apa pun.
+    if ((req.method === 'GET' || req.method === 'HEAD') && url === '/healthz') {
+      res.writeHead(200, Object.assign({ 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }, base));
+      res.end(req.method === 'HEAD' ? undefined : 'ok');
+      return;
+    }
 
     if (url === '/api/feedback') {
       if (req.method !== 'POST') { res.writeHead(405, { 'Content-Type': 'text/plain', Allow: 'POST' }); res.end('POST only'); return; }
@@ -77,8 +96,8 @@ function createServer(opts) {
     }
 
     if (req.method === 'GET' && url === '/api/rooms') {
-      if (!mgr.listLimit.hit(ip)) { res.writeHead(429, { 'Content-Type': 'application/json' }); res.end('{"error":"rate"}'); return; }
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      if (!mgr.listLimit.hit(ip)) { res.writeHead(429, Object.assign({ 'Content-Type': 'application/json' }, base)); res.end('{"error":"rate"}'); return; }
+      res.writeHead(200, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, base));
       res.end(JSON.stringify({ rooms: mgr.list() }));
       return;
     }
@@ -86,22 +105,22 @@ function createServer(opts) {
     // Hanya file di daftar putih STATIC. Tidak ada folder bebas, jadi tidak ada path traversal.
     // /r/<kode> menyajikan index.html. Halaman itu memuat file lain lewat <base href="/">.
     var isInvite = req.method === 'GET' && INVITE_RE.test(url);
-    var file = isInvite ? STATIC['/'] : (req.method === 'GET' && STATIC.hasOwnProperty(url) ? STATIC[url] : null);
+    var file = isInvite ? files['/'] : (req.method === 'GET' && Object.prototype.hasOwnProperty.call(files, url) ? files[url] : null);
     if (file) {
       fs.readFile(file, function (err, buf) {
-        if (err) { res.writeHead(500, { 'Content-Type': 'text/plain' }); res.end('file tidak ada'); return; }
-        var h = {
+        if (err) { res.writeHead(500, Object.assign({ 'Content-Type': 'text/plain' }, base)); res.end('file tidak ada'); return; }
+        var h = Object.assign({
           'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff'
-        };
-        if (path.extname(file) === '.html') h['Referrer-Policy'] = 'no-referrer'; // kode room di URL tidak ikut bocor
+          'Cache-Control': 'no-store'
+        }, base);
+        // Halaman utama (dan undangan /r/KODE) mendapat CSP. Halaman uji /dev tidak, karena skripnya ada di dalam halaman.
+        if (file === files['/']) h['Content-Security-Policy'] = Security.cspFor(buf.toString('utf8'), req.headers.host);
         res.writeHead(200, h);
         res.end(buf);
       });
       return;
     }
-    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.writeHead(404, Object.assign({ 'Content-Type': 'text/plain' }, base));
     res.end('not found');
   });
 

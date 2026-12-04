@@ -477,7 +477,21 @@ async function socketTest() {
     var home = await get('/');
     ok(home.code === 200 && /text\/html/.test(home.type) && home.body.indexOf('Mathfia') >= 0 && home.headers['referrer-policy'] === 'no-referrer', 'static: / = index.html, tanpa referrer');
     ok((await get('/js/net.js')).code === 200 && /javascript/.test((await get('/js/ui.js')).type) && (await get('/style.css')).code === 200, 'static: file js dan css ada');
-    ok((await get('/dev')).body.indexOf('dev client') >= 0, 'static: /dev = halaman uji');
+    ok((await get('/dev')).code === 404, 'static: /dev tidak disajikan secara bawaan');
+    // header keamanan
+    var hh = home.headers, csp = hh['content-security-policy'] || '';
+    var inl = /<script>([\s\S]*?)<\/script>/.exec(home.body);
+    var expectHash = inl ? "'sha256-" + require('crypto').createHash('sha256').update(inl[1], 'utf8').digest('base64') + "'" : '';
+    ok(csp.indexOf("default-src 'self'") === 0 && csp.indexOf("object-src 'none'") >= 0 && csp.indexOf("frame-ancestors 'none'") >= 0 && csp.indexOf("base-uri 'self'") >= 0, 'header: CSP dasar terpasang');
+    ok(expectHash && csp.indexOf(expectHash) >= 0 && !/script-src[^;]*unsafe-inline/.test(csp) && !/unsafe-eval/.test(csp), 'header: skrip di halaman dicek lewat hash, tanpa unsafe-inline/eval untuk skrip');
+    ok(csp.indexOf('ws://127.0.0.1:') >= 0 && !/connect-src[^;]*\*/.test(csp), 'header: koneksi hanya ke alamat sendiri');
+    ok(hh['x-frame-options'] === 'DENY' && hh['x-content-type-options'] === 'nosniff' && hh['referrer-policy'] === 'no-referrer' && /camera=\(\)/.test(hh['permissions-policy'] || '') && hh['cross-origin-opener-policy'] === 'same-origin', 'header: frame, nosniff, referrer, permissions, COOP');
+    ok(!hh['strict-transport-security'], 'header: tanpa HSTS lewat HTTP biasa');
+    ok((await get('/js/ui.js')).headers['x-frame-options'] === 'DENY' && !(await get('/js/ui.js')).headers['content-security-policy'], 'header: file js punya header dasar, CSP hanya di halaman');
+    ok((await get('/nope')).headers['x-content-type-options'] === 'nosniff' && (await get('/api/rooms')).headers['x-frame-options'] === 'DENY', 'header: 404 dan API juga membawa header dasar');
+    var hz = await get('/healthz');
+    ok(hz.code === 200 && hz.body === 'ok' && hz.headers['cache-control'] === 'no-store', 'healthz: 200 "ok"');
+    ok((await get('/r/ABCDE')).headers['content-security-policy'] === csp, 'header: halaman undangan /r/KODE memakai CSP yang sama');
     var blocked = ['/server/room.js', '/server/package.json', '/README.md', '/ONLINE_PLAN.md', '/.git/config', '/../package.json',
       '/js/../server/index.js', '/%2e%2e/README.md', '/js/', '/js/nope.js', '/constructor', '/__proto__'];
     for (var bi = 0; bi < blocked.length; bi++) ok((await get(blocked[bi])).code === 404, 'static: ' + blocked[bi] + ' ditolak');
@@ -707,6 +721,41 @@ var Cip = require('../clientip');
   ok(Cip.parseHops('1') === 1 && Cip.parseHops(2) === 2 && Cip.parseHops('') === 0 && Cip.parseHops(undefined) === 0 && Cip.parseHops('abc') === 0 && Cip.parseHops('-1') === 0 && Cip.parseHops('1.5') === 0 && Cip.parseHops('99') === 0, 'ip: TRUST_PROXY hanya angka 0..5');
 })();
 
+async function headersTest() {
+  var http = require('http');
+  function req(base, p, headers) {
+    return new Promise(function (res) {
+      var u = new URL(base + p);
+      http.get({ host: u.hostname, port: u.port, path: u.pathname, headers: headers || {} }, function (r) {
+        var c = []; r.on('data', function (x) { c.push(x); }); r.on('end', function () { res({ code: r.statusCode, headers: r.headers, body: Buffer.concat(c).toString() }); });
+      });
+    });
+  }
+  async function withServer(opts, fn) {
+    var s = createServer(opts);
+    await new Promise(function (r) { s.listen(0, '127.0.0.1', r); });
+    try { await fn('http://127.0.0.1:' + s.httpServer.address().port); } finally { await new Promise(function (r) { s.close(r); }); }
+  }
+  // /dev hanya kalau diminta, dan tanpa CSP (skripnya ada di dalam halaman)
+  await withServer({ devPage: true }, async function (base) {
+    var d = await req(base, '/dev');
+    ok(d.code === 200 && d.body.indexOf('dev client') >= 0 && !d.headers['content-security-policy'] && d.headers['x-frame-options'] === 'DENY', 'dev: halaman uji hanya saat diminta, tanpa CSP tapi dengan header dasar');
+  });
+  await withServer({ trustProxy: 1 }, async function (base) {
+    ok((await req(base, '/', { 'X-Forwarded-Proto': 'https', 'X-Forwarded-For': '5.5.5.5' })).headers['strict-transport-security'] === 'max-age=15552000', 'hsts: dikirim kalau proxy tepercaya bilang HTTPS');
+    ok(!(await req(base, '/', { 'X-Forwarded-Proto': 'http', 'X-Forwarded-For': '5.5.5.5' })).headers['strict-transport-security'], 'hsts: tidak dikirim kalau proxy bilang HTTP');
+  });
+  await withServer({ trustProxy: 0 }, async function (base) {
+    ok(!(await req(base, '/', { 'X-Forwarded-Proto': 'https' })).headers['strict-transport-security'], 'hsts: pemain tidak bisa memalsukannya tanpa TRUST_PROXY');
+    // host aneh tidak boleh masuk ke CSP
+    var evil = await req(base, '/', { Host: "a.com; script-src *" });
+    ok(evil.headers['content-security-policy'] === undefined || evil.headers['content-security-policy'].indexOf('script-src *') < 0, 'csp: header Host yang aneh tidak disalin ke kebijakan');
+  });
+  var S = require('../security');
+  ok(S.safeHost('a.com:3000') === 'a.com:3000' && S.safeHost('a.com; x') === '' && S.safeHost(undefined) === '' && S.safeHost('a b') === '', 'csp: safeHost menolak karakter di luar nama host');
+  ok(S.inlineScriptHashes('<script src="x.js"></script><script>  </script><script>var a=1;</script>').length === 1, 'csp: hanya skrip bawaan halaman yang berisi yang di-hash');
+}
+
 async function proxyTest() {
   var os = require('os'), fs = require('fs'), path = require('path'), http = require('http');
   var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mathfia-ip-'));
@@ -768,6 +817,8 @@ async function proxyTest() {
 socketTest().catch(function (e) { failN++; console.log('FAIL: socket test error', e && e.stack || e); })
   .then(function () { return proxyTest(); })
   .catch(function (e) { failN++; console.log('FAIL: proxy test error', e && e.stack || e); })
+  .then(function () { return headersTest(); })
+  .catch(function (e) { failN++; console.log('FAIL: headers test error', e && e.stack || e); })
   .then(function () { return feedbackTest(); })
   .catch(function (e) { failN++; console.log('FAIL: feedback test error', e && e.stack || e); })
   .then(function () {

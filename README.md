@@ -108,9 +108,15 @@ That makes the server reachable by every device on the network, so only do it on
 |   |-- clientip.js          Player address behind proxies (TRUST_PROXY)
 |   |-- scripts/test-webhook.js  Sends one sample feedback to your Discord webhook
 |   |-- engine.js            Loads the shared engine from ../js
-|   |-- dev-client.html      Bare test page served at /dev
+|   |-- security.js          Security headers and the Content-Security-Policy
+|   |-- dev-client.html      Bare test page served at /dev (only with DEV_PAGE=1)
 |   `-- test/server-test.js  Server tests
 |-- tests/run-tests.js       Engine tests
+|-- tests/browser/           Browser tests (headless Chrome over CDP)
+|-- docs/PROJECT.md          Project context: what, why, how, history, ideas
+|-- docs/DEPLOY.md           Step-by-step deploy guide (Render)
+|-- render.yaml              Render Blueprint
+|-- .github/                 CI workflow, Dependabot, pull request template
 |-- RULES.md                 Rules (Indonesian)
 |-- ONLINE_PLAN.md           Design decisions for online play (Indonesian)
 `-- game24-ui-swiss.html     First design reference (not used by the game)
@@ -180,6 +186,10 @@ Online, the browser keeps a per-tab token (`sessionStorage`) so a refresh can re
 | `HOST` | `127.0.0.1` (`0.0.0.0` when the `RENDER` variable is set) | Address to bind. Use `0.0.0.0` to accept outside connections. `HOST` always wins. |
 | `TRUST_PROXY` | `0` | How many proxies sit in front of the server (0 to 5). `0` ignores the `X-Forwarded-For` header. See "Deploying". |
 | `FEEDBACK_WEBHOOK_URL` | empty | Discord webhook for feedback. Empty means feedback is written to `server/data/feedback.jsonl`. |
+| `FEEDBACK_FILE` | `server/data/feedback.jsonl` | Where feedback is written when the webhook is empty or fails |
+| `DEV_PAGE` | off | Set to `1` to also serve the bare `/dev` test page. Keep it off on a public server. |
+
+Copy `server/.env.example` to `server/.env` to set these locally.
 
 `npm run dev` and `npm run test-webhook` also load `server/.env` if it exists (needs Node 22.9 or newer; `npm start` works on older versions but does not read `.env`). `server/.env` and `server/data/` are ignored by git.
 On start the server prints which address it binds, how many proxies it trusts, and where feedback goes.
@@ -192,7 +202,12 @@ On start the server prints which address it binds, how many proxies it trusts, a
 | `GET /r/CODE` | The game page for an invite link |
 | `GET /api/rooms` | Open rooms: code, host name, host character, speed, seats |
 | `POST /api/feedback` | Player feedback (see below) |
-| `GET /dev` | Bare test page |
+| `GET /healthz` | Returns `ok`. Used by the host as a health check. |
+| `GET /dev` | Bare test page. Only when `DEV_PAGE=1`; otherwise 404. |
+
+Every response carries `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy`.
+The game page also carries a Content-Security-Policy: scripts only from the same origin plus the one inline script (allowed by hash, computed from `index.html` at start), styles and fonts from the same origin and Google Fonts, connections to the same origin only, no framing.
+`Strict-Transport-Security` is sent only when the request arrived over HTTPS through a trusted proxy. The code is in `server/security.js`.
 
 ### Socket.IO messages
 
@@ -278,13 +293,21 @@ After changing server code, restart the server. A server started before the feed
 
 ## Tests
 
+From the repository root:
+
 ```
-node tests/run-tests.js      # engine
-cd server && npm test        # rooms, sockets, feedback
+npm test                     # engine + server (needs: npm --prefix server install)
+npm run test:browser         # real headless Chrome, boots its own server
+npm run test:all             # both
+node tests/browser/run.mjs fit security   # only the named browser tests
 ```
+
+The browser tests need Chrome or Edge installed (set `CHROME_PATH` if it is not found). Screenshots go to `tests/browser/out/` (ignored by git; change with `SHOT_DIR`).
+`fit` checks that every screen fits one screen at 5 sizes (`FULL=1` for 9). `security` checks the CSP, XSS escaping and framing.
 
 | Suite | Checks |
 |---|---|
+| Browser | Room flow and settings, characters, solo levels, tutorial, online hub, feedback form, screen fit, CSP and XSS |
 | Engine | Deck, parser (including hostile input), solver, accusation rules, 2 to 4 seats, 1 to 3 decks, bot replacement, snapshot whitelist, bot levels |
 | Server | Rooms and settings, host rules, reconnect and leave, characters, emotes, rate limits, player address behind a proxy, static file whitelist, room list, feedback validation and storage, real Socket.IO round trips |
 
@@ -297,24 +320,29 @@ Test names are written in Indonesian. Both suites print `N lulus, M gagal` (N pa
 Deploy the whole repository as one Node web service. The server serves the game pages, the API, and the WebSocket from the same address.
 Hosting the pages on a separate static host is not supported: the browser code calls `/socket.io`, `/api/rooms` and `/api/feedback` on its own origin, and the server does not send CORS headers.
 
-The steps below are written for Render. Other hosts need the same four things (build, start, env, proxy count).
+The repository includes a Render Blueprint (`render.yaml`), so the service can be created in a few clicks.
+Full steps, the post-deploy checklist and a comparison with other hosts are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 | Setting | Value |
 |---|---|
 | Build command | `cd server && npm ci --omit=dev` |
 | Start command | `cd server && node index.js` |
-| Environment | `FEEDBACK_WEBHOOK_URL` (secret), `TRUST_PROXY` (see below). `PORT` is set by the host. `HOST` is `0.0.0.0` automatically on Render. |
+| Health check | `/healthz` |
+| Node | 22 to 24 (`.node-version`, `engines` in `package.json`) |
+| Environment | `FEEDBACK_WEBHOOK_URL` (secret), `TRUST_PROXY`. `PORT` is set by the host. `HOST` is `0.0.0.0` automatically on Render. |
 
+Short version:
 1. Run `npm run test-webhook` locally to confirm the Discord webhook works.
-2. Deploy once with `TRUST_PROXY` unset. Open the site yourself and read the server log. It prints one warning with the number of addresses in `X-Forwarded-For`. That number is how many proxies are in front of the server.
+2. Deploy with `TRUST_PROXY=0`. Open the site and read the server log. It prints one warning with the number of addresses in `X-Forwarded-For`. That number is how many proxies are in front of the server.
 3. Set `TRUST_PROXY` to that number and redeploy. Now the rate limits count each player separately. Without this, every player behind the platform's proxy looks like one IP and shares one set of limits.
 4. Open the site on a phone, create a room, join it from a second device, and send one feedback.
 
 Notes:
-- Free hosting disks are wiped on restart, and free services may sleep when idle, so the first visit can be slow. Feedback written to `server/data/feedback.jsonl` is lost on restart, so always set the webhook.
+- Vercel is not a fit for the game server: all rooms live in the memory of one process, and Vercel runs many short-lived instances. See docs/DEPLOY.md.
+- Free hosting disks are wiped on restart, and free services sleep when idle (Render free: after 15 minutes without traffic, with a cold start of about a minute). Feedback written to `server/data/feedback.jsonl` is lost on restart, so always set the webhook.
 - Production dependencies have no known advisories (`npm audit --omit=dev`). The test client `socket.io-client` still has one; it is a dev dependency and is not installed with `--omit=dev`.
-- The `/dev` test page is also served. Remove it from the file list in `server/index.js` if you do not want it public.
 - The feedback endpoint rejects a request whose `Origin` differs from the `Host` header. If your proxy rewrites `Host`, feedback will fail.
+- GitHub Actions (`.github/workflows/ci.yml`) runs the engine and server tests and the dependency audit on every pull request. Browser tests also run, as a warning only.
 
 ---
 
@@ -324,7 +352,8 @@ Notes:
 - [x] Online rooms: codes, invite links, open room list, reconnect, bots in rooms, host settings, emotes
 - [x] Character selection, space theme, menu scene, case-board lobby
 - [x] Feedback form with Discord webhook
-- [ ] Hosting (Step 4)
+- [x] Deploy preparation (CI, Render Blueprint, security headers, health check)
+- [ ] First public deploy
 - [ ] New logo
 - [ ] Optional: start the countdown only after someone flips their switch
 - [ ] Accounts, ranked play, leaderboard (see `ONLINE_PLAN.md`)

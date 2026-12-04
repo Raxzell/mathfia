@@ -1110,3 +1110,8 @@ html { scrollbar-color: #2d3566 #0a0d1f; }
 .photo .tag-line { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-height: 600px) { .banner b { font-size: .9rem; } .banner { padding: 5px 10px; } }
 .final .stamp.big { margin-bottom: 14px; }
+
+/* 320x568: kursi bot dirapatkan supaya tahap menuding tetap muat */
+@media (max-height: 600px) { .seat { padding-top: 3px; padding-bottom: 3px; } }
+@media (max-height: 600px) { .lobby { margin-top: 6px; padding-top: 8px; padding-bottom: 8px; } }
+@media (max-height: 600px) { .case-board { height: 208px; } }

@@ -447,10 +447,12 @@
     var stamp, scls = '', text, big = '';
     if (r.kind === 'proof') {
       var a = esc(nm(r.accuser)), t = esc(nm(r.accused));
-      if (r.success) { stamp = 'st_proven'; scls = ' proven'; text = T('resProven', { t: t, a: a }); big = esc(r.expr) + ' = 24'; }
-      else if (r.reason === 'wrong') { stamp = 'st_wrong'; text = T('resWrong', { t: t, v: esc(r.value) }); big = esc(r.expr) + ' = ' + esc(r.value); }
-      else if (r.reason === 'timeout') { stamp = 'st_timeout'; text = T('resTimeout', { t: t }); }
-      else { stamp = 'st_bluff'; text = T('resBluff', { t: t }); }
+      // Kata kerja ikut orangnya: Inggris "You take" tapi "Bot A takes".
+      var verbA = T(r.accuser === game.you ? 'verbTake' : 'verbTakes'), verbT = T(r.accused === game.you ? 'verbTake' : 'verbTakes');
+      if (r.success) { stamp = 'st_proven'; scls = ' proven'; text = T('resProven', { t: t, a: a, k: verbA }); big = esc(r.expr) + ' = 24'; }
+      else if (r.reason === 'wrong') { stamp = 'st_wrong'; text = T('resWrong', { t: t, v: esc(r.value), k: verbT }); big = esc(r.expr) + ' = ' + esc(r.value); }
+      else if (r.reason === 'timeout') { stamp = 'st_timeout'; text = T('resTimeout', { t: t, k: verbT }); }
+      else { stamp = 'st_bluff'; text = T('resBluff', { t: t, k: verbT }); }
     } else if (r.kind === 'pass') { stamp = 'st_pass'; scls = ' neutral'; text = T('resPass'); }
     else { stamp = 'st_split'; text = T('resSplit'); }
 
@@ -813,7 +815,8 @@
     }
   }
   function pollRooms() {
-    if (!served || game.phase !== 'idle' || document.hidden) return;
+    // Hanya saat layar Main online terbuka. Di menu utama, solo, dan game, tidak ada yang meminta daftar.
+    if (!served || game.phase !== 'idle' || document.hidden || !ui.onlineOpen) return;
     fetch('/api/rooms', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (j && Array.isArray(j.rooms)) { roomList = j.rooms.slice(0, 20); renderRooms(); }
     }).catch(function () {});
@@ -1376,15 +1379,19 @@
     if (!body.dev) { err.textContent = T('fb_needDev'); form.querySelector('input[name="dev"]').focus(); return; }
     err.textContent = '';
     btn.disabled = true; btn.textContent = T('fb_sending');
+    // Pesan galat dibedakan: server lama (404/405), situs lain (403), terlalu sering (429), terlalu besar (413), tanpa jaringan.
+    var BY_STATUS = { 404: 'noserver', 405: 'noserver', 403: 'origin', 413: 'big', 429: 'rate' };
     fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'server' }; }); })
-      .then(function (j) {
-        if (j && j.ok) { S.good(); ui.sheet = 'feedbackDone'; renderSheet(); var c = $('sheet').querySelector('.fb-done [data-close]'); if (c) c.focus(); return; }
-        throw new Error(j && j.error || 'server');
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; });
+      })
+      .then(function (x) {
+        if (x.j && x.j.ok) { S.good(); ui.sheet = 'feedbackDone'; renderSheet(); var c = $('sheet').querySelector('.fb-done [data-close]'); if (c) c.focus(); return; }
+        throw new Error(BY_STATUS[x.status] || (x.j && x.j.error) || 'server');
       })
       .catch(function (e) {
-        var k = 'fb_err_' + (e && e.message);
-        err.textContent = T(k) !== k ? T(k) : T('fb_err_server');
+        var key = e instanceof TypeError ? 'fb_err_offline' : 'fb_err_' + (e && e.message);
+        err.textContent = T(key) !== key ? T(key) : T('fb_err_server');
         btn.disabled = false; btn.textContent = T('fb_send');
       });
   }

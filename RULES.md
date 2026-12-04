@@ -142,9 +142,28 @@ Kartu tetap harus diketuk atau diklik.
 
 ---
 
-## Aturan versi online (sedang dibuat)
+## Aturan versi online
 
-Mesin game sudah mendukung aturan ini. Layar online belum ada. Mode solo di atas tetap sama.
+Aturan di bawah berlaku untuk game online dan sudah berjalan di server. Mode solo di atas tetap sama.
+
+### Cara bermain online
+- **Buat room**: kamu jadi tuan rumah (host). Room baru selalu pribadi, kodenya 5 karakter.
+- **Cari room**: pilih dari daftar room terbuka. Daftar bisa disaring menurut kecepatan.
+- **Pakai kode**: ketik kode dari teman, atau buka link `/r/KODE`.
+- Game dimulai hanya kalau host menekan **Mulai**, bukan saat kursi penuh.
+- Tiap pemain memilih tokoh. Dua manusia di satu room tidak bisa memakai tokoh yang sama.
+
+### Pengaturan room (hanya host, hanya di lobby)
+| Pengaturan | Pilihan |
+|---|---|
+| Waktu mengamati | 120, 90, 45 detik, atau detik sendiri antara 20 dan 180 |
+| Jumlah pemain | 2 (satu lawan satu), 3, atau 4 |
+| Bot | 0 sampai 3. Bot paling banyak jumlah kursi dikurangi 1. |
+| Panjang game | 1, 2, atau 3 dek (13, 26, 39 ronde) |
+| Kalau ada yang keluar | Diganti bot, atau lanjut tanpa dia |
+| Room | Pribadi atau Publik (tampil di Cari room) |
+
+Bot di game online selalu bertingkat Normal. Tingkat Mudah, Normal, dan Sulit hanya ada di mode solo.
 
 ### Meja
 - 2 sampai 4 kursi. Tiap kursi berisi manusia atau bot.
@@ -192,4 +211,5 @@ Dengan 3 pemain: 1 ON, 2 OFF → tiap OFF dapat 2.
 - Pemain putus ditahan kursinya 45 detik. Keluar lewat tombol berarti langsung pergi.
 - Pengganti baru masuk di batas ronde: bot atau mode lanjut (pemain keluar dihitung kalah).
 - Game berakhir bila pemain aktif kurang dari 2.
-- Host mengatur kecepatan, dek, kursi, bot, dan mode keluar di lobi.
+- Host mengatur waktu, jumlah pemain, bot, dek, dan mode keluar lewat tombol Pengaturan di lobi.
+- Emote: 4 pilihan, jeda 3 detik per pemain.
