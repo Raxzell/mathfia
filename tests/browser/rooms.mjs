@@ -1,6 +1,8 @@
 // Room: buat, gabung lewat kode dan link, daftar room, dua room bersamaan
 // Jalankan: node tests/browser/rooms.mjs   (atau: npm run test:browser)
-import { boot, sleep, until, OPEN_RS, CLOSE_RS, RS_SET } from './lib.mjs';
+import { boot, sleep, until, OPEN_RS, CLOSE_RS, RS_SET, ROOT } from './lib.mjs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 const { SP, openTab, kill } = await boot();
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL:', m); } };
@@ -140,7 +142,7 @@ try {
   [A, B, C, D, E, F, G2, M].forEach((t) => t.close());
 
   // dari file: online tidak jalan, solo jalan
-  const FL = await openTab('file:///D:/Mathfia/index.html');
+  const FL = await openTab(pathToFileURL(path.join(ROOT, 'index.html')).href);
   await FL.ev(`localStorage.setItem('g24_nick','Fil')`);
   await FL.click('#create');
   ok(await FL.wait(`document.getElementById('onlineMsg').textContent.indexOf('file')>=0`), 'file://: pesan "tidak jalan dari file"');

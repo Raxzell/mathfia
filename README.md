@@ -1,4 +1,4 @@
-# Mathfia
+﻿# Mathfia
 
 > **Make 24. Trust no one.**
 
@@ -8,7 +8,7 @@ When the round locks, the last player who has not flipped their switch must accu
 
 You can play alone against three bots, or online with friends (2 to 4 seats, humans and bots mixed).
 
-The full rules are in [RULES.md](RULES.md) (written in Indonesian).
+The full rules are in [RULES.md](RULES.md) (English; the Indonesian version is in [RULES.id.md](RULES.id.md)).
 
 ---
 
@@ -117,7 +117,7 @@ That makes the server reachable by every device on the network, so only do it on
 |-- docs/DEPLOY.md           Step-by-step deploy guide (Render)
 |-- render.yaml              Render Blueprint
 |-- .github/                 CI workflow, Dependabot, pull request template
-|-- RULES.md                 Rules (Indonesian)
+|-- RULES.md                 Rules (English)
 |-- ONLINE_PLAN.md           Design decisions for online play (Indonesian)
 `-- game24-ui-swiss.html     First design reference (not used by the game)
 ```
@@ -222,9 +222,10 @@ Client to server (all use acknowledgements):
 | `char` | character number 0 to 8 (lobby only) |
 | `settings` | host only, lobby only: `speed`, `decks`, `seats`, `bots`, `leaveMode`, `listed` |
 | `start` | host only |
-| `toggle` | `true` or `false` |
+| `toggle` | `true` or `false`, or `'answer'`, `'impossible'`, `'off'`. Impossible lights the lamp like answer; other players never see which one. |
 | `pick` | player id to accuse |
 | `submit` | formula tokens |
+| `impossible` | accused only, proof phase: say the hand cannot make 24 instead of sending a formula |
 | `emote` | emote number 0 to 3 |
 
 Server to client: `state` (a snapshot), `event` (small notices such as `emote`, `toggle`, `round`), `fail`.
@@ -281,7 +282,10 @@ After changing server code, restart the server. A server started before the feed
 | Key | Where | Meaning |
 |---|---|---|
 | `g24_lang` | localStorage | `id` or `en` |
-| `g24_mute` | localStorage | `1` when sound is off |
+| `g24_mute` | localStorage | `1` when sound effects are off |
+| `g24_sfxvol` | localStorage | Sound effect volume, 0 to 100 (default 100) |
+| `g24_musicmute` | localStorage | `1` when music is off |
+| `g24_musicvol` | localStorage | Music volume, 0 to 100 (default 60). There is no music track yet; the settings are ready for it (`Sound.musicGain()`). |
 | `g24_level` | localStorage | `easy`, `normal` or `hard` (solo) |
 | `g24_speed` | localStorage | Old look-time setting, migrated to `g24_level` |
 | `g24_nick` | localStorage | Player name |

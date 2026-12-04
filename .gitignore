@@ -3,3 +3,5 @@ node_modules/
 server/.env
 server/data/
 tests/browser/out/
+# bahan promosi lokal (screenshot, proyek Remotion), tidak ikut di-push
+promo/

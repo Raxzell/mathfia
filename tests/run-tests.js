@@ -290,7 +290,9 @@ function sameSet(a, b) { return a.slice().sort().join() === b.slice().sort().joi
   g.leave(0);
   ok(g.players[0].human === true, 'tertuding pergi: tetap manusia, tidak dapat solver');
   timeOut(t);
-  ok(g.result.reason === 'timeout' && g.players[0].penalty === 4, 'tertuding pergi: waktu habis, ambil 4');
+  // Kartu seed ini bisa mustahil. Mustahil + gagal membuktikan = hanya ejekan, tanpa kartu.
+  ok(g.handImpossible() ? (g.result.reason === 'pretend' && g.players[0].penalty === 0)
+    : (g.result.reason === 'timeout' && g.players[0].penalty === 4), 'tertuding pergi: waktu habis, ambil 4 (atau diejek kalau kartu mustahil)');
 })();
 
 // --- Lanjut tanpa dia
@@ -358,7 +360,10 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   function checkSnap(label, allowSolution, allowPersona) {
     var s = g.snapshotFor(2), js = JSON.stringify(s);
     ok(sameSet(Object.keys(s), TOP), label + ': field atas = whitelist');
-    ok(s.players.every(function (p) { return sameSet(Object.keys(p), allowPersona ? PL.concat(['persona']) : PL); }), label + ': field pemain = whitelist');
+    ok(s.players.every(function (p) {
+      var want = allowPersona ? PL.concat(['persona']) : PL;
+      return sameSet(Object.keys(p), p.id === s.you ? want.concat(['claim']) : want);
+    }), label + ': field pemain = whitelist (claim hanya milik sendiri)');
     ok(FORBID.every(function (f) { return js.indexOf(f) < 0; }), label + ': tidak memuat deck/plan/botPick');
     if (!allowSolution) ok(js.indexOf('"solution"') < 0 && js.indexOf('"expr"') < 0, label + ': tidak memuat solusi');
     return s;
@@ -415,6 +420,116 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   var r = simulateCfg(901, { seats: [B2('A', 'honest'), B2('B', 'bluffer'), B2('C', 'medium')], botLevel: 'easy' });
   ok(r.g.phase === 'end' && r.pens + r.g.discard === 52, 'tingkat: game penuh bot mudah selesai, kartu pas');
   function B2(name, persona) { return { name: name, human: false, persona: persona }; }
+})();
+
+// --- Tombol Mustahil
+(function () {
+  var IMP = [card('2'), card('2', 'H'), card('2', 'D'), card('2', 'C')]; // 2-2-2-2 mustahil
+  var OK = [card('6'), card('2', 'H'), card('6', 'D'), card('2', 'C')];  // 6 x 2 + 6 x 2
+  function hand(t, cards) { t.g.cards = cards; t.g.solution = G.Solver.solve(cards); }
+  function four(seed, cards) { var t = mk({ seats: [H('A'), H('B'), H('C'), H('D')] }, seed, true); hand(t, cards); return t; }
+  function pens(g) { return g.players.map(function (p) { return p.penalty; }).join(','); }
+
+  ok(G.Solver.solve(IMP) === null && G.Solver.solve(OK) !== null, 'mustahil: kartu uji benar');
+
+  // Mustahil terlihat sama seperti Bisa jawab
+  var t = four(1, IMP), g = t.g;
+  ok(g.setOn(0, 'impossible') && g.players[0].on === true && g.players[0].claim === 'impossible', 'mustahil: lampu menyala');
+  var other = g.snapshotFor(1).players[0], mine = g.snapshotFor(0).players[0];
+  ok(other.on === true && !('claim' in other) && mine.claim === 'impossible', 'mustahil: pemain lain hanya melihat lampu menyala');
+  ok(JSON.stringify(g.snapshotFor(1)).indexOf('impossible') < 0, 'mustahil: kata impossible tidak bocor ke pemain lain');
+  var order = g.players[0].onOrder;
+  ok(g.setOn(0, 'answer') && g.players[0].claim === 'answer' && g.players[0].onOrder === order, 'mustahil -> bisa jawab: urutan menyala tetap');
+  ok(g.setOn(0, 'answer') === false && g.setOn(0, 'nonsense') === false, 'mustahil: nilai sama atau asing ditolak');
+  ok(g.setOn(0, false) && g.players[0].on === false && g.players[0].claim === null, 'mustahil: bisa dimatikan');
+
+  // Waktu habis, kartu mustahil, ada yang bilang Mustahil: yang mati ambil 1, yang bisa jawab diejek
+  t = four(2, IMP); g = t.g;
+  g.setOn(0, 'impossible'); g.setOn(1, true);
+  timeOut(t);
+  ok(g.result.kind === 'impsplit' && pens(g) === '0,0,1,1' && g.result.discarded === 2, 'waktu habis mustahil: yang mati +1, sisa dibuang');
+  ok(g.result.taunts.join() === '1', 'waktu habis mustahil: Bisa jawab diejek');
+  ok(g.result.claims.length === 2 && g.snapshotFor(3).result.claims.some(function (c) { return c.pid === 0 && c.claim === 'impossible'; }), 'hasil ronde: pilihan asli terlihat semua');
+
+  // Waktu habis, kartu mustahil, tidak ada yang bilang Mustahil: aturan lama
+  t = four(3, IMP); g = t.g;
+  g.setOn(0, true);
+  timeOut(t);
+  ok(g.result.kind === 'split' && pens(g) === '0,1,1,1' && g.result.taunts.join() === '0', 'waktu habis mustahil tanpa Mustahil: aturan lama, bluff diejek');
+
+  // Waktu habis, kartu bisa, Mustahil yang salah ikut pembagian
+  t = four(4, OK); g = t.g;
+  g.setOn(0, 'impossible');
+  timeOut(t);
+  ok(g.result.kind === 'split' && pens(g) === '1,1,1,1' && g.result.discarded === 0, 'waktu habis bisa: Mustahil salah sama seperti mati, masing-masing +1');
+  t = four(5, OK); g = t.g;
+  g.setOn(0, 'impossible'); g.setOn(1, true);
+  timeOut(t);
+  ok(pens(g) === '1,0,1,1' && g.result.discarded === 1, 'waktu habis bisa: Bisa jawab aman, Mustahil salah +1');
+
+  // Tuding: yang bilang Mustahil dan kartunya mustahil -> penuding +4
+  t = four(6, IMP); g = t.g;
+  g.setOn(0, 'impossible'); g.setOn(1, true); g.setOn(2, true);
+  ok(g.phase === 'pick' && g.accuser === 3, 'Mustahil ikut mengunci ronde');
+  g.accuse(3, 0);
+  ok(g.declareImpossible(1).ok === false, 'hanya yang dituding boleh bilang mustahil');
+  ok(g.declareImpossible(0).ok && g.result.success === true && g.result.reason === 'impossible' && pens(g) === '0,0,0,4', 'tuding Mustahil benar: penuding +4');
+
+  // Tuding: bilang mustahil padahal ada jawaban -> yang dituding +4
+  t = four(7, OK); g = t.g;
+  g.setOn(0, 'impossible'); g.setOn(1, true); g.setOn(2, true); g.accuse(3, 0);
+  g.declareImpossible(0);
+  ok(g.result.success === false && g.result.reason === 'notimpossible' && pens(g) === '4,0,0,0', 'tuding Mustahil salah: yang dituding +4');
+
+  // Tuding: Mustahil, waktu habis tanpa menekan apa pun -> tetap dianggap Mustahil
+  t = four(8, IMP); g = t.g;
+  g.setOn(0, 'impossible'); g.setOn(1, true); g.setOn(2, true); g.accuse(3, 0);
+  timeOut(t);
+  ok(g.result.reason === 'impossible' && pens(g) === '0,0,0,4', 'tuding Mustahil, waktu habis: tetap Mustahil');
+
+  // Tuding: Bisa jawab di kartu mustahil -> hanya ejekan, tanpa kartu
+  t = four(9, IMP); g = t.g;
+  g.setOn(0, true); g.setOn(1, true); g.setOn(2, true); g.accuse(3, 0);
+  timeOut(t);
+  ok(g.result.reason === 'pretend' && g.result.via === 'timeout' && pens(g) === '0,0,0,0' && g.result.taunts.join() === '0' && g.result.discarded === 4, 'Bisa jawab di kartu mustahil: diejek, 4 kartu dibuang');
+  t = four(10, IMP); g = t.g;
+  g.setOn(0, true); g.setOn(1, true); g.setOn(2, true); g.accuse(3, 0);
+  var r = g.submit(0, [{ t: 'num', v: 2, card: 0 }, { t: 'op', v: '+' }, { t: 'num', v: 2, card: 1 }, { t: 'op', v: '+' }, { t: 'num', v: 2, card: 2 }, { t: 'op', v: '+' }, { t: 'num', v: 2, card: 3 }]);
+  ok(r.ok && g.result.reason === 'pretend' && g.result.via === 'wrong' && pens(g) === '0,0,0,0', 'rumus salah di kartu mustahil: diejek saja');
+  // Yang dituding juga boleh bilang mustahil walau tadi menekan Bisa jawab
+  t = four(11, IMP); g = t.g;
+  g.setOn(0, true); g.setOn(1, true); g.setOn(2, true); g.accuse(3, 0);
+  g.declareImpossible(0);
+  ok(g.result.reason === 'impossible' && pens(g) === '0,0,0,4', 'Bisa jawab lalu bilang mustahil saat dituding: penuding +4');
+  // Kartu bisa, bisa jawab, dituding: aturan lama tidak berubah
+  t = four(12, OK); g = t.g;
+  g.setOn(0, true); g.setOn(1, true); g.setOn(2, true); g.accuse(3, 0);
+  timeOut(t);
+  ok(g.result.reason === 'timeout' && pens(g) === '4,0,0,0', 'kartu bisa: waktu habis tetap +4');
+
+  // Bot: kartu mustahil, bot yakin -> menekan Mustahil
+  var hits = 0, wrong = 0;
+  for (var s = 0; s < 200; s++) {
+    var pl = G.Bot.planRound('honest', null, mulberry32(s), 90, 'hard');
+    if (pl.actions.some(function (a) { return a.claim === 'impossible'; })) hits++;
+    var pl2 = G.Bot.planRound('medium', { expr: '1' }, mulberry32(s), 90, 'easy');
+    if (pl2.actions.some(function (a) { return a.claim === 'impossible'; })) wrong++;
+  }
+  ok(hits > 150, 'bot sulit: biasanya menekan Mustahil di kartu mustahil (' + hits + '/200)');
+  ok(wrong > 0 && wrong < 40, 'bot mudah: kadang salah menekan Mustahil (' + wrong + '/200)');
+
+  // Bot yang dituding dan tadi menekan Mustahil
+  t = mk({ seats: [B('A', 'honest'), H('X'), H('Y')] }, 13, true); g = t.g; hand(t, IMP);
+  g.setOn(0, 'impossible'); g.setOn(1, true);
+  g.accuse(2, 0);
+  t.c.now = g.proveAt + 1; g.tick();
+  ok(g.result.reason === 'impossible' && g.players[2].penalty === 4, 'bot Mustahil dituding: penuding +4');
+
+  // Game penuh dengan bot: kartu tetap pas
+  for (var s2 = 0; s2 < 6; s2++) {
+    var rr = simulateCfg(500 + s2, { seats: BOTS4, decks: 1 });
+    ok(rr.g.phase === 'end' && rr.pens + rr.g.discard === 52, 'game penuh bot dengan Mustahil, seed ' + s2 + ': kartu pas');
+  }
 })();
 
 console.log(pass + ' lulus, ' + failN + ' gagal');

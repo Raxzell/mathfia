@@ -83,7 +83,7 @@
       return {
         id: i, name: s.name === undefined ? null : s.name, human: human,
         persona: human ? null : (s.persona || REPLACE_PERSONA),
-        penalty: 0, on: false, onOrder: 0, plan: null,
+        penalty: 0, on: false, claim: null, onOrder: 0, plan: null,
         out: false, connected: true, leaving: false
       };
     });
@@ -113,7 +113,7 @@
     this.accuser = null; this.accused = null; this.candidates = [];
     this.result = null; this.pressured = false; this.onSeq = 0; this.botPick = null; this.proveAt = 0;
     this.players.forEach(function (p) {
-      p.on = false; p.onOrder = 0;
+      p.on = false; p.claim = null; p.onOrder = 0;
       p.plan = (p.human || p.out) ? null : G.Bot.planRound(p.persona, self.solution, self.rng, self.observeMs / 1000, self.botLevel);
     });
     this.emit('round');
@@ -167,20 +167,33 @@
 
   // ---------- fase pengamatan ----------
 
-  /** Nyalakan / matikan saklar. Hanya saat fase pengamatan, dan hanya untuk pemain aktif. */
+  /**
+   * Nyalakan / matikan saklar. Hanya saat fase pengamatan, dan hanya untuk pemain aktif.
+   * val: true / 'answer' = bisa jawab, 'impossible' = bilang mustahil, false / 'off' = mati.
+   * Bisa jawab dan Mustahil sama-sama menyalakan lampu. Pemain lain hanya melihat lampu menyala,
+   * jadi `claim` tidak pernah dikirim ke pemain lain sebelum ronde selesai.
+   * Pindah dari Bisa jawab ke Mustahil (atau sebaliknya) tidak mengubah urutan menyala.
+   */
   P.setOn = function (pid, val) {
     if (this.phase !== 'observe') return false;
     var p = this.players[pid];
     if (!p || p.out) return false;
-    val = !!val;
-    if (p.on === val) return false;
-    p.on = val;
-    p.onOrder = val ? ++this.onSeq : 0;
-    this.emit('toggle', { pid: pid, on: val });
-    this.checkTrigger();
+    var claim = val === 'impossible' ? 'impossible' : (val === true || val === 'answer') ? 'answer' : null;
+    if (claim === null && val !== false && val !== 'off') return false;
+    if (p.claim === claim) return false;
+    var wasOn = p.on;
+    p.claim = claim;
+    p.on = claim !== null;
+    if (p.on !== wasOn) p.onOrder = p.on ? ++this.onSeq : 0;
+    if (p.on !== wasOn) this.emit('toggle', { pid: pid, on: p.on });
+    else this.emit('claim', { pid: pid });
+    if (p.on !== wasOn) this.checkTrigger();
     this.emit('change');
     return true;
   };
+
+  /** Kartu ronde ini memang mustahil jadi 24. */
+  P.handImpossible = function () { return !this.solution; };
 
   P.checkTrigger = function () {
     var act = this.active();
@@ -261,39 +274,96 @@
     return r;
   };
 
+  /**
+   * declareImpossible(pid): yang dituding (manusia) bilang kartu ini mustahil, sebagai ganti rumus.
+   * Benar mustahil: penuding ambil 4. Ternyata ada jawaban: yang dituding ambil 4.
+   * online: server WAJIB mengirim pid.
+   */
+  P.declareImpossible = function (pid) {
+    if (this.phase !== 'prove' || pid !== this.accused || !this.players[pid].human) return { ok: false, error: 'phase' };
+    this.resolveImpossible();
+    return { ok: true };
+  };
+
+  P.resolveImpossible = function () {
+    if (this.handImpossible()) this.finishProof(true, { reason: 'impossible' });
+    else this.finishProof(false, { reason: 'notimpossible' });
+  };
+
   P.give = function (pid, k) { this.players[pid].penalty += k; };
 
+  /**
+   * Akhir fase membuktikan. Kalau kartunya mustahil dan yang dituding gagal membuktikan rumus
+   * (salah, waktu habis, atau bluff bot), tidak ada yang ambil kartu: dia hanya diejek "pura-pura tahu".
+   * Lampu yang menyala tanpa ketahuan adalah inti game, jadi sistem tidak menghukumnya.
+   */
   P.finishProof = function (success, info) {
+    var reason = info.reason || null;
+    if (!success && reason !== 'notimpossible' && this.handImpossible()) {
+      this.discard += 4;
+      this.endRound({
+        kind: 'proof', success: false, accuser: this.accuser, accused: this.accused,
+        expr: info.expr || null, value: info.value || null, reason: 'pretend', via: reason,
+        gains: [], discarded: 4, taunts: [this.accused]
+      });
+      return;
+    }
     var loser = success ? this.accuser : this.accused;
     this.give(loser, 4);
     this.endRound({
       kind: 'proof', success: success, accuser: this.accuser, accused: this.accused,
-      expr: info.expr || null, value: info.value || null, reason: info.reason || null,
+      expr: info.expr || null, value: info.value || null, reason: reason,
       gains: [{ pid: loser, k: 4 }], discarded: 0
     });
   };
 
+  /**
+   * Waktu mengamati habis tanpa ronde terkunci.
+   * Kartu mustahil, ada yang bilang Mustahil: yang lampunya mati ambil 1 kartu masing-masing.
+   *   Yang bilang Mustahil dan yang menyala Bisa jawab aman (Bisa jawab diejek).
+   * Kartu mustahil, tidak ada yang bilang Mustahil: aturan lama (dibagi ke yang mati).
+   * Kartu ada jawabannya: Mustahil yang salah dihitung seperti lampu mati.
+   * Tidak ada yang menyala: 4 kartu dibuang.
+   */
   P.observeTimeout = function () {
     var self = this;
     var act = this.active();
     var on = act.filter(function (p) { return p.on; });
     var off = act.filter(function (p) { return !p.on; });
+    var says = act.filter(function (p) { return p.claim === 'impossible'; });
+    var answers = act.filter(function (p) { return p.claim === 'answer'; });
+    var gains, disc, kind = 'split', taunts = [];
     if (on.length === 0) {
       this.discard += 4;
       this.endRound({ kind: 'pass', gains: [], discarded: 4 });
       return;
     }
-    // Kartu dibagi rata ke yang masih OFF. Sisa dibuang.
-    var per = Math.floor(4 / off.length);
-    var gains = off.map(function (p) { return { pid: p.id, k: per }; });
+    if (this.handImpossible()) {
+      taunts = answers.map(function (p) { return p.id; });
+      if (says.length) {
+        kind = 'impsplit';
+        gains = off.map(function (p) { return { pid: p.id, k: 1 }; });
+      }
+    } else {
+      // Mustahil yang salah ikut pembagian seperti lampu mati.
+      off = act.filter(function (p) { return p.claim !== 'answer'; });
+    }
+    if (!gains) {
+      // Kartu dibagi rata ke yang masih OFF. Sisa dibuang.
+      var per = Math.floor(4 / off.length);
+      gains = off.map(function (p) { return { pid: p.id, k: per }; });
+    }
     gains.forEach(function (g) { self.give(g.pid, g.k); });
-    var disc = 4 - per * off.length;
+    disc = 4 - gains.reduce(function (s, g) { return s + g.k; }, 0);
     this.discard += disc;
-    this.endRound({ kind: 'split', gains: gains, discarded: disc });
+    this.endRound({ kind: kind, gains: gains, discarded: disc, taunts: taunts });
   };
 
   P.endRound = function (result) {
     result.solution = this.solution;
+    // Setelah ronde selesai, pilihan asli tiap lampu boleh dilihat semua.
+    result.claims = this.players.filter(function (p) { return p.claim; }).map(function (p) { return { pid: p.id, claim: p.claim }; });
+    result.taunts = result.taunts || [];
     this.result = result;
     this.phase = 'result';
     this.setTimer(T_RESULT);
@@ -326,7 +396,7 @@
         if (!p.plan || p.out) continue;
         for (var k = 0; k < p.plan.actions.length && this.phase === 'observe'; k++) {
           var a = p.plan.actions[k];
-          if (!a.done && a.at <= el) { a.done = true; this.setOn(p.id, a.on); }
+          if (!a.done && a.at <= el) { a.done = true; this.setOn(p.id, a.on ? (a.claim || 'answer') : false); }
         }
       }
       if (this.phase === 'observe' && now >= this.deadline) this.observeTimeout();
@@ -341,10 +411,13 @@
     } else if (this.phase === 'prove') {
       var ac = this.players[this.accused];
       if (!ac.human && now >= this.proveAt) {
-        if (ac.plan && ac.plan.knows) this.finishProof(true, { expr: G.Parser.pretty(ac.plan.expr) });
+        if (ac.claim === 'impossible') this.resolveImpossible();
+        else if (ac.plan && ac.plan.knows) this.finishProof(true, { expr: G.Parser.pretty(ac.plan.expr) });
         else this.finishProof(false, { reason: 'bluff' });
       } else if (now >= this.deadline) {
-        this.finishProof(false, { reason: 'timeout' });
+        // Waktu habis: yang tadi bilang Mustahil dianggap tetap pada jawabannya.
+        if (ac.claim === 'impossible') this.resolveImpossible();
+        else this.finishProof(false, { reason: 'timeout' });
       }
     } else if (this.phase === 'result') {
       if (now >= this.deadline) this.next();
@@ -384,6 +457,9 @@
       expr: r.expr || null, value: r.value || null, reason: r.reason || null,
       gains: (r.gains || []).map(function (g) { return { pid: g.pid, k: g.k }; }),
       discarded: r.discarded || 0,
+      via: r.via || null,
+      claims: (r.claims || []).map(function (c) { return { pid: c.pid, claim: c.claim }; }),
+      taunts: (r.taunts || []).slice(),
       // Solusi baru boleh dilihat setelah ronde selesai.
       solution: r.solution ? { expr: r.solution.expr } : null
     };
@@ -391,7 +467,8 @@
 
   /**
    * Data yang boleh dilihat pemain pid. Hanya field di whitelist ini yang dikirim.
-   * Tidak pernah memuat: deck, solution ronde berjalan, plan bot, botPick, onOrder.
+   * Tidak pernah memuat: deck, solution ronde berjalan, plan bot, botPick, onOrder,
+   * dan pilihan lampu (claim) pemain lain sebelum ronde selesai.
    */
   P.snapshotFor = function (pid) {
     var ph = this.phase, end = ph === 'end';
@@ -415,6 +492,8 @@
       standings: end ? this.standings() : [],
       players: (this.players || []).map(function (p) {
         var o = { id: p.id, name: p.name, human: p.human, on: p.on, penalty: p.penalty, out: p.out, connected: p.connected };
+        // Pilihan lampu (Bisa jawab atau Mustahil) hanya untuk pemiliknya sendiri.
+        if (p.id === pid) o.claim = p.claim || null;
         if (end) o.persona = p.persona;
         return o;
       })

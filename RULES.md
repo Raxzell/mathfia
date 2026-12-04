@@ -1,215 +1,250 @@
-# Aturan Mathfia
+# Mathfia Rules
+
+English version. Bahasa Indonesia: [RULES.id.md](RULES.id.md)
 
 > **Make 24. Trust no one.**
 
-## Inti permainan
+## The idea
 
-- Ada 4 pemain di meja: kamu dan 3 bot.
-- Tiap ronde, 4 kartu dibuka di tengah meja.
-- Susun rumus yang hasilnya **24**.
-- Kamu boleh berbohong bahwa kamu sudah menemukan jawaban.
-- Setelah 13 ronde, pemain dengan **kartu penalti paling sedikit menang**.
+- 4 players sit at the table: you and 3 bots.
+- Each round, 4 cards are dealt face up in the middle.
+- Build a formula that equals **24**.
+- You may lie about having found an answer.
+- After 13 rounds, the player with the **fewest penalty cards** wins.
 
 ---
 
-## Kartu
+## Cards
 
-Game memakai 1 dek berisi 52 kartu, tanpa Joker. Dek dikocok sekali di awal game.
-Tiap ronde mengambil 4 kartu, jadi 13 ronde menghabiskan seluruh dek. Tidak ada kartu yang keluar dua kali.
+The game uses 1 deck of 52 cards, no Jokers. The deck is shuffled once at the start.
+Each round takes 4 cards, so 13 rounds use the whole deck. No card appears twice.
 
-| Kartu | Nilai |
+| Card | Value |
 |---|---|
-| As (A) | 1 **atau** 11, kamu yang pilih |
-| 2 – 10 | Sesuai angkanya |
+| Ace (A) | 1 **or** 11, your choice |
+| 2 - 10 | Face value |
 | J, Q, K | 10 |
 
-Kalau ada lebih dari satu As, nilai tiap As boleh dipilih sendiri-sendiri.
+With more than one Ace, each Ace can take its own value.
 
 ---
 
-## Menyusun rumus
+## Building a formula
 
-- Keempat kartu wajib dipakai, masing-masing **tepat satu kali**.
-- Operator yang boleh: `+` `−` `×` `÷` dan kurung `( )`.
-- Hasil di tengah hitungan boleh berupa pecahan. Contoh: `8 ÷ (3 − 8 ÷ 3) = 24`.
-- Minus di depan angka tidak boleh. Contoh: `−2 + ...` ditolak.
-- Kartu tidak boleh digabung jadi satu angka. Contoh: kartu 2 dan 4 tidak boleh jadi 24.
+- You must use all four cards, each **exactly once**.
+- Allowed operators: `+` `−` `×` `÷` and brackets `( )`.
+- Values in the middle of a calculation may be fractions. Example: `8 ÷ (3 − 8 ÷ 3) = 24`.
+- A minus sign in front of a number is not allowed. Example: `−2 + ...` is rejected.
+- Cards cannot be joined into one number. Example: the cards 2 and 4 cannot become 24.
 
-Ada kartu yang memang **mustahil** jadi 24, misalnya 2-2-2-2. Ini terjadi sekitar 1 dari 5 ronde.
-
----
-
-## Alur satu ronde
-
-### 1. Fase mengamati
-
-Empat kartu dibuka. Lamanya fase ini sesuai pilihan di menu:
-
-| Pilihan | Waktu |
-|---|---|
-| Santai | 120 detik |
-| Normal (bawaan) | 90 detik |
-| Cepat | 45 detik |
-
-Tiap pemain punya saklar:
-
-| Saklar | Arti |
-|---|---|
-| **Bisa jawab** (ON, lampu menyala) | "Aku sudah nemu" |
-| **Belum** (OFF) | "Aku belum nemu" |
-
-- Saklar boleh dinyalakan dan dimatikan sesuka hati selama fase ini.
-- Menyalakan saklar tidak harus jujur. Itulah bluffing.
-- Saklar terkunci setelah fase mengamati selesai.
-
-### 2. Ronde selesai: ada tudingan
-
-| Keadaan | Siapa yang menuding |
-|---|---|
-| 3 pemain ON, 1 pemain OFF | Pemain yang masih OFF |
-| Keempat pemain ON | Pemain yang paling akhir menyala |
-
-Penuding memilih satu pemain yang ON untuk dituding.
-
-- Kalau kamu yang menuding, kamu punya **15 detik** untuk memilih. Kalau tidak memilih, sistem memilih secara acak.
-- Kalau bot yang menuding, bot memilih sendiri.
-
-### 3. Ronde selesai: waktu habis
-
-| Keadaan saat waktu habis | Hasil |
-|---|---|
-| Tidak ada yang ON | 4 kartu dibuang. Tidak ada penalti. |
-| 1 pemain ON, 3 pemain OFF | Tiap pemain OFF dapat 1 kartu. 1 kartu dibuang. |
-| 2 pemain ON, 2 pemain OFF | Tiap pemain OFF dapat 2 kartu. |
-
-Pemain yang ON aman.
-
-### 4. Fase membuktikan
-
-Pemain yang dituding punya **30 detik** untuk membuktikan rumusnya.
-
-- **Kamu dituding:** ketuk kartu dan operator untuk menyusun rumus, lalu tekan **Kirim rumus**.
-  Rumus yang belum lengkap ditolak, dan kamu boleh mencoba lagi selama waktu masih ada.
-- **Bot dituding:** bot menunjukkan rumusnya kalau memang sudah nemu. Kalau tadi cuma bluff, bot gagal.
-
-| Hasil | Siapa ambil 4 kartu penalti |
-|---|---|
-| Rumus benar (= 24) | **Penuding** |
-| Rumus salah (≠ 24) | **Yang dituding** |
-| Waktu 30 detik habis | **Yang dituding** |
-
-### 5. Hasil ronde
-
-Hasil ronde tampil selama 8 detik, lalu ronde berikutnya mulai sendiri.
-Kalau tidak ada yang berhasil membuktikan, game menunjukkan satu contoh solusi. Kalau kartunya mustahil, game juga memberi tahu.
+Some hands are **impossible**, for example 2-2-2-2. This happens in about 1 of 5 rounds.
 
 ---
 
-## Akhir permainan
+## How a round works
 
-Setelah ronde 13, papan skor menampilkan kartu penalti tiap pemain.
+### 1. Observe phase
 
-| Posisi | Status |
+The four cards are shown. The length of this phase follows the choice in the menu:
+
+| Choice | Time |
 |---|---|
-| Penalti paling sedikit | **Pemenang** |
-| Penalti paling banyak | **Kalah** |
-| Semua penalti sama | **Seri** |
+| Relaxed | 120 seconds |
+| Normal (default) | 90 seconds |
+| Fast | 45 seconds |
 
-Kalau beberapa pemain sama-sama paling sedikit, semuanya menang. Kalau sama-sama paling banyak, semuanya kalah.
+Every player has a switch:
 
-Di papan skor, sifat tiap bot juga dibuka.
+| Switch | Meaning |
+|---|---|
+| **Can answer** (ON, lamp lit) | "I found it" |
+| **Not yet** (OFF) | "I have not found it" |
+
+- You can turn your switch on and off as often as you like during this phase.
+- Turning it on does not have to be honest. That is the bluff.
+- Switches lock when the observe phase ends.
+
+### 2. Round ends: an accusation
+
+| Situation | Who accuses |
+|---|---|
+| 3 players ON, 1 player OFF | The player still OFF |
+| All four players ON | The player who turned ON last |
+
+The accuser picks one player who is ON.
+
+- If you are the accuser, you have **15 seconds** to choose. If you do not, the system picks at random.
+- If a bot is the accuser, the bot chooses by itself.
+
+### 3. Round ends: time runs out
+
+| Situation when time runs out | Result |
+|---|---|
+| Nobody is ON | The 4 cards are discarded. No penalty. |
+| 1 player ON, 3 players OFF | Each OFF player gets 1 card. 1 card is discarded. |
+| 2 players ON, 2 players OFF | Each OFF player gets 2 cards. |
+
+Players who are ON are safe.
+
+### 4. Proof phase
+
+The accused player has **30 seconds** to prove the formula.
+
+- **You are accused:** tap cards and operators to build a formula, then press **Send formula**.
+  An incomplete formula is rejected, and you may try again while time remains.
+- **A bot is accused:** the bot shows its formula if it really found one. If it was only bluffing, it fails.
+
+| Result | Who takes the 4 penalty cards |
+|---|---|
+| Formula correct (= 24) | **The accuser** |
+| Formula wrong (not 24) | **The accused** |
+| 30 seconds run out | **The accused** |
+
+### 5. Round result
+
+The result is shown for 8 seconds, then the next round starts by itself.
+If nobody proved it, the game shows one example solution. If the hand is impossible, the game says so.
 
 ---
 
-## Kontrol keyboard
+## The Impossible button
 
-| Tombol | Fungsi |
+Next to your switch there is an **Impossible** button. Press it when you are sure the four cards cannot make 24.
+
+- Impossible also lights your lamp. Other players see a lit lamp and cannot tell Impossible from Can answer.
+- Impossible counts as lit for locking the round and for who accuses.
+- You can switch between Can answer, Impossible and off at any time during the observe phase.
+- After the round, everyone sees who said Impossible.
+
+### Time runs out
+
+| Hand | Your choice | Result |
+|---|---|---|
+| Impossible | Impossible | Safe |
+| Impossible | Can answer | Safe, but the result calls you a pretender |
+| Impossible | Off, and someone said Impossible | 1 card each for every player still off |
+| Impossible | Off, and nobody said Impossible | Normal split, as above |
+| Has an answer | Impossible (wrong) | Counts as off in the split |
+
+### Accused
+
+In the proof phase the accused can press **Impossible** instead of building a formula. If the accused chose Impossible earlier and time runs out, it still counts as Impossible.
+
+| The accused says | Hand | Who takes 4 cards |
+|---|---|---|
+| Impossible | Impossible | **The accuser** |
+| Impossible | Has an answer | **The accused** |
+| A formula, or nothing | Impossible | Nobody. 4 cards are discarded and the accused is called a pretender. |
+
+A lamp that lit up without an answer and was never caught is the heart of the game, so it is not punished on an impossible hand.
+
+---
+
+## End of the game
+
+After round 13, the scoreboard shows each player's penalty cards.
+
+| Position | Status |
 |---|---|
-| `Spasi` | Nyalakan / matikan saklar (fase mengamati) |
-| `+` `-` `*` `x` `/` `(` `)` | Tambah operator (fase membuktikan) |
-| `Backspace` | Hapus langkah terakhir |
-| `Enter` | Kirim rumus |
+| Fewest penalties | **Winner** |
+| Most penalties | **Loser** |
+| All penalties equal | **Draw** |
 
-Kartu tetap harus diketuk atau diklik.
+If several players tie for the fewest, they all win. If they tie for the most, they all lose.
+
+On the scoreboard, each bot's personality is also revealed.
+
+---
+
+## Keyboard controls
+
+| Key | Action |
+|---|---|
+| `Space` | Turn the switch on or off (observe phase) |
+| `+` `-` `*` `x` `/` `(` `)` | Add an operator (proof phase) |
+| `Backspace` | Remove the last step |
+| `Enter` | Send the formula |
+
+Cards must still be tapped or clicked.
 
 ---
 
 ## Tips
 
-- Lampu bot yang cepat menyala belum tentu jujur.
-- Kalau kartunya terlihat sulit, menyala lebih awal bisa membuatmu aman dari tugas menuding.
-- Tapi kalau kamu dituding dan tidak bisa membuktikan, kamu yang kena 4 kartu.
+- A bot whose lamp lights up fast is not always honest.
+- If the hand looks hard, turning ON early can save you from having to accuse.
+- But if you are accused and cannot prove it, you take 4 cards.
 
 ---
 
-## Aturan versi online
+## Online rules
 
-Aturan di bawah berlaku untuk game online dan sudah berjalan di server. Mode solo di atas tetap sama.
+The rules below apply to online games and already run on the server. The solo mode above stays the same.
 
-### Cara bermain online
-- **Buat room**: kamu jadi tuan rumah (host). Room baru selalu pribadi, kodenya 5 karakter.
-- **Cari room**: pilih dari daftar room terbuka. Daftar bisa disaring menurut kecepatan.
-- **Pakai kode**: ketik kode dari teman, atau buka link `/r/KODE`.
-- Game dimulai hanya kalau host menekan **Mulai**, bukan saat kursi penuh.
-- Tiap pemain memilih tokoh. Dua manusia di satu room tidak bisa memakai tokoh yang sama.
+### How to play online
+- **Create room**: you become the host. A new room is always private, with a 5-character code.
+- **Find room**: pick from the list of open rooms. The list can be filtered by speed.
+- **Use code**: type a code from a friend, or open the link `/r/CODE`.
+- The game starts only when the host presses **Start**, not when the seats are full.
+- Each player picks a character. Two humans in one room cannot use the same character.
 
-### Pengaturan room (hanya host, hanya di lobby)
-| Pengaturan | Pilihan |
+### Room settings (host only, lobby only)
+| Setting | Choices |
 |---|---|
-| Waktu mengamati | 120, 90, 45 detik, atau detik sendiri antara 20 dan 180 |
-| Jumlah pemain | 2 (satu lawan satu), 3, atau 4 |
-| Bot | 0 sampai 3. Bot paling banyak jumlah kursi dikurangi 1. |
-| Panjang game | 1, 2, atau 3 dek (13, 26, 39 ronde) |
-| Kalau ada yang keluar | Diganti bot, atau lanjut tanpa dia |
-| Room | Pribadi atau Publik (tampil di Cari room) |
+| Observe time | 120, 90, 45 seconds, or a custom value from 20 to 180 seconds |
+| Players | 2 (one against one), 3, or 4 |
+| Bots | 0 to 3. At most the number of seats minus 1. |
+| Game length | 1, 2, or 3 decks (13, 26, 39 rounds) |
+| If someone leaves | Replaced by a bot, or the game continues without them |
+| Room | Private or Public (shown in Find room) |
 
-Bot di game online selalu bertingkat Normal. Tingkat Mudah, Normal, dan Sulit hanya ada di mode solo.
+Bots in online games are always Normal level. The Easy, Normal and Hard levels exist only in solo mode.
 
-### Meja
-- 2 sampai 4 kursi. Tiap kursi berisi manusia atau bot.
-- Bot tidak wajib. Main berdua tanpa bot boleh.
+### Table
+- 2 to 4 seats. Each seat holds a human or a bot.
+- Bots are optional. Two players without bots is allowed.
 
-### Lama game
-| Dek | Ronde |
+### Game length
+| Decks | Rounds |
 |---|---|
 | 1 | 13 |
 | 2 | 26 |
 | 3 | 39 |
 
-Dek dikocok ulang tiap 13 ronde. Penalti terus menumpuk.
+The deck is reshuffled every 13 rounds. Penalties keep adding up.
 
-### Kapan ronde terkunci
-Ronde terkunci begitu **paling banyak 1 pemain aktif yang masih OFF**.
+### When a round locks
+A round locks as soon as **at most 1 active player is still OFF**.
 
-| Pemain | Terkunci saat |
+| Players | Locks when |
 |---|---|
 | 2 | 1 ON, 1 OFF |
 | 3 | 2 ON, 1 OFF |
 | 4 | 3 ON, 1 OFF |
 
-Yang OFF menuding. Kalau semua ON, yang paling akhir menyala menuding.
+The OFF player accuses. If everyone is ON, the player who turned ON last accuses.
 
-### Waktu habis
-Sama seperti di atas: tiap pemain OFF dapat `floor(4 / jumlah OFF)` kartu, sisanya dibuang.
-Dengan 3 pemain: 1 ON, 2 OFF → tiap OFF dapat 2.
+### Time runs out
+Same as above: each OFF player gets `floor(4 / number of OFF players)` cards, and the rest are discarded.
+With 3 players: 1 ON, 2 OFF means each OFF player gets 2.
 
-### Pemain keluar
-- Pemain yang keluar di tengah ronde tetap di kursinya sampai ronde selesai.
-  Kalau dia dituding lalu tidak menjawab, waktu habis dan dia ambil 4 kartu.
-- Di batas ronde, host sudah memilih salah satu:
+### Players who leave
+- A player who leaves in the middle of a round keeps the seat until the round ends.
+  If they are accused and do not answer, time runs out and they take 4 cards.
+- At the round boundary, the host's earlier choice applies:
 
-| Pilihan host | Yang terjadi |
+| Host choice | What happens |
 |---|---|
-| Ganti bot | Bot duduk di kursinya. Penaltinya tetap. |
-| Lanjut tanpa dia | Kursi ditandai keluar. Penaltinya tetap, dan dia dihitung kalah. |
+| Replace with a bot | A bot takes the seat. The penalties stay. |
+| Continue without them | The seat is marked as left. The penalties stay, and they count as a loss. |
 
-- Kalau tinggal 1 pemain aktif, game selesai.
-- Di online, ronde lanjut sendiri setelah 8 detik. Tidak ada tombol "Lanjut".
+- If only 1 active player remains, the game ends.
+- Online, the next round starts by itself after 8 seconds. There is no "Next" button.
 
-### Sambung ulang dan emote (3c)
+### Reconnect and emotes (3c)
 
-- Pemain putus ditahan kursinya 45 detik. Keluar lewat tombol berarti langsung pergi.
-- Pengganti baru masuk di batas ronde: bot atau mode lanjut (pemain keluar dihitung kalah).
-- Game berakhir bila pemain aktif kurang dari 2.
-- Host mengatur waktu, jumlah pemain, bot, dek, dan mode keluar lewat tombol Pengaturan di lobi.
-- Emote: 4 pilihan, jeda 3 detik per pemain.
+- A disconnected player keeps the seat for 45 seconds. Leaving with the button means leaving at once.
+- A replacement joins at the round boundary: a bot, or continue mode (the player who left counts as a loss).
+- The game ends when fewer than 2 players are active.
+- The host sets time, players, bots, decks and leave mode with the Settings button in the lobby.
+- Emotes: 4 choices, a 3 second cooldown per player.
