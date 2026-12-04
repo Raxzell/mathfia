@@ -8,6 +8,9 @@ This file is the single place to learn what Mathfia is, how it is built, what ha
 | `RULES.md` | Game rules (English). Indonesian: `RULES.id.md` |
 | `ONLINE_PLAN.md` | Original design decisions for online play (Indonesian, historical) |
 | `docs/DEPLOY.md` | Deploy steps for Render |
+| `docs/PLAN_NEXT.md` | Planned features: Impossible button, race mode, casual and ranked, accounts, ladder |
+
+A local `promo/` folder (screenshots, character SVGs, a brief for an AI agent, post copy) exists on the owner's machine. It is git-ignored and not part of the repository.
 
 ## 1. What it is
 
@@ -74,7 +77,10 @@ Server to client: `state` (snapshot), `event`, `fail`. Details are in the README
 - **Theme:** space, thick dark outlines, chunky buttons, fonts Fredoka (display) and Nunito (text).
 - **Characters:** nine disguise characters (Kitsune, Tanuki, Babi Ngepet, Kelpie, Selkie, Nagual, Kartu, Mochi, Topeng), drawn as SVG in code. Two humans in one room never share a character.
 - **Screens:** menu scene, solo setup (level and opponents), online hub (create room, find room, use code), case-board lobby (suspect photos pinned with red string), game, round result dialog, final podium, tutorial (6 steps), settings sheet, room settings sheet, feedback sheet.
-- **Moments:** accusation splash, ejected character, confetti, siren, hiss, emotes (4, 3 second cooldown), sound effects generated with Web Audio (mutable).
+- **Beta label** next to the name in the header.
+- **Moments:** accusation splash, ejected character, confetti, siren, hiss, emotes (4, 3 second cooldown).
+- **Sound:** all sound is generated with Web Audio, no audio files. Settings have separate mute and volume for effects (default 100) and music (default 60), saved in the browser (`g24_mute`, `g24_sfxvol`, `g24_musicmute`, `g24_musicvol`).
+- **Music:** two looping moods built from oscillators in `js/sound.js`. Calm (menu, lobby, observe phase, final screen) and tense (accuse and proof phases). The UI sets the mood with `Sound.setMood()`. Music starts after the first tap or key press (browser rule), fades between moods, and pauses when the tab is hidden.
 - **Fit-to-one-screen rule:** every screen fits without scrolling from 320x568 phones to large monitors. Short screens step down spacing, card size and scene size through `max-height` blocks at the end of `style.css`. A browser test (`fit`) enforces this.
 - **Reduced motion:** animations stop when the OS asks.
 
@@ -84,9 +90,9 @@ Server to client: `state` (snapshot), `event`, `fail`. Details are in the README
 |---|---|
 | `node tests/run-tests.js` | Engine: 276 checks |
 | `npm --prefix server test` | Server: 309 checks |
-| `node tests/browser/run.mjs` | Real Chrome: room flow, characters, solo levels, tutorial, online hub, feedback, screen fit, security (about 250 checks) |
+| `node tests/browser/run.mjs` | Real Chrome: room flow, rooms, characters, solo levels, tutorial, online hub, feedback, settings and music, screen fit, security (276 checks) |
 
-CI (GitHub Actions) runs the first two plus `npm audit --omit=dev` on every pull request. Browser tests run in CI as a warning only, because Linux fonts differ slightly from Windows.
+CI (GitHub Actions) runs the first two plus `npm audit --omit=dev` on every pull request. Browser tests run in CI as a warning only, because Linux fonts differ slightly from Windows. The `rooms` test once failed only on CI because it used a Windows file path. It now builds the path from the repo location.
 
 ## 5. History by stage
 
@@ -103,6 +109,8 @@ CI (GitHub Actions) runs the first two plus `npm audit --omit=dev` on every pull
 | UI 6 | Round result dialog, tap-to-accuse seats, clearer room-code error, room settings as cards, free seconds 20 to 180 |
 | UI 7 | Every screen fits one screen |
 | Cleanup 7 to 15 | Clearer feedback errors, polling only on the online screen, `/dev` off by default, Node engines, browser tests in the repo, `.gitattributes`, updated rules, security headers and CSP, health check, CI, Render Blueprint, Dependabot, English grammar fix ("You take" and "Bot A takes") |
+| Beta | Public beta on Render. Beta label, separate effects and music settings with mute and volume |
+| Polish after deploy | `RULES.md` in English with `RULES.id.md`, speech bubbles in the menu scene wrap on phones, "You accuse" grammar, two-mood background music, `docs/PLAN_NEXT.md` |
 
 ## 6. Known limits
 
@@ -121,12 +129,15 @@ CI (GitHub Actions) runs the first two plus `npm audit --omit=dev` on every pull
 | License | MIT, or all rights reserved | No `LICENSE` file yet. Owner decides. |
 | Hosting | Render free to start; paid plan removes sleep | See `docs/DEPLOY.md` |
 | New logo | Later | Not designed yet |
+| Name of the second mode | Blitz (English) and Kilat (Indonesian) are working names | Decide before building |
+| ON claim accused on an impossible hand | Decided: taunt only, no cards | See `docs/PLAN_NEXT.md` |
 
 ## 8. Ideas for later (not planned work)
 
 These were mentioned during development and are not built.
 
-- **Beta label** on the menu while the game is being tested.
+The planned work with rules and tables is in `docs/PLAN_NEXT.md`: an Impossible button for Classic mode, a second race mode, casual versus ranked play, accounts and a ladder. The items below are looser ideas.
+
 - **Per-character skills**, for example a one-time hint for one character. Needs balance rules so bluffing stays the core.
 - **Skins and cosmetics** for the nine characters.
 - **Accounts, ranked play, leaderboard.** Needs a database and sign-in. Would also push the design toward shared storage, which fits a move away from in-memory rooms.
