@@ -40,6 +40,7 @@
     close: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
     gear: icon('<circle cx="12" cy="12" r="2.8"/><circle cx="12" cy="12" r="6.6"/><path stroke-width="3.4" d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5"/>'),
     menu: icon('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+    bulb: icon('<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>'),
     noentry: icon('<circle cx="12" cy="12" r="9"/><path d="M5.6 18.4L18.4 5.6"/>'),
     smile: icon('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5q3.5 3 7 0"/><path d="M9 9.5v.5M15 9.5v.5"/>'),
     share: icon('<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>'),
@@ -402,6 +403,8 @@
   function renderMe() {
     var me = game.players[game.you], ph = game.phase, h = '';
     var canToggle = ph === 'observe', imp = me.claim === 'impossible';
+    // Solo: mesin menyimpan claim. Online lama tanpa claim: lampu menyala dianggap Bisa jawab.
+    var ans = me.on && !imp;
     // Tombol emote ada di baris nama (hanya online). Empat pilihannya muncul melayang di atas panel saat tombol ditekan,
     // jadi tidak menambah tinggi panel.
     var emoteHtml = '';
@@ -417,13 +420,14 @@
     h += '<div class="me-row"><div class="me-id"><div class="ava">' + avatar(game.you) + '</div><div>' +
       '<div class="name">' + T('you') + '</div>' +
       '<div class="pen" id="penwMe"><b>' + me.penalty + '</b><em>' + T('penalty') + '</em></div></div>' + emoteHtml + '</div>' +
+      // Dua tombol sama besar: Bisa jawab dan Mustahil. Keduanya menyalakan lampu, dan lawan hanya melihat lampu.
+      // Tekan tombol yang sedang menyala untuk mematikan lampu.
       '<div class="me-ctrl">' +
-      '<button class="sw' + (me.on ? ' is-on' : '') + '" role="switch" aria-checked="' + me.on + '" id="sw"' + (canToggle ? '' : ' disabled') + '>' +
-      '<span class="track"><span class="knob"></span></span>' +
-      '<span class="sw-txt"><b>' + T(imp ? 'meImp' : me.on ? 'meOn' : 'meOff') + '</b><small>' + T(!canToggle ? 'meLocked' : imp ? 'meImpHint' : 'meHint') + '</small></span></button>' +
-      // Mustahil juga menyalakan lampu. Lawan hanya melihat lampu, jadi tidak tahu bedanya.
-      '<button class="imp-btn' + (imp ? ' is-on' : '') + '" id="impBtn" aria-pressed="' + imp + '" title="' + T('impBtnTip') + '"' + (canToggle ? '' : ' disabled') + '>' +
-      ICON.noentry + '<span>' + T('impBtn') + '</span></button></div></div>';
+      '<button class="claim-btn' + (ans ? ' is-on' : '') + '" role="switch" aria-checked="' + ans + '" id="sw"' + (canToggle ? '' : ' disabled') + '>' +
+      ICON.bulb + '<span>' + T('btnAnswer') + '</span></button>' +
+      '<button class="claim-btn' + (imp ? ' is-on' : '') + '" id="impBtn" aria-pressed="' + imp + '" title="' + T('impBtnTip') + '"' + (canToggle ? '' : ' disabled') + '>' +
+      ICON.noentry + '<span>' + T('impBtn') + '</span></button></div></div>' +
+      '<div class="me-hint">' + T(!canToggle ? 'meLocked' : me.on ? 'meImpHint' : 'meHint') + '</div>';
     if (humanProving()) h += '<div class="sub">' + renderCalc() + '</div>';
     var el = $('me');
     el.innerHTML = h;
@@ -1674,7 +1678,8 @@
       ui.menuMsg = ''; ui.lobbyMsg = ''; ui.reconnecting = false; clearSession(); net.leave(); setRoomUrl(''); renderNet(); pollRooms(); window.scrollTo(0, 0); return;
     }
     // Saklar: mati -> bisa jawab, menyala (bisa jawab atau mustahil) -> mati.
-    if (b.id === 'sw') { var me = game.players[game.you]; S[me.on ? 'off' : 'on'](); net.toggle(me.on ? 'off' : 'answer'); return; }
+    // Bisa jawab: mati atau mustahil -> bisa jawab, bisa jawab -> mati.
+    if (b.id === 'sw') { var me = game.players[game.you], wasAns = me.on && me.claim !== 'impossible'; S[wasAns ? 'off' : 'on'](); net.toggle(wasAns ? 'off' : 'answer'); return; }
     // Mustahil: mati atau bisa jawab -> mustahil, mustahil -> mati.
     if (b.id === 'impBtn') { var mi = game.players[game.you], wasImp = mi.claim === 'impossible'; S[wasImp ? 'off' : 'on'](); net.toggle(wasImp ? 'off' : 'impossible'); return; }
     if (b.id === 'next') { S.click(); net.next(); return; }

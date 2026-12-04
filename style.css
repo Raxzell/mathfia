@@ -1131,18 +1131,20 @@ html { scrollbar-color: #2d3566 #0a0d1f; }
 @media (max-height: 600px) { .lobby { margin-top: 6px; padding-top: 8px; padding-bottom: 8px; } }
 @media (max-height: 600px) { .case-board { height: 208px; } }
 
-/* Tombol Mustahil: di samping saklar. Menyala kuning seperti saklar, karena lawan juga melihat lampu menyala. */
-.me-ctrl { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
-.imp-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; flex: none;
-  min-width: 74px; height: 52px; padding: 4px 8px; border: 3px solid var(--edge); border-radius: 14px;
-  background: var(--panel2); color: var(--mute); font: .78rem/1 var(--fD); letter-spacing: .03em;
-  box-shadow: 0 4px 0 var(--edge); transition: transform .08s, box-shadow .08s, background .2s, color .2s; }
-.imp-btn svg { width: 20px; height: 20px; }
-.imp-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
-.imp-btn:disabled { opacity: .55; cursor: default; }
-.imp-btn.is-on { background: var(--lamp); color: var(--paperInk); }
-.imp-btn:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
-#game.proving .imp-btn { display: none; }  /* saat membuktikan, tombol Mustahil ada di baris aksi */
+/* Panel Kamu: dua tombol sama besar, Bisa jawab dan Mustahil. Keduanya menyalakan lampu (kuning),
+   karena lawan hanya melihat lampu. Mirip baris tombol saat membuktikan. */
+.me-ctrl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 10px; min-width: 0; }
+.claim-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 150px; height: 50px; padding: 0 16px;
+  border: 3px solid var(--edge); border-radius: 14px; background: var(--panel2); color: var(--ink); font: 1.05rem/1.1 var(--fD); letter-spacing: .02em;
+  box-shadow: 0 4px 0 var(--edge); transition: transform .08s, box-shadow .08s, background .2s, color .2s; white-space: nowrap; }
+.claim-btn svg { width: 20px; height: 20px; flex: none; }
+.claim-btn:hover:not(:disabled) { filter: brightness(1.12); }
+.claim-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); }
+.claim-btn:disabled { opacity: .5; cursor: default; }
+.claim-btn.is-on { background: var(--lamp); color: var(--paperInk); }
+.claim-btn:focus-visible { outline: 2px solid var(--lamp); outline-offset: 3px; }
+.me-hint { margin-top: 8px; text-align: right; font: .8rem/1.3 var(--fT); color: var(--mute); }
+#game.proving .me-ctrl, #game.proving .me-hint { display: none; }  /* saat membuktikan, tombol ada di baris aksi */
 /* Saat membuktikan: tombol Mustahil di baris aksi. Menyala kalau tadi memilih Mustahil. */
 .act { grid-template-columns: auto auto auto 1fr; }
 .act .btn.imp.hot { background: var(--lamp); color: var(--paperInk); }
@@ -1150,16 +1152,22 @@ html { scrollbar-color: #2d3566 #0a0d1f; }
 .file p .claims, .file p .taunt { display: block; margin-top: 4px; font: .85rem/1.3 var(--fT); color: var(--mute); }
 .file p .taunt { color: var(--lamp); }
 @media (max-width: 680px) {
-  .me-ctrl { gap: 8px; }
-  .imp-btn { min-width: 64px; height: 46px; font-size: .72rem; }
-  .imp-btn svg { width: 17px; height: 17px; }
+  .me-ctrl { width: 100%; gap: 8px; }
+  .claim-btn { min-width: 0; height: 46px; padding: 0 8px; font-size: .98rem; }
+  .me-hint { text-align: center; margin-top: 6px; }
   /* Empat tombol aksi dibagi rata dan boleh dua baris teks, supaya "Kirim rumus" tidak terpotong. */
   .act { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
   .act .btn { padding: 6px 3px; font-size: .82rem; line-height: 1.05; white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-width: 400px) {
-  .me-ctrl .sw-txt small { display: none; }
-  .me-ctrl .sw-txt b { font-size: 1.05rem; }
-  .me-ctrl .sw { gap: 8px; }
-  .imp-btn { min-width: 56px; height: 42px; padding: 2px 6px; }
+  .claim-btn { height: 42px; gap: 6px; font-size: .9rem; }
+  .claim-btn svg { width: 17px; height: 17px; }
 }
+@media (max-height: 740px) { .me-hint { display: none; } }
+
+/* Pengaturan suara: tombol Nyala/Mati di tengah tinggi bagian (sejajar judul dan penggeser), penggeser sedikit lebih pendek. */
+.opts-vol { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 18px; align-items: center; padding: 10px 0; }
+.opts-vol .opts-row { display: contents; }
+.opts-vol .opts-l { grid-column: 1; grid-row: 1; }
+.opts-vol .opts-row .btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.opts-vol .vol { grid-column: 1; grid-row: 2; padding: 6px 0 0; }

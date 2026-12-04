@@ -19,12 +19,17 @@ try {
     await A.ev(IMP);
     await A.ev(`document.getElementById('impBtn').click()`); await sleep(300);
     ok(await A.ev(`__g24.players[3].claim==='impossible' && __g24.players[3].on===true`), w + ': Mustahil menyalakan lampu');
-    ok(await A.ev(`document.getElementById('impBtn').classList.contains('is-on') && document.getElementById('sw').classList.contains('is-on') && document.getElementById('me').classList.contains('on')`), w + ': saklar dan panel tampak menyala');
+    ok(await A.ev(`document.getElementById('impBtn').classList.contains('is-on') && !document.getElementById('sw').classList.contains('is-on') && document.getElementById('me').classList.contains('on')`), w + ': Mustahil menyala, Bisa jawab tidak, panel menyala');
+    ok(await A.ev(`(function(){var a=document.getElementById('sw').getBoundingClientRect(),b=document.getElementById('impBtn').getBoundingClientRect();return Math.abs(a.width-b.width)<2&&Math.abs(a.height-b.height)<2&&Math.abs(a.top-b.top)<2})()`), w + ': dua tombol sama besar dan sejajar');
+    // Bisa jawab saat Mustahil menyala: pindah ke Bisa jawab, lampu tetap menyala
+    await A.ev(`document.getElementById('sw').click()`); await sleep(200);
+    ok(await A.ev(`__g24.players[3].claim==='answer' && document.getElementById('sw').classList.contains('is-on') && !document.getElementById('impBtn').classList.contains('is-on')`), w + ': Mustahil -> Bisa jawab');
+    await A.ev(`document.getElementById('impBtn').click()`); await sleep(200);
     ok(await A.ev(`document.getElementById('impBtn').getAttribute('aria-pressed')==='true'`), w + ': aria-pressed ikut');
     await A.shot('imp-observe-' + w);
-    // tekan saklar: lampu mati
-    await A.ev(`document.getElementById('sw').click()`); await sleep(200);
-    ok(await A.ev(`__g24.players[3].on===false && __g24.players[3].claim===null`), w + ': saklar mematikan Mustahil');
+    // tekan Mustahil lagi: lampu mati
+    await A.ev(`document.getElementById('impBtn').click()`); await sleep(200);
+    ok(await A.ev(`__g24.players[3].on===false && __g24.players[3].claim===null`), w + ': tekan lagi mematikan Mustahil');
     await A.ev(`document.getElementById('sw').click()`); await sleep(200);
     const order = await A.ev(`__g24.players[3].onOrder`);
     await A.ev(`document.getElementById('impBtn').click()`); await sleep(200);
