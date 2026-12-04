@@ -468,9 +468,15 @@ body.in-game .bg-syms { opacity: .35; }
 .sc-w1 { left: 50%; top: 46px; margin-left: -28px; }
 .sc-w1 svg { width: 56px; height: 56px; }
 .sc-w2 { right: 6%; }
-.sc-bub { top: -30px; left: 50%; right: auto; max-width: none; white-space: nowrap; transform: translate(-50%, 6px) scale(.7); }
+.sc-bub { top: -34px; left: 50%; right: auto; width: max-content; max-width: 132px; white-space: normal; text-align: center; font-size: .78rem; transform: translate(-50%, 6px) scale(.7); }
 .sc-bub.show { transform: translate(-50%, 0); }
 .sc-bub::after { left: 50%; margin-left: -6px; }
+.sc-w0 .sc-bub { left: 0; transform: translate(0, 6px) scale(.7); }
+.sc-w0 .sc-bub.show { transform: none; }
+.sc-w0 .sc-bub::after { left: 22px; margin-left: 0; }
+.sc-w2 .sc-bub { left: auto; right: 0; transform: translate(0, 6px) scale(.7); }
+.sc-w2 .sc-bub.show { transform: none; }
+.sc-w2 .sc-bub::after { left: auto; right: 22px; margin-left: 0; }
 .sc-table { position: absolute; left: 50%; top: 116px; width: 270px; margin-left: -135px; height: 88px; border-radius: 50%; background: #2a3466;
   border: 3px solid var(--edge); box-shadow: 0 7px 0 var(--edge), inset 0 0 0 7px rgba(255, 255, 255, .05); display: grid; place-items: center; z-index: 2; }
 .sc-cards { display: flex; gap: 6px; margin-top: -6px; }

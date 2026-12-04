@@ -1,4 +1,4 @@
-# Mathfia
+﻿# Mathfia
 
 > **Make 24. Trust no one.**
 
@@ -8,7 +8,7 @@ When the round locks, the last player who has not flipped their switch must accu
 
 You can play alone against three bots, or online with friends (2 to 4 seats, humans and bots mixed).
 
-The full rules are in [RULES.md](RULES.md) (written in Indonesian).
+The full rules are in [RULES.md](RULES.md) (English; the Indonesian version is in [RULES.id.md](RULES.id.md)).
 
 ---
 
@@ -117,7 +117,7 @@ That makes the server reachable by every device on the network, so only do it on
 |-- docs/DEPLOY.md           Step-by-step deploy guide (Render)
 |-- render.yaml              Render Blueprint
 |-- .github/                 CI workflow, Dependabot, pull request template
-|-- RULES.md                 Rules (Indonesian)
+|-- RULES.md                 Rules (English)
 |-- ONLINE_PLAN.md           Design decisions for online play (Indonesian)
 `-- game24-ui-swiss.html     First design reference (not used by the game)
 ```

@@ -1,11 +1,11 @@
-# Mathfia: project context
+﻿# Mathfia: project context
 
 This file is the single place to learn what Mathfia is, how it is built, what has been decided, and what may come next. Detail lives in other files; this file points to them.
 
 | File | Contains |
 |---|---|
 | `README.md` | Install, run, server settings, limits, tests (English) |
-| `RULES.md` | Game rules (Indonesian) |
+| `RULES.md` | Game rules (English). Indonesian: `RULES.id.md` |
 | `ONLINE_PLAN.md` | Original design decisions for online play (Indonesian, historical) |
 | `docs/DEPLOY.md` | Deploy steps for Render |
 
