@@ -751,12 +751,30 @@
     S.setMood(inGame && (game.phase === 'pick' || game.phase === 'prove') ? 'tense' : 'calm');
   }
 
+  /**
+   * Jeda (hanya solo). Game berhenti selama lembar atau pengaturan terbuka, dan selama tab tidak dilihat.
+   * Online tidak bisa dijeda karena pemain lain terus main. Kartu ditutup saat jeda (kelas body.paused),
+   * supaya tidak bisa menjeda lalu berpikir tanpa batas waktu.
+   */
+  function syncPause() {
+    if (net.mode !== 'solo') { if (document.body.classList.contains('paused')) document.body.classList.remove('paused'); return; }
+    var want = game.players.length > 0 && !$('game').classList.contains('hidden') &&
+      (document.hidden || ui.sheet || !$('optsOverlay').classList.contains('hidden') || !$('overlay').classList.contains('hidden'));
+    var now = !!net.game.paused;
+    if (now === want) { if (document.body.classList.contains('paused') !== now) document.body.classList.toggle('paused', now); return; }
+    if (want) net.pause(); else net.resume();
+    document.body.classList.toggle('paused', !!net.game.paused);
+    renderMeta();
+    renderTimer();
+  }
+  document.addEventListener('visibilitychange', syncPause);
+
   function renderMeta() {
     syncMood();
     $('rn').textContent = game.round;
     $('rnTotal').textContent = '/' + game.totalRounds;
     var pl = $('phaseLabel');
-    pl.textContent = T('phase_' + game.phase);
+    pl.textContent = net.mode === 'solo' && net.game.paused ? T('paused') : T('phase_' + game.phase);
     pl.className = 'phase' + (game.phase === 'pick' || game.phase === 'prove' ? ' hot' : '');
     $('log').textContent = ui.log;
   }
@@ -1759,6 +1777,7 @@
   if (inv) $('joinCode').focus();
   if (served) tryResume(inv ? inv[1].toUpperCase() : '');
   setInterval(function () {
+    syncPause();
     net.tick();
     var ph = game.phase;
     if (ph !== 'idle' && ph !== 'lobby' && ph !== 'end') renderTimer();

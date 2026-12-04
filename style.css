@@ -1171,3 +1171,7 @@ html { scrollbar-color: #2d3566 #0a0d1f; }
 .opts-vol .opts-l { grid-column: 1; grid-row: 1; }
 .opts-vol .opts-row .btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 .opts-vol .vol { grid-column: 1; grid-row: 2; padding: 6px 0 0; }
+
+/* Solo dijeda: kartu dan kalkulator ditutup (tempatnya tetap, supaya tidak ada yang bergeser), jadi tidak bisa menjeda untuk berpikir. */
+body.paused #cards, body.paused #me .sub, body.paused #deckInfo { visibility: hidden; }
+body.paused #phaseLabel { color: var(--lamp); }

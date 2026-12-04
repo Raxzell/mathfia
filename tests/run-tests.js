@@ -532,5 +532,71 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   }
 })();
 
+// --- Jeda (solo)
+(function () {
+  var t = mk({ seats: [B('A', 'honest'), B('B', 'honest'), H('X')] }, 31, true), g = t.g;
+  ok(g.paused === false && g.pause.length === 0, 'jeda: awalnya tidak dijeda');
+  t.c.now = 30000; g.tick();
+  var rem = g.remaining();
+  ok(g.pause() === true && g.paused === true && g.pause() === false, 'jeda: pause sekali jalan, kedua kali ditolak');
+  t.c.now += 600000; g.tick(); // 10 menit berlalu
+  ok(g.phase === 'observe' && g.remaining() === rem, 'jeda: sisa waktu tetap dan ronde tidak habis walau jam berjalan');
+  ok(g.setOn(2, true) === false && g.players[2].on === false, 'jeda: saklar ditolak saat dijeda');
+  ok(g.resume() === true && g.resume() === false && g.paused === false, 'jeda: lanjut sekali jalan');
+  ok(g.remaining() === rem, 'jeda: setelah lanjut sisa waktu sama seperti sebelum jeda');
+  g.tick(); ok(g.phase === 'observe', 'jeda: setelah lanjut ronde belum habis');
+  t.c.now += rem + 1; g.tick();
+  ok(g.phase === 'result', 'jeda: setelah sisa waktu habis, ronde selesai seperti biasa');
+  // fase hasil: otomatis lanjut tertahan saat jeda
+  g.pause(); t.c.now += 100000; g.tick(); g.next();
+  ok(g.phase === 'result' && g.round === 1, 'jeda: hasil ronde tidak lanjut sendiri saat dijeda');
+  g.resume(); t.c.now += 9000; g.tick();
+  ok(g.round === 2, 'jeda: setelah lanjut hasil ronde berlanjut');
+
+  // bot tidak melompat: aksi bot terjadi pada waktu bermain yang sama, bukan waktu jam
+  var t2 = mk({ seats: [B('A', 'honest'), B('B', 'honest'), H('X')] }, 32, true), g2 = t2.g;
+  g2.players[0].plan = { knows: false, expr: null, actions: [{ at: 5, on: true }] };
+  t2.c.now = 3000; g2.tick();
+  ok(g2.players[0].on === false, 'jeda bot: pada detik 3 belum menyala');
+  g2.pause(); t2.c.now += 500000; g2.tick(); g2.resume();
+  ok(g2.players[0].on === false, 'jeda bot: lanjut setelah jeda lama, bot belum menyala');
+  t2.c.now += 1900; g2.tick();
+  ok(g2.players[0].on === false, 'jeda bot: 1,9 detik main setelah lanjut (total 4,9) belum menyala');
+  t2.c.now += 200; g2.tick();
+  ok(g2.players[0].on === true, 'jeda bot: tepat setelah detik ke-5 waktu main bot menyala');
+
+  // fase pick dan prove: batas waktu dan waktu bot membuktikan ikut bergeser
+  var t3 = mk({ seats: [B('A', 'honest'), B('B', 'honest'), H('X')] }, 33, true), g3 = t3.g;
+  g3.setOn(1, true); g3.setOn(2, true);
+  g3.botPick = 1; // yang dituding adalah bot B, supaya ada waktu bot membuktikan
+  ok(g3.phase === 'pick' && g3.accuser === 0, 'jeda pick: bot menuding');
+  var remPick = g3.remaining();
+  g3.pause(); t3.c.now += 300000; g3.tick();
+  ok(g3.phase === 'pick' && g3.accuse(0, 1) === false, 'jeda pick: tidak berubah dan tuding ditolak saat dijeda');
+  g3.resume();
+  ok(g3.remaining() === remPick, 'jeda pick: sisa waktu sama');
+  t3.c.now += remPick + 1; g3.tick();
+  ok(g3.phase === 'prove', 'jeda pick: setelah sisa habis, bot menuding');
+  var proveRem = g3.remaining(), pa = g3.proveAt - t3.c.now;
+  g3.pause(); t3.c.now += 100000; g3.tick(); g3.resume();
+  ok(g3.remaining() === proveRem && g3.proveAt - t3.c.now === pa, 'jeda prove: sisa waktu dan waktu bot membuktikan sama');
+
+  // kirim rumus dan umumkan mustahil ditolak saat dijeda
+  var t4 = mk({ seats: [B('A', 'honest'), H('X'), H('Y')] }, 34, true), g4 = t4.g;
+  g4.setOn(1, true); g4.setOn(2, true); g4.accuse(0, 1);
+  g4.pause();
+  ok(g4.submit(1, [{ t: 'num', v: 1, card: 0 }]).ok === false && g4.declareImpossible(1).ok === false, 'jeda: kirim rumus dan Mustahil ditolak saat dijeda');
+  g4.resume();
+
+  // di luar game: tidak bisa dijeda; game baru dan stop mereset
+  var g5 = new G.Game();
+  ok(g5.pause() === false, 'jeda: tidak bisa saat belum ada game');
+  var t6 = mk({ seats: [B('A', 'honest'), B('B', 'honest'), H('X')] }, 35, true);
+  t6.g.pause(); t6.g.newGame({ seats: [B('A', 'honest'), B('B', 'honest'), H('X')] });
+  ok(t6.g.paused === false, 'jeda: game baru mereset jeda');
+  t6.g.pause(); t6.g.stop();
+  ok(t6.g.paused === false && t6.g.pause() === false, 'jeda: berhenti mereset jeda, dan tidak bisa dijeda saat idle');
+})();
+
 console.log(pass + ' lulus, ' + failN + ' gagal');
 process.exit(failN ? 1 : 0);
