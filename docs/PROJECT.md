@@ -6,7 +6,7 @@ This file is the single place to learn what Mathfia is, how it is built, what ha
 |---|---|
 | `README.md` | Install, run, server settings, limits, tests (English) |
 | `RULES.md` | Game rules (English). Indonesian: `RULES.id.md` |
-| `ONLINE_PLAN.md` | Original design decisions for online play (Indonesian, historical) |
+| `archive/ONLINE_PLAN.md` | Original design decisions for online play (Indonesian, historical). `archive/` also holds the first design reference. |
 | `docs/DEPLOY.md` | Deploy steps for Render |
 | `docs/PLAN_NEXT.md` | Planned features: Impossible button, race mode, casual and ranked, accounts, ladder |
 

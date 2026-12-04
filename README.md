@@ -117,9 +117,11 @@ That makes the server reachable by every device on the network, so only do it on
 |-- docs/DEPLOY.md           Step-by-step deploy guide (Render)
 |-- render.yaml              Render Blueprint
 |-- .github/                 CI workflow, Dependabot, pull request template
-|-- RULES.md                 Rules (English)
-|-- ONLINE_PLAN.md           Design decisions for online play (Indonesian)
-`-- game24-ui-swiss.html     First design reference (not used by the game)
+|-- RULES.md                 Rules (English). Indonesian: RULES.id.md
+|-- docs/PLAN_NEXT.md        Planned features
+`-- archive/                 Old files kept for history, not used by the game
+    |-- ONLINE_PLAN.md       Original design decisions for online play (Indonesian)
+    `-- game24-ui-swiss.html First design reference
 ```
 
 Script order in `index.html` matters, because each file uses the ones before it:
@@ -360,4 +362,4 @@ Notes:
 - [ ] First public deploy
 - [ ] New logo
 - [ ] Optional: start the countdown only after someone flips their switch
-- [ ] Accounts, ranked play, leaderboard (see `ONLINE_PLAN.md`)
+- [ ] Accounts, ranked play, leaderboard (see `docs/PLAN_NEXT.md`)
