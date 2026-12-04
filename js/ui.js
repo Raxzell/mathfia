@@ -326,7 +326,7 @@
   // ---------- kartu ----------
   function cardFace(c) {
     var s = Cards.SYMBOL[c.suit];
-    var val = c.rank === 'A' ? '1 / 11' : (c.rank === 'J' || c.rank === 'Q' || c.rank === 'K') ? '= 10' : '';
+    var val = c.rank === 'A' ? T('aceVal') : (c.rank === 'J' || c.rank === 'Q' || c.rank === 'K') ? '= 10' : '';
     return '<div class="face front' + (Cards.isRed(c) ? ' red' : '') + '">' +
       '<div class="corner"><b>' + c.rank + '</b><span>' + s + '</span></div>' +
       '<div class="pip">' + s + '</div>' +
@@ -1267,7 +1267,7 @@
     var me = curChar(), o = soloChars(4, 3);
     if (i === 0) {
       return '<div class="tut-cards">' + tutCard('6', 'H') + tutCard('6', 'S') + tutCard('2', 'D') + tutCard('2', 'C') + '</div>' +
-        '<div class="tut-eq">6 × 2 + 6 × 2 = <b>24</b></div><div class="tut-note">A = 1 / 11 · J Q K = 10</div>';
+        '<div class="tut-eq">6 × 2 + 6 × 2 = <b>24</b></div><div class="tut-note">A = ' + T('aceVal') + ' · J Q K = 10</div>';
     }
     if (i === 1) {
       return '<div class="tut-row">' + tutChar(me, ' hop') +
