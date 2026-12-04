@@ -4,8 +4,7 @@
   var ctx = null;
   var store = (function () { try { return globalThis.localStorage; } catch (e) { return null; } })();
   // Efek suara: g24_mute ('1' = mati, kunci lama tetap dipakai) dan g24_sfxvol (0 sampai 100).
-  // Musik: g24_musicmute ('1' = mati) dan g24_musicvol (0 sampai 100). Musiknya belum ada,
-  // tapi pengaturannya sudah jalan: pemutar musik nanti cukup memakai Sound.musicGain().
+  // Musik: g24_musicmute ('1' = mati) dan g24_musicvol (0 sampai 100). Pemutarnya ada di bawah.
   var muted = store ? store.getItem('g24_mute') === '1' : false;
   var musicMuted = store ? store.getItem('g24_musicmute') === '1' : false;
 
@@ -37,6 +36,105 @@
     } catch (e) { /* tanpa suara */ }
   }
 
+  // ---------- musik latar: dibuat dari nada, tanpa file ----------
+  // Dua nuansa: 'calm' (santai antariksa: menu, lobi, mengamati) dan 'tense' (tegang detektif: menuding
+  // dan membuktikan). Nada dijadwalkan sedikit di depan waktu (lookahead) supaya ketukannya rapi.
+  // Browser baru mengizinkan suara setelah pemain menyentuh layar, jadi musik menunggu sentuhan pertama.
+  var NOTE = function (n) { return 440 * Math.pow(2, (n - 69) / 12); }; // nomor MIDI -> Hz
+  var MOODS = {
+    calm: {
+      step: 0.42, len: 32, level: 0.5,
+      // Am, F, C, G. Tiap akor 8 langkah.
+      chords: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]],
+      play: function (i, t, out) {
+        var ch = this.chords[Math.floor(i / 8) % 4], k = i % 8;
+        if (k === 0) {
+          ch.forEach(function (n) { voice(NOTE(n), t, 3.3, 'sine', 0.035, out, 0.6); });
+          voice(NOTE(ch[0] - 12), t, 3.3, 'triangle', 0.06, out, 0.3);
+        }
+        var arp = [0, 1, 2, 1, 2, 0, 1, 2];
+        if (k % 2 === 0 || k === 5) voice(NOTE(ch[arp[k]] + 12), t, 1.4, 'sine', 0.028, out, 0.02);
+        if (k === 7 && Math.floor(i / 8) % 2 === 1) voice(NOTE(ch[2] + 24), t, 1.8, 'sine', 0.012, out, 0.02);
+      }
+    },
+    tense: {
+      step: 0.15, len: 32, level: 0.55,
+      play: function (i, t, out) {
+        var k = i % 16, bar = Math.floor(i / 16) % 2;
+        var root = bar ? 41 : 40; // E lalu F: naik setengah nada, terasa menekan
+        if (k === 0 || k === 3 || k === 6 || k === 10) voice(NOTE(root - 12), t, 0.24, 'triangle', 0.13, out, 0.005);
+        if (k === 8) voice(NOTE(root - 5), t, 0.3, 'triangle', 0.08, out, 0.005);
+        if (k % 4 === 2) voice(2400, t, 0.03, 'square', 0.006, out, 0.001);
+        if (k === 12) voice(NOTE(root + 24), t, 0.14, 'square', 0.014, out, 0.005);
+        if (k === 14) voice(NOTE(root + 23), t, 0.14, 'square', 0.012, out, 0.005);
+        if (k === 0) voice(NOTE(root + 12), t, 2.3, 'sawtooth', 0.007, out, 0.4);
+      }
+    }
+  };
+  var music = { want: null, cur: null, bus: null, out: null, n: 0, next: 0, timer: null, unlocked: false };
+
+  function audio() {
+    try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ctx = null; }
+    return ctx;
+  }
+  function voice(freq, t, dur, type, vol, out, attack) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + (attack || 0.01));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(out);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+  function busLevel() { return musicGain() * 0.9; }
+  function musicGain() { return musicMuted ? 0 : musicVol / 100; }
+  function stopTimer() { if (music.timer) { clearInterval(music.timer); music.timer = null; } }
+  function fadeOut(node) {
+    if (!node) return;
+    var t = ctx.currentTime;
+    node.gain.cancelScheduledValues(t); node.gain.setValueAtTime(node.gain.value, t);
+    node.gain.linearRampToValueAtTime(0.0001, t + 0.8);
+    setTimeout(function () { try { node.disconnect(); } catch (e) { /* sudah lepas */ } }, 1000);
+  }
+  function schedule() {
+    var m = MOODS[music.cur];
+    if (!m || !ctx) return;
+    while (music.next < ctx.currentTime + 0.25) {
+      m.play(music.n, music.next, music.out);
+      music.n = (music.n + 1) % m.len;
+      music.next += m.step;
+    }
+  }
+  /** Samakan yang diputar dengan nuansa yang diminta, volume, mute, dan tab terlihat atau tidak. */
+  function syncMusic() {
+    var hidden = typeof document !== 'undefined' && document.hidden;
+    var target = music.unlocked && !hidden && musicGain() > 0 ? music.want : null;
+    if (!ctx) return;
+    if (music.bus) music.bus.gain.setTargetAtTime(busLevel(), ctx.currentTime, 0.1);
+    if (target === music.cur) return;
+    fadeOut(music.out); music.out = null; stopTimer();
+    music.cur = target;
+    if (!target) return;
+    if (!music.bus) { music.bus = ctx.createGain(); music.bus.gain.value = busLevel(); music.bus.connect(ctx.destination); }
+    var m = MOODS[target], g = ctx.createGain(), t = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(m.level, t + 1.2);
+    g.connect(music.bus);
+    music.out = g; music.n = 0; music.next = t + 0.1;
+    schedule();
+    music.timer = setInterval(schedule, 60);
+  }
+  function unlock() {
+    if (music.unlocked || !audio()) return;
+    music.unlocked = true;
+    if (ctx.state === 'suspended') ctx.resume();
+    syncMusic();
+  }
+  if (typeof document !== 'undefined') {
+    ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, unlock, { capture: true, passive: true }); });
+    document.addEventListener('visibilitychange', syncMusic);
+  }
+  musicListeners.push(syncMusic);
+
   G.Sound = {
     get muted() { return muted; },
     toggle: function () { muted = !muted; save('g24_mute', muted ? '1' : '0'); return muted; },
@@ -50,6 +148,10 @@
     // Volume musik yang berlaku, 0 sampai 1 (0 kalau dimatikan). Pemutar musik membaca ini.
     musicGain: function () { return musicMuted ? 0 : musicVol / 100; },
     onMusicChange: function (fn) { musicListeners.push(fn); },
+    // Pilih nuansa: 'calm', 'tense', atau null (diam). Aman dipanggil sering; hanya berubah kalau beda.
+    setMood: function (mood) { mood = MOODS[mood] ? mood : null; if (mood === music.want) return; music.want = mood; syncMusic(); },
+    get mood() { return music.want; },
+    get playing() { return music.cur; },
     click: function () { beep(700, 0.05, 'square', 0.03); },
     on: function () { beep(420, 0.14, 'triangle', 0.07, 880); },
     off: function () { beep(520, 0.14, 'triangle', 0.05, 200); },

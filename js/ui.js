@@ -433,7 +433,7 @@
       else { h = '<b>' + T('botPicking', { n: esc(nm(game.accuser)) }) + '</b>'; info = true; }
     } else if (ph === 'prove') {
       if (game.accused === game.you) h = '<b>' + T('accusedYou', { a: esc(nm(game.accuser)) }) + '</b><span>' + T('accusedYouHint') + '</span>';
-      else h = '<b>' + T('botAccused', { a: esc(nm(game.accuser)), t: esc(nm(game.accused)) }) + '</b><span>' + T('botProving', { t: esc(nm(game.accused)) }) + '</span>';
+      else h = '<b>' + T('botAccused', { a: esc(nm(game.accuser)), t: esc(nm(game.accused)), v: T(game.accuser === game.you ? 'verbAccuse' : 'verbAccuses') }) + '</b><span>' + T('botProving', { t: esc(nm(game.accused)) }) + '</span>';
     }
     b.className = 'banner' + (info ? ' info' : '') + (h ? '' : ' hidden');
     b.innerHTML = h;
@@ -725,7 +725,15 @@
     ui.lastSec = sec;
   }
 
+  /** Musik: santai di menu, lobi, dan saat mengamati. Tegang saat menuding dan membuktikan. */
+  function syncMood() {
+    if (!S.setMood) return;
+    var inGame = !$('game').classList.contains('hidden');
+    S.setMood(inGame && (game.phase === 'pick' || game.phase === 'prove') ? 'tense' : 'calm');
+  }
+
   function renderMeta() {
+    syncMood();
     $('rn').textContent = game.round;
     $('rnTotal').textContent = '/' + game.totalRounds;
     var pl = $('phaseLabel');
@@ -830,6 +838,7 @@
   function showScreen(name) {
     ['menu', 'lobby', 'game', 'final'].forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
     document.body.classList.toggle('in-game', name === 'game'); // latar simbol diredupkan saat main
+    syncMood();
     // Lembar pengaturan menyesuaikan layar: di menu ada pilihan waktu, di game ada ulang dan keluar.
     $('toMenu').classList.toggle('hidden', name === 'menu' || name === 'lobby');
     $('restart').classList.toggle('hidden', name !== 'game' || net.mode !== 'solo');
@@ -962,7 +971,7 @@
     if (!el || a == null || t == null) return;
     el.innerHTML = '<div class="splash-band"><div class="sp-char sp-a">' + avatar(a) + '</div><b>' + T('splashAccuse') + '</b>' +
       '<div class="sp-char sp-t">' + avatar(t) + '</div></div>' +
-      '<div class="splash-sub">' + esc(T('botAccused', { a: nm(a), t: nm(t) })) + '</div>';
+      '<div class="splash-sub">' + esc(T('botAccused', { a: nm(a), t: nm(t), v: T(a === game.you ? 'verbAccuse' : 'verbAccuses') })) + '</div>';
     el.classList.remove('hidden', 'play'); void el.offsetWidth; el.classList.add('play');
     clearTimeout(ui.splashT);
     ui.splashT = setTimeout(function () { el.classList.add('hidden'); el.classList.remove('play'); el.innerHTML = ''; }, 1900);
@@ -990,7 +999,7 @@
     if (type === 'prove' && game.accused === game.you) showMe();
     if (type === 'prove') {
       ui.calc = []; ui.err = null;
-      ui.log = T('botAccused', { a: nm(game.accuser), t: nm(game.accused) });
+      ui.log = T('botAccused', { a: nm(game.accuser), t: nm(game.accused), v: T(game.accuser === game.you ? 'verbAccuse' : 'verbAccuses') });
       bubble(game.accuser, I.pick('quip_accuse'));
       setTimeout(function () { bubble(game.accused, I.pick('quip_accused')); }, 500);
       splashAccuse();

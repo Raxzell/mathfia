@@ -71,7 +71,7 @@ export async function boot(opts = {}) {
   for (let i = 0; i < 100; i++) { try { const r = await fetch(`http://127.0.0.1:${PORT}/json/version`); if (r.ok) break; } catch (e) { /* belum siap */ } await sleep(200); }
 
   const tabs = [];
-  async function openTab(url, w = 1000, h = 1000, mobile = false) {
+  async function openTab(url, w = 1000, h = 1000, mobile = false, dpr = 1) {
     const info = await (await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
     const ws = new WebSocket(info.webSocketDebuggerUrl);
     await new Promise((r) => ws.addEventListener('open', r));
@@ -84,7 +84,7 @@ export async function boot(opts = {}) {
     });
     const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
     await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
-    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: !!mobile });
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: !!mobile });
     await send('Page.reload');
     const tab = {
       errors, csp,

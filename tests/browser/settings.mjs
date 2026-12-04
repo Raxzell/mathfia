@@ -43,6 +43,23 @@ try {
   ok(box, 'lembar pengaturan muat lebar layar 320');
   ok(await M.ev(`document.documentElement.scrollWidth<=window.innerWidth`), 'tanpa gulir menyamping di 320');
   await M.shot('settings-hp');
+  // musik latar: diam sebelum disentuh, santai di menu, berhenti saat dimatikan, tegang bisa dipilih
+  const Q = await openTab(URL, 800, 700);
+  await Q.ev(`localStorage.clear();location.reload()`); await sleep(1500);
+  ok(await Q.ev(`G24.Sound.mood==='calm' && G24.Sound.playing===null`), 'musik: menu minta santai, diam sebelum disentuh');
+  await Q.ev(`document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));document.getElementById('openOpts').click();true`); await sleep(400);
+  ok(await Q.ev(`G24.Sound.playing`) === 'calm', 'musik: setelah sentuhan pertama, santai diputar');
+  await Q.ev(`document.getElementById('musicBtn').click()`); await sleep(200);
+  ok(await Q.ev(`G24.Sound.playing`) === null, 'musik: mute menghentikan musik');
+  await Q.ev(`document.getElementById('musicBtn').click()`); await sleep(200);
+  ok(await Q.ev(`G24.Sound.playing`) === 'calm', 'musik: nyala lagi, santai kembali');
+  await Q.ev(`G24.Sound.setMood('tense')`); await sleep(200);
+  ok(await Q.ev(`G24.Sound.playing`) === 'tense', 'musik: nuansa tegang bisa diputar');
+  await Q.ev(`G24.Sound.setMood('calm')`);
+  await Q.ev(`document.querySelector('#sheet [data-close]') && document.querySelector('#sheet [data-close]').click()`);
+  await Q.ev(`document.getElementById('start').click();document.getElementById('soloGo').click();document.getElementById('soloGo').click();true`);
+  ok(await Q.wait(`!document.getElementById('game').classList.contains('hidden')`) && await Q.ev(`G24.Sound.mood`) === 'calm', 'musik: fase mengamati tetap santai');
+  ok(Q.errors.length === 0, 'musik: tanpa error JS ' + JSON.stringify(Q.errors));
   console.log('errors:', JSON.stringify(A.errors), JSON.stringify(M.errors));
   console.log(pass + ' lulus, ' + fail + ' gagal');
 } finally { kill(); }

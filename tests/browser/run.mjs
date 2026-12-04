@@ -38,7 +38,7 @@ for (const f of files) {
   if (failed) {
     bad++;
     console.log(r.file.replace(/\.mjs$/, '').padEnd(18) + String(r.pass).padStart(7) + String(r.fail).padStart(7) + String(r.secs).padStart(7) + '   <-- GAGAL');
-    console.log(r.out.split('\n').filter((l) => /FAIL|Error|error/.test(l)).slice(0, 12).map((l) => '    ' + l.slice(0, 200)).join('\n'));
+    console.log(r.out.split('\n').filter((l) => /FAIL|ERROR|error/i.test(l)).slice(0, 12).map((l) => '    ' + l.slice(0, 200)).join('\n'));
   } else {
     console.log(r.file.replace(/\.mjs$/, '').padEnd(18) + String(r.pass).padStart(7) + String(r.fail).padStart(7) + String(r.secs).padStart(7));
   }
