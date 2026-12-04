@@ -326,7 +326,7 @@
   // ---------- kartu ----------
   function cardFace(c) {
     var s = Cards.SYMBOL[c.suit];
-    var val = c.rank === 'A' ? '1 / 11' : (c.rank === 'J' || c.rank === 'Q' || c.rank === 'K') ? '= 10' : '';
+    var val = c.rank === 'A' ? T('aceVal') : (c.rank === 'J' || c.rank === 'Q' || c.rank === 'K') ? '= 10' : '';
     return '<div class="face front' + (Cards.isRed(c) ? ' red' : '') + '">' +
       '<div class="corner"><b>' + c.rank + '</b><span>' + s + '</span></div>' +
       '<div class="pip">' + s + '</div>' +
@@ -751,12 +751,30 @@
     S.setMood(inGame && (game.phase === 'pick' || game.phase === 'prove') ? 'tense' : 'calm');
   }
 
+  /**
+   * Jeda (hanya solo). Game berhenti selama lembar atau pengaturan terbuka, dan selama tab tidak dilihat.
+   * Online tidak bisa dijeda karena pemain lain terus main. Kartu ditutup saat jeda (kelas body.paused),
+   * supaya tidak bisa menjeda lalu berpikir tanpa batas waktu.
+   */
+  function syncPause() {
+    if (net.mode !== 'solo') { if (document.body.classList.contains('paused')) document.body.classList.remove('paused'); return; }
+    var want = game.players.length > 0 && !$('game').classList.contains('hidden') &&
+      (document.hidden || ui.sheet || !$('optsOverlay').classList.contains('hidden') || !$('overlay').classList.contains('hidden'));
+    var now = !!net.game.paused;
+    if (now === want) { if (document.body.classList.contains('paused') !== now) document.body.classList.toggle('paused', now); return; }
+    if (want) net.pause(); else net.resume();
+    document.body.classList.toggle('paused', !!net.game.paused);
+    renderMeta();
+    renderTimer();
+  }
+  document.addEventListener('visibilitychange', syncPause);
+
   function renderMeta() {
     syncMood();
     $('rn').textContent = game.round;
     $('rnTotal').textContent = '/' + game.totalRounds;
     var pl = $('phaseLabel');
-    pl.textContent = T('phase_' + game.phase);
+    pl.textContent = net.mode === 'solo' && net.game.paused ? T('paused') : T('phase_' + game.phase);
     pl.className = 'phase' + (game.phase === 'pick' || game.phase === 'prove' ? ' hot' : '');
     $('log').textContent = ui.log;
   }
@@ -1267,7 +1285,7 @@
     var me = curChar(), o = soloChars(4, 3);
     if (i === 0) {
       return '<div class="tut-cards">' + tutCard('6', 'H') + tutCard('6', 'S') + tutCard('2', 'D') + tutCard('2', 'C') + '</div>' +
-        '<div class="tut-eq">6 × 2 + 6 × 2 = <b>24</b></div><div class="tut-note">A = 1 / 11 · J Q K = 10</div>';
+        '<div class="tut-eq">6 × 2 + 6 × 2 = <b>24</b></div><div class="tut-note">A = ' + T('aceVal') + ' · J Q K = 10</div>';
     }
     if (i === 1) {
       return '<div class="tut-row">' + tutChar(me, ' hop') +
@@ -1759,6 +1777,7 @@
   if (inv) $('joinCode').focus();
   if (served) tryResume(inv ? inv[1].toUpperCase() : '');
   setInterval(function () {
+    syncPause();
     net.tick();
     var ph = game.phase;
     if (ph !== 'idle' && ph !== 'lobby' && ph !== 'end') renderTimer();

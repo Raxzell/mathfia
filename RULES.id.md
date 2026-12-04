@@ -169,6 +169,12 @@ Kartu tetap harus diketuk atau diklik.
 
 ---
 
+## Jeda (hanya solo)
+
+Di mode solo, game berhenti selama lembar Pengaturan atau lembar lain terbuka, dan selama tab browser tidak dilihat. Semua jam dan bot ikut berhenti. Kartu dan kalkulator ditutup saat dijeda, jadi menjeda tidak memberi waktu berpikir tambahan. Game online tidak bisa dijeda, karena pemain lain terus main.
+
+---
+
 ## Tips
 
 - Lampu bot yang cepat menyala belum tentu jujur.

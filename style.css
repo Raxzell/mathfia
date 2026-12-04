@@ -1171,3 +1171,12 @@ html { scrollbar-color: #2d3566 #0a0d1f; }
 .opts-vol .opts-l { grid-column: 1; grid-row: 1; }
 .opts-vol .opts-row .btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 .opts-vol .vol { grid-column: 1; grid-row: 2; padding: 6px 0 0; }
+
+/* Teks "1 atau 11" di kartu As lebih panjang dari "1 / 11". Rata kiri di pojok kiri bawah supaya tidak menimpa angka dan simbol di pojok kanan bawah. */
+.val { left: 6px; right: auto; text-align: left; white-space: nowrap; }
+@media (max-width: 400px) { .val { font-size: .62rem; left: 5px; } }
+@media (max-width: 340px) { .val { font-size: .54rem; left: 4px; } }
+
+/* Solo dijeda: kartu dan kalkulator ditutup (tempatnya tetap, supaya tidak ada yang bergeser), jadi tidak bisa menjeda untuk berpikir. */
+body.paused #cards, body.paused #me .sub, body.paused #deckInfo { visibility: hidden; }
+body.paused #phaseLabel { color: var(--lamp); }
