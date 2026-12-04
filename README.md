@@ -222,9 +222,10 @@ Client to server (all use acknowledgements):
 | `char` | character number 0 to 8 (lobby only) |
 | `settings` | host only, lobby only: `speed`, `decks`, `seats`, `bots`, `leaveMode`, `listed` |
 | `start` | host only |
-| `toggle` | `true` or `false` |
+| `toggle` | `true` or `false`, or `'answer'`, `'impossible'`, `'off'`. Impossible lights the lamp like answer; other players never see which one. |
 | `pick` | player id to accuse |
 | `submit` | formula tokens |
+| `impossible` | accused only, proof phase: say the hand cannot make 24 instead of sending a formula |
 | `emote` | emote number 0 to 3 |
 
 Server to client: `state` (a snapshot), `event` (small notices such as `emote`, `toggle`, `round`), `fail`.

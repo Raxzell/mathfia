@@ -40,6 +40,7 @@
     close: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
     gear: icon('<circle cx="12" cy="12" r="2.8"/><circle cx="12" cy="12" r="6.6"/><path stroke-width="3.4" d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5"/>'),
     menu: icon('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+    noentry: icon('<circle cx="12" cy="12" r="9"/><path d="M5.6 18.4L18.4 5.6"/>'),
     smile: icon('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5q3.5 3 7 0"/><path d="M9 9.5v.5M15 9.5v.5"/>'),
     share: icon('<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>'),
     copy: icon('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
@@ -392,6 +393,7 @@
     h += '</div><div class="act">' +
       '<button class="btn" id="undo">' + T('undo') + '</button>' +
       '<button class="btn" id="clr">' + T('clear') + '</button>' +
+      '<button class="btn imp' + (game.players[game.you].claim === 'impossible' ? ' hot' : '') + '" id="declImp">' + T('declImp') + '</button>' +
       '<button class="btn pri" id="sub"' + (full && pv.ok ? '' : ' disabled') + '>' + T('submit') + '</button></div>' +
       '<div class="err">' + (ui.err ? esc(T('err_' + ui.err)) : '') + '</div>';
     return h;
@@ -399,7 +401,7 @@
 
   function renderMe() {
     var me = game.players[game.you], ph = game.phase, h = '';
-    var canToggle = ph === 'observe';
+    var canToggle = ph === 'observe', imp = me.claim === 'impossible';
     // Tombol emote ada di baris nama (hanya online). Empat pilihannya muncul melayang di atas panel saat tombol ditekan,
     // jadi tidak menambah tinggi panel.
     var emoteHtml = '';
@@ -415,9 +417,13 @@
     h += '<div class="me-row"><div class="me-id"><div class="ava">' + avatar(game.you) + '</div><div>' +
       '<div class="name">' + T('you') + '</div>' +
       '<div class="pen" id="penwMe"><b>' + me.penalty + '</b><em>' + T('penalty') + '</em></div></div>' + emoteHtml + '</div>' +
+      '<div class="me-ctrl">' +
       '<button class="sw' + (me.on ? ' is-on' : '') + '" role="switch" aria-checked="' + me.on + '" id="sw"' + (canToggle ? '' : ' disabled') + '>' +
       '<span class="track"><span class="knob"></span></span>' +
-      '<span class="sw-txt"><b>' + T(me.on ? 'meOn' : 'meOff') + '</b><small>' + T(canToggle ? 'meHint' : 'meLocked') + '</small></span></button></div>';
+      '<span class="sw-txt"><b>' + T(imp ? 'meImp' : me.on ? 'meOn' : 'meOff') + '</b><small>' + T(!canToggle ? 'meLocked' : imp ? 'meImpHint' : 'meHint') + '</small></span></button>' +
+      // Mustahil juga menyalakan lampu. Lawan hanya melihat lampu, jadi tidak tahu bedanya.
+      '<button class="imp-btn' + (imp ? ' is-on' : '') + '" id="impBtn" aria-pressed="' + imp + '" title="' + T('impBtnTip') + '"' + (canToggle ? '' : ' disabled') + '>' +
+      ICON.noentry + '<span>' + T('impBtn') + '</span></button></div></div>';
     if (humanProving()) h += '<div class="sub">' + renderCalc() + '</div>';
     var el = $('me');
     el.innerHTML = h;
@@ -432,7 +438,7 @@
       if (game.accuser === game.you) h = '<b>' + T('pickTitle') + '</b><span>' + T('pickHint') + '</span>';
       else { h = '<b>' + T('botPicking', { n: esc(nm(game.accuser)) }) + '</b>'; info = true; }
     } else if (ph === 'prove') {
-      if (game.accused === game.you) h = '<b>' + T('accusedYou', { a: esc(nm(game.accuser)) }) + '</b><span>' + T('accusedYouHint') + '</span>';
+      if (game.accused === game.you) h = '<b>' + T('accusedYou', { a: esc(nm(game.accuser)) }) + '</b><span>' + T(game.players[game.you].claim === 'impossible' ? 'accusedImpHint' : 'accusedYouHint') + '</span>';
       else h = '<b>' + T('botAccused', { a: esc(nm(game.accuser)), t: esc(nm(game.accused)), v: T(game.accuser === game.you ? 'verbAccuse' : 'verbAccuses') }) + '</b><span>' + T('botProving', { t: esc(nm(game.accused)) }) + '</span>';
     }
     b.className = 'banner' + (info ? ' info' : '') + (h ? '' : ' hidden');
@@ -454,15 +460,24 @@
       var a = esc(nm(r.accuser)), t = esc(nm(r.accused));
       // Kata kerja ikut orangnya: Inggris "You take" tapi "Bot A takes".
       var verbA = T(r.accuser === game.you ? 'verbTake' : 'verbTakes'), verbT = T(r.accused === game.you ? 'verbTake' : 'verbTakes');
-      if (r.success) { stamp = 'st_proven'; scls = ' proven'; text = T('resProven', { t: t, a: a, k: verbA }); big = esc(r.expr) + ' = 24'; }
+      if (r.reason === 'impossible') { stamp = 'st_impossible'; scls = ' proven'; text = T('resImpossible', { t: t, a: a, k: verbA, w: T(r.accused === game.you ? 'verbWere' : 'verbWas') }); }
+      else if (r.reason === 'notimpossible') { stamp = 'st_notimp'; text = T('resNotImp', { t: t, k: verbT }); }
+      else if (r.reason === 'pretend') { stamp = 'st_pretend'; scls = ' neutral'; text = T('resPretend', { t: t }); }
+      else if (r.success) { stamp = 'st_proven'; scls = ' proven'; text = T('resProven', { t: t, a: a, k: verbA }); big = esc(r.expr) + ' = 24'; }
       else if (r.reason === 'wrong') { stamp = 'st_wrong'; text = T('resWrong', { t: t, v: esc(r.value), k: verbT }); big = esc(r.expr) + ' = ' + esc(r.value); }
       else if (r.reason === 'timeout') { stamp = 'st_timeout'; text = T('resTimeout', { t: t, k: verbT }); }
       else { stamp = 'st_bluff'; text = T('resBluff', { t: t, k: verbT }); }
     } else if (r.kind === 'pass') { stamp = 'st_pass'; scls = ' neutral'; text = T('resPass'); }
+    else if (r.kind === 'impsplit') { stamp = 'st_impsplit'; text = T('resImpSplit'); }
     else { stamp = 'st_split'; text = T('resSplit'); }
 
     var gains = r.gains.map(function (g) { return '<span>' + esc(nm(g.pid)) + ' +' + g.k + '</span>'; });
-    if (r.kind === 'split' && r.discarded) gains.push('<span>' + T('discarded', { k: r.discarded }) + '</span>');
+    if ((r.kind === 'split' || r.kind === 'impsplit') && r.discarded) gains.push('<span>' + T('discarded', { k: r.discarded }) + '</span>');
+    // Setelah ronde, pilihan asli terbuka: siapa yang bilang mustahil, dan siapa yang pura-pura tahu.
+    var said = (r.claims || []).filter(function (c) { return c.claim === 'impossible'; }).map(function (c) { return esc(nm(c.pid)); });
+    var taunts = (r.taunts || []).filter(function (p) { return r.reason !== 'pretend' || p !== r.accused; }).map(function (p) { return esc(nm(p)); });
+    if (said.length) text += '<span class="claims">' + T('claimsLine', { n: said.join(', ') }) + '</span>';
+    if (taunts.length) text += '<span class="taunt">' + T('tauntLine', { n: taunts.join(', ') }) + '</span>';
     var sol = '';
     if (!(r.kind === 'proof' && r.success)) {
       sol = '<div class="sol">' + (r.solution ? esc(T('solution', { e: Parser.pretty(r.solution.expr) })) : T('impossible')) + '</div>';
@@ -1658,7 +1673,10 @@
       S.click(); closeOpts(); ui.onlineOpen = net.mode === 'online'; ui.onlineView = 'hub';
       ui.menuMsg = ''; ui.lobbyMsg = ''; ui.reconnecting = false; clearSession(); net.leave(); setRoomUrl(''); renderNet(); pollRooms(); window.scrollTo(0, 0); return;
     }
-    if (b.id === 'sw') { var me = game.players[game.you]; S[me.on ? 'off' : 'on'](); net.toggle(!me.on); return; }
+    // Saklar: mati -> bisa jawab, menyala (bisa jawab atau mustahil) -> mati.
+    if (b.id === 'sw') { var me = game.players[game.you]; S[me.on ? 'off' : 'on'](); net.toggle(me.on ? 'off' : 'answer'); return; }
+    // Mustahil: mati atau bisa jawab -> mustahil, mustahil -> mati.
+    if (b.id === 'impBtn') { var mi = game.players[game.you], wasImp = mi.claim === 'impossible'; S[wasImp ? 'off' : 'on'](); net.toggle(wasImp ? 'off' : 'impossible'); return; }
     if (b.id === 'next') { S.click(); net.next(); return; }
     if (b.hasAttribute('data-pick')) { S.click(); net.pick(+b.getAttribute('data-pick')); return; }
     if (!humanProving()) return;
@@ -1670,6 +1688,11 @@
     }
     if (b.id === 'undo') { ui.calc.pop(); ui.err = null; renderAll(); return; }
     if (b.id === 'clr') { ui.calc = []; ui.err = null; renderAll(); return; }
+    if (b.id === 'declImp') {
+      S.click();
+      net.impossible(function (r) { if (r && !r.ok) { ui.err = r.error === 'phase' ? null : 'server'; renderAll(); } });
+      return;
+    }
     if (b.id === 'sub') {
       net.submit(ui.calc, function (r) {
         if (!r.ok) { ui.err = r.error; renderAll(); }
@@ -1706,6 +1729,8 @@
       else if (k === 'Enter') { e.preventDefault(); var s = $('sub'); if (s && !s.disabled) s.click(); }
     } else if (e.key === ' ' && game.phase === 'observe' && document.activeElement === document.body) {
       e.preventDefault(); $('sw') && $('sw').click();
+    } else if ((e.key === 'm' || e.key === 'M') && game.phase === 'observe' && document.activeElement === document.body) {
+      e.preventDefault(); $('impBtn') && $('impBtn').click();
     }
   });
 

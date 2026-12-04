@@ -107,6 +107,39 @@ Kalau tidak ada yang berhasil membuktikan, game menunjukkan satu contoh solusi. 
 
 ---
 
+## Tombol Mustahil
+
+Di samping saklar ada tombol **Mustahil**. Tekan kalau kamu yakin keempat kartu tidak bisa jadi 24.
+
+- Mustahil juga menyalakan lampumu. Pemain lain melihat lampu menyala dan tidak tahu bedanya dengan Bisa jawab.
+- Mustahil dihitung menyala untuk mengunci ronde dan menentukan penuding.
+- Selama fase mengamati, kamu boleh pindah antara Bisa jawab, Mustahil, dan mati kapan saja.
+- Setelah ronde selesai, semua orang melihat siapa yang bilang Mustahil.
+
+### Waktu habis
+
+| Kartu | Pilihanmu | Hasil |
+|---|---|---|
+| Mustahil | Mustahil | Aman |
+| Mustahil | Bisa jawab | Aman, tapi hasil ronde menyebutmu pura-pura tahu |
+| Mustahil | Mati, dan ada yang bilang Mustahil | Tiap pemain yang masih mati dapat 1 kartu |
+| Mustahil | Mati, dan tidak ada yang bilang Mustahil | Pembagian biasa, seperti di atas |
+| Ada jawaban | Mustahil (salah) | Dihitung seperti mati dalam pembagian |
+
+### Dituding
+
+Di fase membuktikan, yang dituding boleh menekan **Mustahil** sebagai ganti rumus. Kalau tadi memilih Mustahil lalu waktu habis, tetap dihitung Mustahil.
+
+| Yang dituding bilang | Kartu | Siapa ambil 4 kartu |
+|---|---|---|
+| Mustahil | Mustahil | **Penuding** |
+| Mustahil | Ada jawaban | **Yang dituding** |
+| Rumus, atau diam | Mustahil | Tidak ada. 4 kartu dibuang, dan yang dituding disebut pura-pura tahu. |
+
+Lampu yang menyala tanpa jawaban dan tidak ketahuan adalah inti game, jadi tidak dihukum di kartu mustahil.
+
+---
+
 ## Akhir permainan
 
 Setelah ronde 13, papan skor menampilkan kartu penalti tiap pemain.

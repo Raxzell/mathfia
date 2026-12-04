@@ -107,6 +107,39 @@ If nobody proved it, the game shows one example solution. If the hand is impossi
 
 ---
 
+## The Impossible button
+
+Next to your switch there is an **Impossible** button. Press it when you are sure the four cards cannot make 24.
+
+- Impossible also lights your lamp. Other players see a lit lamp and cannot tell Impossible from Can answer.
+- Impossible counts as lit for locking the round and for who accuses.
+- You can switch between Can answer, Impossible and off at any time during the observe phase.
+- After the round, everyone sees who said Impossible.
+
+### Time runs out
+
+| Hand | Your choice | Result |
+|---|---|---|
+| Impossible | Impossible | Safe |
+| Impossible | Can answer | Safe, but the result calls you a pretender |
+| Impossible | Off, and someone said Impossible | 1 card each for every player still off |
+| Impossible | Off, and nobody said Impossible | Normal split, as above |
+| Has an answer | Impossible (wrong) | Counts as off in the split |
+
+### Accused
+
+In the proof phase the accused can press **Impossible** instead of building a formula. If the accused chose Impossible earlier and time runs out, it still counts as Impossible.
+
+| The accused says | Hand | Who takes 4 cards |
+|---|---|---|
+| Impossible | Impossible | **The accuser** |
+| Impossible | Has an answer | **The accused** |
+| A formula, or nothing | Impossible | Nobody. 4 cards are discarded and the accused is called a pretender. |
+
+A lamp that lit up without an answer and was never caught is the heart of the game, so it is not punished on an impossible hand.
+
+---
+
 ## End of the game
 
 After round 13, the scoreboard shows each player's penalty cards.

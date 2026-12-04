@@ -1,13 +1,13 @@
 # Mathfia: plan for the next features
 
-Status: planning only. Nothing here is built yet. Written 2026-12-04 after the beta went live.
+Status: item 1 (Impossible button) is built, on branch `impossible-button`. The rest is planning only. Written 2026-12-04 after the beta went live.
 Language: English, like the other docs. Names marked "working name" are not final.
 
 ## Order of work
 
 | # | Item | Needs accounts | Size |
 |---|---|---|---|
-| 1 | Impossible button in Classic mode | No | Medium |
+| 1 | Impossible button in Classic mode (built) | No | Medium |
 | 2 | Second mode (race, working name "Blitz") | No | Large |
 | 3 | Casual vs Ranked split, local statistics | No | Small |
 | 4 | Accounts | Yes (database + login) | Large |

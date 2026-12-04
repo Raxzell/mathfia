@@ -433,6 +433,29 @@ function sink() { return logger(); }
   ok(m3.count() === 0, 'mgr: lewat 60 detik, room dihapus');
 })();
 
+// Tombol Mustahil lewat room: pilihan tersembunyi dari lawan, dan bisa diumumkan saat dituding.
+(function () {
+  var t = mk({ seed: 9, observeMs: 20000 }), room = t.room;
+  var p = twoHumans(t);
+  room.startBy('a');
+  var g = room.game;
+  g.cards = [{ rank: '2', suit: 'S' }, { rank: '2', suit: 'H' }, { rank: '2', suit: 'D' }, { rank: '2', suit: 'C' }];
+  g.solution = null;
+  ok(room.action('a', 'toggle', 'impossible').ok === true && g.players[0].claim === 'impossible', 'mustahil: room menerima toggle impossible');
+  ok(room.action('a', 'toggle', 'maybe').error === 'bad', 'mustahil: nilai asing ditolak');
+  var sb = p.b.last('state'), sa = p.a.last('state');
+  ok(sb.players[0].on === true && !('claim' in sb.players[0]) && sb.json === undefined, 'mustahil: lawan hanya melihat lampu menyala');
+  ok(p.b.log.every(function (x) { return x.json.indexOf('impossible') < 0; }), 'mustahil: kata impossible tidak pernah sampai ke lawan');
+  ok(sa.players[0].claim === 'impossible', 'mustahil: pemilik melihat pilihannya sendiri');
+  ok(room.action('b', 'impossible').error === 'phase', 'mustahil: umumkan di luar fase membuktikan ditolak');
+  // 2 pemain: satu menyala, ronde terkunci, b menuding a
+  ok(g.phase === 'pick' && g.accuser === 1, 'mustahil: 1 menyala 1 mati, ronde terkunci');
+  room.action('b', 'pick', 0);
+  ok(room.action('b', 'impossible').error === 'phase', 'mustahil: bukan yang dituding ditolak');
+  ok(room.action('a', 'impossible').ok === true && g.result.reason === 'impossible' && g.players[1].penalty === 4, 'mustahil: diumumkan benar, penuding +4');
+  ok(p.b.last('state').result.claims.some(function (c) { return c.pid === 0 && c.claim === 'impossible'; }), 'mustahil: setelah ronde, pilihan asli terlihat lawan');
+})();
+
 // ---------------------------------------------------------------
 // 2. Lewat Socket.IO sungguhan (127.0.0.1, port acak)
 // ---------------------------------------------------------------

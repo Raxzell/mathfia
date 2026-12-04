@@ -313,8 +313,13 @@ R.action = function (id, type, payload) {
   var g = this.game, pid = this.pidOf(h);
   try {
     if (type === 'toggle') {
-      if (typeof payload !== 'boolean') return { ok: false, error: 'bad' };
+      // true / false (cara lama), atau 'answer' | 'impossible' | 'off'.
+      if (typeof payload !== 'boolean' && payload !== 'answer' && payload !== 'impossible' && payload !== 'off') return { ok: false, error: 'bad' };
       return { ok: g.setOn(pid, payload) };
+    }
+    if (type === 'impossible') {
+      // Yang dituding bilang kartu ini mustahil.
+      return g.declareImpossible(pid);
     }
     if (type === 'pick') {
       if (!Number.isInteger(payload)) return { ok: false, error: 'bad' };

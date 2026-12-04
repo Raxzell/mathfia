@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Penghubung antara layar (ui.js) dan sumber game.
  * Dua jenis sesi dengan antarmuka yang sama:
  *   Session.solo()    -> mesin game lokal di browser
@@ -7,7 +7,7 @@
  * Antarmuka:
  *   s.view                  data layar (bentuknya sama dengan snapshotFor, plus remaining())
  *   s.on(fn)                fn(type, data). 'change' = view sudah diperbarui, gambar ulang.
- *   s.toggle(bool)  s.pick(tid)  s.submit(tokens, cb)  s.tick()
+ *   s.toggle(bool | 'answer' | 'impossible' | 'off')  s.pick(tid)  s.submit(tokens, cb)  s.impossible(cb)  s.tick()
  * Kejadian (toggle, round, pick, ...) ditahan sampai state berikutnya tiba,
  * supaya saat handler jalan, view sudah yang terbaru.
  */
@@ -78,6 +78,7 @@
     this.game.newGame({ botLevel: this.botLevel });
   };
   S.toggle = function (val) { this.game.setOn(G.Game.HUMAN, val); };
+  S.impossible = function (cb) { var r = this.game.declareImpossible(G.Game.HUMAN); if (cb) cb(r); };
   S.pick = function (tid) { this.game.accuse(G.Game.HUMAN, tid); };
   S.submit = function (tokens, cb) {
     var r = this.game.submit(G.Game.HUMAN, tokens);
@@ -228,7 +229,12 @@
   };
 
   function ackOr(cb) { return function (r) { if (cb) cb(r || { ok: false, error: 'server' }); }; }
-  O.toggle = function (val) { if (this.socket) this.socket.emit('toggle', !!val, function () {}); };
+  // val: true / false, atau 'answer' | 'impossible' | 'off'.
+  O.toggle = function (val) { if (this.socket) this.socket.emit('toggle', typeof val === 'string' ? val : !!val, function () {}); };
+  O.impossible = function (cb) {
+    if (!this.socket) return cb && cb({ ok: false, error: 'server' });
+    this.socket.emit('impossible', null, ackOr(cb));
+  };
   O.pick = function (tid) { if (this.socket) this.socket.emit('pick', tid, function () {}); };
   O.submit = function (tokens, cb) {
     if (!this.socket) return cb && cb({ ok: false, error: 'server' });

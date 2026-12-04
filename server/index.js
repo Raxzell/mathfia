@@ -10,7 +10,7 @@
  *   leave()                      keluar sekarang (beda dengan koneksi putus)
  *   char(k)                      pilih tokoh 0..8 di lobby. Ditolak 'taken' kalau dipakai manusia lain.
  *   settings({...})  start()     hanya tuan rumah, hanya di lobby
- *   toggle(bool), pick(pid), submit(tokens), emote(id)
+ *   toggle(bool | 'answer' | 'impossible' | 'off'), pick(pid), submit(tokens), impossible(), emote(id)
  * Server -> klien: state(snapshot), event({type, data}), fail({error}).
  * HTTP: GET /api/rooms (daftar room public), GET /r/<kode> (halaman undangan),
  *       POST /api/feedback (masukan pemain, lihat feedback.js; webhook dari env FEEDBACK_WEBHOOK_URL),
@@ -159,7 +159,7 @@ function createServer(opts) {
       reply(ack, r);
     });
     socket.on('leave', function (p, ack) { mgr.leave(socket.id); reply(ack, { ok: true }); });
-    ['toggle', 'pick', 'submit', 'emote'].forEach(function (type) {
+    ['toggle', 'pick', 'submit', 'impossible', 'emote'].forEach(function (type) {
       socket.on(type, function (payload, ack) {
         var room = mgr.roomOf(socket.id);
         reply(ack, room ? room.action(socket.id, type, payload) : { ok: false, error: 'notjoined' });
