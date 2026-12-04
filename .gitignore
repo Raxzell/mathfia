@@ -1,1 +1,5 @@
 node_modules/
+# rahasia lokal (alamat webhook) dan masukan pemain
+server/.env
+server/data/
+tests/browser/out/

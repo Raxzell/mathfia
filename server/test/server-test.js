@@ -243,6 +243,27 @@ function solveTokens(g) {
   ok(w.b.last('state').host === 1 && r3.setSettings('b', { decks: 2 }).ok, 'lobby: tuan rumah putus, pemain tersambung memegang kendali');
 })();
 
+// --- Waktu mengamati sendiri (detik)
+(function () {
+  var t = mk({ seed: 21 }), room = t.room, a = logger();
+  room.join('a', 'Ana', a);
+  room.limited = function () { return false; };
+  ok(room.settings.seconds === 90 && a.last('state').settings.seconds === 90, 'detik: bawaan 90');
+  var bad = [{ seconds: 19 }, { seconds: 181 }, { seconds: 0 }, { seconds: -5 }, { seconds: 45.5 }, { seconds: '60' }, { seconds: null }, { seconds: NaN }, { seconds: Infinity }];
+  ok(bad.every(function (p) { return room.setSettings('a', p).ok === false; }) && room.settings.seconds === 90, 'detik: di luar 20..180, pecahan, teks, NaN ditolak');
+  ok(room.setSettings('a', { seconds: 20 }).ok && room.settings.seconds === 20 && room.settings.speed === 'fast', 'detik: batas bawah 20 (kelompok fast)');
+  ok(room.setSettings('a', { seconds: 180 }).ok && room.settings.speed === 'relax', 'detik: batas atas 180 (kelompok relax)');
+  ok(room.setSettings('a', { seconds: 75 }).ok && room.settings.speed === 'normal' && a.last('state').settings.seconds === 75 && a.last('state').settings.speed === 'normal', 'detik: 75 = normal, lobby menerimanya');
+  ok(room.setSettings('a', { speed: 'fast' }).ok && room.settings.seconds === 45, 'detik: pilihan lama "fast" = 45 detik');
+  ok(room.setSettings('a', { speed: 'relax', seconds: 100 }).ok && room.settings.seconds === 100, 'detik: kalau dua-duanya dikirim, detik yang dipakai');
+  var rm = roomMod.speedOf;
+  ok(rm(105) === 'relax' && rm(104) === 'normal' && rm(61) === 'normal' && rm(60) === 'fast' && rm(120) === 'relax' && rm(90) === 'normal' && rm(45) === 'fast', 'detik: batas kelompok kecepatan');
+  ok(room.setSettings('a', { seconds: 37, seats: 2, bots: 1 }).ok, 'detik: atur 37 detik + 1 bot');
+  room.startBy('a');
+  ok(room.game.observeMs === 37000, 'detik: game memakai 37 detik (' + room.game.observeMs + ' ms)');
+  ok(room.info().seconds === 37 && room.info().speed === 'fast', 'detik: info room memuat detik dan kelompok (37 = fast)');
+})();
+
 // --- Emote
 (function () {
   var t = mk({ seed: 16, observeMs: 20000 }), room = t.room, p = twoHumans(t);
@@ -256,6 +277,27 @@ function solveTokens(g) {
   ok(room.action('a', 'emote', 1).ok, 'emote: boleh lagi setelah jeda');
   advance(t, 3100);
   ok(room.action('a', 'emote', 4).error === 'bad' && room.action('a', 'emote', -1).error === 'bad' && room.action('a', 'emote', '1').error === 'bad' && room.action('a', 'emote', 1.5).error === 'bad', 'emote: id di luar 0..3 ditolak');
+})();
+
+// --- Pilih tokoh
+(function () {
+  var t = mk({ seed: 18, observeMs: 20000 }), room = t.room, p = twoHumans(t);
+  var lob = p.a.last('state');
+  ok(lob.players.length === 2 && lob.players[0].char >= 0 && lob.players[1].char >= 0 && lob.players[0].char !== lob.players[1].char, 'tokoh: tanpa memilih, tiap pemain tetap dapat tokoh berbeda');
+  ok(room.setChar('a', 4).ok && p.b.last('state').players[0].char === 4, 'tokoh: pilihan Ana terlihat oleh Budi');
+  ok(room.setChar('b', 4).error === 'taken', 'tokoh: tokoh milik pemain lain ditolak');
+  ok(p.b.last('state').taken.indexOf(4) >= 0 && p.a.last('state').taken.indexOf(4) < 0, 'tokoh: daftar "taken" hanya berisi tokoh pemain lain');
+  ok(room.setChar('a', 9).error === 'bad' && room.setChar('a', -1).error === 'bad' && room.setChar('a', '2').error === 'bad' && room.setChar('a', 1.5).error === 'bad', 'tokoh: nilai di luar 0..8 ditolak');
+  ok(room.setChar('zz', 1).error === 'notjoined', 'tokoh: bukan anggota ditolak');
+  room.setChar('b', 7);
+  room.setSettings('a', { seats: 4, bots: 2 });
+  var st = p.a.last('state'), all = st.players.map(function (x) { return x.char; }).concat(st.botChars);
+  ok(all.length === 4 && all[0] === 4 && all[1] === 7 && all.every(function (k, i) { return k >= 0 && k < roomMod.CHAR_COUNT && all.indexOf(k) === i; }), 'tokoh: bot dapat tokoh sisa, tidak ada yang dobel');
+  advance(t, 1100);
+  room.startBy('a');
+  var snap = p.b.last('state');
+  ok(snap.phase === 'observe' && JSON.stringify(snap.chars) === JSON.stringify(all), 'tokoh: snapshot game memuat tokoh yang sama dengan lobby');
+  ok(room.setChar('a', 1).error === 'started', 'tokoh: tidak bisa ganti saat game berjalan');
 })();
 
 // --- cleanTokens
@@ -314,6 +356,9 @@ function sink() { return logger(); }
   ok(m.list().length === 0 && m.roomOf('c1').game.phase === 'idle', 'mgr: penuh, hilang dari daftar, belum mulai');
   ok(m.roomOf('c1').startBy('c1').ok && m.join('c4', '4.4.4.4', r1.code, 'X', sink()).error === 'started', 'mgr: setelah mulai, join ditolak');
   ok(m.join('c6', '6.6.6.6', 'ZZZZZ', 'X', sink()).error === 'notfound' && m.join('c6', '6.6.6.6', 'xx', 'X', sink()).error === 'badcode' && m.join('c6', '6.6.6.6', null, 'X', sink()).error === 'badcode', 'mgr: kode tidak ada / salah bentuk');
+  // 5 huruf/angka yang memuat 0 O 1 I L (tidak mungkin ada) dijawab "tidak ketemu", bukan "salah bentuk"
+  ok(m.join('c7', '7.7.7.7', '1DH21', 'X', sink()).error === 'notfound' && m.join('c7', '7.7.7.7', ' o0il1 ', 'X', sink()).error === 'notfound', 'mgr: kode 5 karakter dengan 1/0/O/I/L = tidak ketemu');
+  ok(m.join('c7', '7.7.7.7', 'AB-12', 'X', sink()).error === 'badcode' && m.join('c7', '7.7.7.7', 'ABCDEF', 'X', sink()).error === 'badcode' && m.join('c7', '7.7.7.7', 12345, 'X', sink()).error === 'badcode', 'mgr: simbol, terlalu panjang, bukan teks = salah bentuk');
 })();
 
 (function () {
@@ -432,7 +477,21 @@ async function socketTest() {
     var home = await get('/');
     ok(home.code === 200 && /text\/html/.test(home.type) && home.body.indexOf('Mathfia') >= 0 && home.headers['referrer-policy'] === 'no-referrer', 'static: / = index.html, tanpa referrer');
     ok((await get('/js/net.js')).code === 200 && /javascript/.test((await get('/js/ui.js')).type) && (await get('/style.css')).code === 200, 'static: file js dan css ada');
-    ok((await get('/dev')).body.indexOf('dev client') >= 0, 'static: /dev = halaman uji');
+    ok((await get('/dev')).code === 404, 'static: /dev tidak disajikan secara bawaan');
+    // header keamanan
+    var hh = home.headers, csp = hh['content-security-policy'] || '';
+    var inl = /<script>([\s\S]*?)<\/script>/.exec(home.body);
+    var expectHash = inl ? "'sha256-" + require('crypto').createHash('sha256').update(inl[1], 'utf8').digest('base64') + "'" : '';
+    ok(csp.indexOf("default-src 'self'") === 0 && csp.indexOf("object-src 'none'") >= 0 && csp.indexOf("frame-ancestors 'none'") >= 0 && csp.indexOf("base-uri 'self'") >= 0, 'header: CSP dasar terpasang');
+    ok(expectHash && csp.indexOf(expectHash) >= 0 && !/script-src[^;]*unsafe-inline/.test(csp) && !/unsafe-eval/.test(csp), 'header: skrip di halaman dicek lewat hash, tanpa unsafe-inline/eval untuk skrip');
+    ok(csp.indexOf('ws://127.0.0.1:') >= 0 && !/connect-src[^;]*\*/.test(csp), 'header: koneksi hanya ke alamat sendiri');
+    ok(hh['x-frame-options'] === 'DENY' && hh['x-content-type-options'] === 'nosniff' && hh['referrer-policy'] === 'no-referrer' && /camera=\(\)/.test(hh['permissions-policy'] || '') && hh['cross-origin-opener-policy'] === 'same-origin', 'header: frame, nosniff, referrer, permissions, COOP');
+    ok(!hh['strict-transport-security'], 'header: tanpa HSTS lewat HTTP biasa');
+    ok((await get('/js/ui.js')).headers['x-frame-options'] === 'DENY' && !(await get('/js/ui.js')).headers['content-security-policy'], 'header: file js punya header dasar, CSP hanya di halaman');
+    ok((await get('/nope')).headers['x-content-type-options'] === 'nosniff' && (await get('/api/rooms')).headers['x-frame-options'] === 'DENY', 'header: 404 dan API juga membawa header dasar');
+    var hz = await get('/healthz');
+    ok(hz.code === 200 && hz.body === 'ok' && hz.headers['cache-control'] === 'no-store', 'healthz: 200 "ok"');
+    ok((await get('/r/ABCDE')).headers['content-security-policy'] === csp, 'header: halaman undangan /r/KODE memakai CSP yang sama');
     var blocked = ['/server/room.js', '/server/package.json', '/README.md', '/ONLINE_PLAN.md', '/.git/config', '/../package.json',
       '/js/../server/index.js', '/%2e%2e/README.md', '/js/', '/js/nope.js', '/constructor', '/__proto__'];
     for (var bi = 0; bi < blocked.length; bi++) ok((await get(blocked[bi])).code === 404, 'static: ' + blocked[bi] + ' ditolak');
@@ -448,7 +507,8 @@ async function socketTest() {
     await waitFor(function () { return last(a) && last(a).phase === 'lobby'; });
     ok(last(a).code === ca.code && last(a).listed === true && last(a).need === 2 && last(a).canStart === false, 'socket: lobby memuat kode, public, belum bisa mulai');
     var listed = JSON.parse((await get('/api/rooms')).body).rooms;
-    ok(listed.length === 1 && listed[0].code === ca.code && Object.keys(listed[0]).sort().join() === 'code,count,host,need', 'http: room public tampil, field terbatas');
+    ok(listed.length === 1 && listed[0].code === ca.code && Object.keys(listed[0]).sort().join() === 'code,count,host,hostChar,need,seconds,speed' && listed[0].speed === 'normal' && listed[0].seconds === 90 &&
+      Number.isInteger(listed[0].hostChar) && listed[0].hostChar >= 0, 'http: room public tampil, field terbatas (termasuk tokoh tuan rumah)');
     ok((await call(a, 'create', { nickname: 'Ana' })).error === 'joined', 'socket: sudah di room, buat lagi ditolak');
     var bad = await call(b, 'join', { code: 'abc', nickname: 'Budi' });
     ok(bad.error === 'badcode' && (await call(b, 'join', { code: 'ZZZZZ', nickname: 'Budi' })).error === 'notfound' && (await call(b, 'join', { nickname: 'Budi' })).error === 'badcode', 'socket: kode salah / tidak ada');
@@ -459,6 +519,8 @@ async function socketTest() {
     ok((await call(a, 'settings', { speed: 'fast', decks: 'x' })).error === 'bad', 'socket: pengaturan salah ditolak');
     ok((await call(a, 'settings', { speed: 'fast' })).ok, 'socket: Ana ubah kecepatan');
     await waitFor(function () { return last(b).settings.speed === 'fast'; });
+    ok((await call(a, 'char', 5)).ok && (await call(b, 'char', 5)).error === 'taken', 'socket: pilih tokoh, tokoh yang dipakai ditolak');
+    await waitFor(function () { return last(b).players[0].char === 5; });
     ok(JSON.parse((await get('/api/rooms')).body).rooms.length === 0, 'http: room penuh hilang dari daftar');
     ok((await call(a, 'start')).ok, 'socket: Ana mulai');
     await waitFor(function () { return last(a).phase === 'observe' && last(b).phase === 'observe'; });
@@ -542,7 +604,223 @@ async function socketTest() {
   }
 }
 
+// ---------------------------------------------------------------
+// 3. Masukan pemain (feedback): validasi, Discord, HTTP
+// ---------------------------------------------------------------
+var Fb = require('../feedback');
+(function () {
+  var base = { rating: 4, dev: 'no' };
+  ok(Fb.validate(null).error === 'bad' && Fb.validate([]).error === 'bad', 'fb: body bukan objek ditolak');
+  ok(Fb.validate({ dev: 'no' }).error === 'rating' && Fb.validate({ rating: 6, dev: 'no' }).error === 'rating' && Fb.validate({ rating: 2.5, dev: 'no' }).error === 'rating', 'fb: rating wajib 1..5');
+  ok(Fb.validate({ rating: 3 }).error === 'dev' && Fb.validate({ rating: 3, dev: 'maybe' }).error === 'dev', 'fb: pertanyaan developer wajib');
+  var v = Fb.validate(Object.assign({}, base, {
+    conn: 'lag', observe: 'nope', ui: 'ace', balance: ['impossible', 'x', 'impossible'], wish: ['ranked', 'other'], wishOther: 'mode turnamen',
+    bug: 'a\u0000b\r\nc' + new Array(1200).join('z'), sync: ['race'], security: 'xss', notes: 'n', evil: '<script>', __proto__: { polluted: 1 },
+    meta: { mode: 'online', room: 'ABCDE', round: 3, totalRounds: 13, players: 4, vw: 390, vh: 844, ua: 'UA', token: 'rahasia', conn: 'connected', device: 'mobile', lang: 'id' }
+  }));
+  var fb = v.fb;
+  ok(v.ok && fb.conn === 'lag' && fb.observe === undefined && fb.ui === 'ace', 'fb: pilihan dicek ke daftar');
+  ok(JSON.stringify(fb.balance) === '["impossible"]' && fb.wishOther === 'mode turnamen', 'fb: kotak centang tanpa nilai asing dan tanpa dobel');
+  ok(fb.bug.length === 1000 && fb.bug.indexOf('\u0000') < 0 && fb.bug.indexOf('\r') < 0, 'fb: teks dibersihkan dan dipotong 1000');
+  ok(fb.sync === undefined && fb.security === undefined && fb.notes === undefined, 'fb: jawaban teknis dibuang kalau bukan developer');
+  ok(fb.evil === undefined && fb.polluted === undefined && fb.meta.token === undefined && fb.meta.room === 'ABCDE' && fb.meta.vw === 390, 'fb: field asing dan token tidak disalin');
+  ok(Fb.validate(Object.assign({}, base, { meta: { room: 'bad!!' } })).fb.meta.room === undefined, 'fb: kode room salah bentuk dibuang');
+  var dv = Fb.validate({ rating: 5, dev: 'yes', sync: ['drift', 'none'], security: 'sec', notes: 'arsitektur' }).fb;
+  ok(dv.sync.length === 2 && dv.security === 'sec' && dv.notes === 'arsitektur', 'fb: developer menyimpan jawaban teknis');
+  var d = Fb.toDiscord(Fb.validate(Object.assign({}, base, { bug: 'pakai ``` dan @everyone' })).fb, '2026-01-01T00:00:00.000Z');
+  var dj = JSON.stringify(d);
+  ok(d.allowed_mentions && d.allowed_mentions.parse.length === 0, 'fb: Discord tidak boleh me-mention siapa pun');
+  ok(dj.indexOf('```\\npakai ˋˋˋ') >= 0 && d.embeds[0].title.indexOf('★★★★☆') >= 0, 'fb: teks pemain tidak bisa keluar dari blok kode, bintang tampil');
+  ok(d.embeds[0].fields.every(function (f) { return f.value.length <= 1024; }), 'fb: tiap field Discord paling panjang 1024');
+})();
+
+async function feedbackTest() {
+  var os = require('os'), fs = require('fs'), path = require('path'), http = require('http');
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mathfia-fb-'));
+  var file = path.join(dir, 'fb.jsonl');
+  // Webhook palsu di 127.0.0.1. Tidak ada yang dikirim ke Discord sungguhan.
+  var hooks = [], hookStatus = 204;
+  var hook = http.createServer(function (req, res) {
+    var c = []; req.on('data', function (x) { c.push(x); });
+    req.on('end', function () { hooks.push(JSON.parse(Buffer.concat(c).toString())); res.writeHead(hookStatus); res.end(); });
+  });
+  await new Promise(function (r) { hook.listen(0, '127.0.0.1', r); });
+  var hookUrl = 'http://127.0.0.1:' + hook.address().port + '/api/webhooks/1/x';
+
+  async function withServer(opts, fn) {
+    var s = createServer(opts);
+    await new Promise(function (r) { s.listen(0, '127.0.0.1', r); });
+    var base = 'http://127.0.0.1:' + s.httpServer.address().port;
+    try { await fn(base); } finally { await new Promise(function (r) { s.close(r); }); }
+  }
+  function post(base, body, headers) {
+    return new Promise(function (res) {
+      var data = typeof body === 'string' ? body : JSON.stringify(body);
+      var u = new URL(base + '/api/feedback');
+      var req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }, headers || {}) }, function (r) {
+        var c = []; r.on('data', function (x) { c.push(x); }); r.on('end', function () { res({ code: r.statusCode, body: Buffer.concat(c).toString() }); });
+      });
+      req.on('error', function () { res({ code: 0, body: '' }); });
+      req.end(data);
+    });
+  }
+  var good = { rating: 5, dev: 'no', bug: 'lancar', meta: { mode: 'solo' } };
+  try {
+    // tanpa webhook: tulis ke file
+    await withServer({ feedbackUrl: '', feedbackFile: file }, async function (base) {
+      var r = await post(base, good);
+      ok(r.code === 200 && JSON.parse(r.body).ok === true, 'fb http: masukan diterima');
+      var lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+      ok(lines.length === 1 && JSON.parse(lines[0]).rating === 5 && /^\d{4}-/.test(JSON.parse(lines[0]).receivedAt), 'fb http: tanpa webhook ditulis ke file');
+      ok((await post(base, { rating: 9, dev: 'no' })).code === 400, 'fb http: isi salah 400');
+      ok((await post(base, '{bukan json')).code === 400, 'fb http: JSON rusak 400');
+      ok((await post(base, good, { 'Content-Type': 'text/plain' })).code === 415, 'fb http: bukan JSON 415');
+      ok((await post(base, good, { Origin: 'https://jahat.example' })).code === 403, 'fb http: situs lain ditolak');
+      ok((await post(base, { rating: 1, dev: 'no', bug: new Array(20000).join('x') })).code === 413, 'fb http: body lebih dari 16 KB ditolak');
+      ok((await post(base, good, { Origin: base })).code === 200 && (await post(base, good)).code === 200, 'fb http: asal yang sama boleh');
+      ok((await post(base, good)).code === 429, 'fb http: lebih dari 3 masukan per 10 menit ditolak');
+      var g = await new Promise(function (res) { http.get(base + '/api/feedback', function (r) { r.resume(); res(r.statusCode); }); });
+      ok(g === 405, 'fb http: GET ditolak');
+    });
+    // dengan webhook: diteruskan, alamat tidak bocor
+    await withServer({ feedbackUrl: hookUrl, feedbackFile: file }, async function (base) {
+      var before = fs.readFileSync(file, 'utf8').split('\n').length;
+      var r = await post(base, { rating: 2, dev: 'yes', sync: ['race'], notes: 'catatan' });
+      ok(r.code === 200 && hooks.length === 1 && hooks[0].embeds[0].fields.some(function (f) { return f.name === 'sync'; }), 'fb http: diteruskan ke webhook');
+      ok(r.body.indexOf('webhooks') < 0 && fs.readFileSync(file, 'utf8').split('\n').length === before, 'fb http: alamat webhook tidak dikirim ke klien, file tidak ditulis');
+      hookStatus = 500;
+      var origErr = console.error; console.error = function () {};
+      var r2 = await post(base, good);
+      console.error = origErr;
+      ok(r2.code === 200 && fs.readFileSync(file, 'utf8').split('\n').length === before + 1, 'fb http: webhook gagal, masukan tetap disimpan ke file');
+    });
+  } finally {
+    await new Promise(function (r) { hook.close(r); });
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------
+// 4. Alamat pemain di balik proxy (TRUST_PROXY)
+// ---------------------------------------------------------------
+var Cip = require('../clientip');
+(function () {
+  var rh = require('../index').resolveHost;
+  ok(rh({}) === '127.0.0.1', 'host: bawaan hanya komputer sendiri');
+  ok(rh({ RENDER: 'true' }) === '0.0.0.0', 'host: di Render membuka 0.0.0.0');
+  ok(rh({ RENDER: 'true', HOST: '127.0.0.1' }) === '127.0.0.1' && rh({ HOST: '0.0.0.0' }) === '0.0.0.0', 'host: HOST selalu menang');
+  ok(rh({ PORT: '10000' }) === '127.0.0.1', 'host: PORT saja tidak membuka ke jaringan');
+  ok(Cip.clientIp('::ffff:10.0.0.5', '', 0) === '10.0.0.5', 'ip: ::ffff: dibuang');
+  ok(Cip.clientIp('10.0.0.5', '1.1.1.1', 0) === '10.0.0.5', 'ip: TRUST_PROXY 0 mengabaikan header');
+  ok(Cip.clientIp('10.0.0.5', '1.1.1.1', 1) === '1.1.1.1', 'ip: 1 proxy, alamat pemain = entri terakhir');
+  ok(Cip.clientIp('10.0.0.5', '6.6.6.6, 1.1.1.1', 1) === '1.1.1.1', 'ip: entri palsu di kiri tidak dipakai');
+  ok(Cip.clientIp('10.0.0.5', '1.1.1.1, 172.16.0.1', 2) === '1.1.1.1', 'ip: 2 proxy, alamat pemain = entri ke-2 dari kanan');
+  ok(Cip.clientIp('10.0.0.5', '', 1) === '10.0.0.5' && Cip.clientIp('10.0.0.5', undefined, 1) === '10.0.0.5' && Cip.clientIp('10.0.0.5', '1.1.1.1', 2) === '10.0.0.5', 'ip: header hilang atau terlalu pendek, pakai alamat langsung');
+  ok(Cip.clientIp('10.0.0.5', ' , ,1.1.1.1', 1) === '1.1.1.1' && Cip.clientIp(undefined, '', 0) === '?', 'ip: entri kosong dilewati, tanpa alamat jadi "?"');
+  ok(Cip.parseHops('1') === 1 && Cip.parseHops(2) === 2 && Cip.parseHops('') === 0 && Cip.parseHops(undefined) === 0 && Cip.parseHops('abc') === 0 && Cip.parseHops('-1') === 0 && Cip.parseHops('1.5') === 0 && Cip.parseHops('99') === 0, 'ip: TRUST_PROXY hanya angka 0..5');
+})();
+
+async function headersTest() {
+  var http = require('http');
+  function req(base, p, headers) {
+    return new Promise(function (res) {
+      var u = new URL(base + p);
+      http.get({ host: u.hostname, port: u.port, path: u.pathname, headers: headers || {} }, function (r) {
+        var c = []; r.on('data', function (x) { c.push(x); }); r.on('end', function () { res({ code: r.statusCode, headers: r.headers, body: Buffer.concat(c).toString() }); });
+      });
+    });
+  }
+  async function withServer(opts, fn) {
+    var s = createServer(opts);
+    await new Promise(function (r) { s.listen(0, '127.0.0.1', r); });
+    try { await fn('http://127.0.0.1:' + s.httpServer.address().port); } finally { await new Promise(function (r) { s.close(r); }); }
+  }
+  // /dev hanya kalau diminta, dan tanpa CSP (skripnya ada di dalam halaman)
+  await withServer({ devPage: true }, async function (base) {
+    var d = await req(base, '/dev');
+    ok(d.code === 200 && d.body.indexOf('dev client') >= 0 && !d.headers['content-security-policy'] && d.headers['x-frame-options'] === 'DENY', 'dev: halaman uji hanya saat diminta, tanpa CSP tapi dengan header dasar');
+  });
+  await withServer({ trustProxy: 1 }, async function (base) {
+    ok((await req(base, '/', { 'X-Forwarded-Proto': 'https', 'X-Forwarded-For': '5.5.5.5' })).headers['strict-transport-security'] === 'max-age=15552000', 'hsts: dikirim kalau proxy tepercaya bilang HTTPS');
+    ok(!(await req(base, '/', { 'X-Forwarded-Proto': 'http', 'X-Forwarded-For': '5.5.5.5' })).headers['strict-transport-security'], 'hsts: tidak dikirim kalau proxy bilang HTTP');
+  });
+  await withServer({ trustProxy: 0 }, async function (base) {
+    ok(!(await req(base, '/', { 'X-Forwarded-Proto': 'https' })).headers['strict-transport-security'], 'hsts: pemain tidak bisa memalsukannya tanpa TRUST_PROXY');
+    // host aneh tidak boleh masuk ke CSP
+    var evil = await req(base, '/', { Host: "a.com; script-src *" });
+    ok(evil.headers['content-security-policy'] === undefined || evil.headers['content-security-policy'].indexOf('script-src *') < 0, 'csp: header Host yang aneh tidak disalin ke kebijakan');
+  });
+  var S = require('../security');
+  ok(S.safeHost('a.com:3000') === 'a.com:3000' && S.safeHost('a.com; x') === '' && S.safeHost(undefined) === '' && S.safeHost('a b') === '', 'csp: safeHost menolak karakter di luar nama host');
+  ok(S.inlineScriptHashes('<script src="x.js"></script><script>  </script><script>var a=1;</script>').length === 1, 'csp: hanya skrip bawaan halaman yang berisi yang di-hash');
+}
+
+async function proxyTest() {
+  var os = require('os'), fs = require('fs'), path = require('path'), http = require('http');
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mathfia-ip-'));
+  var file = path.join(dir, 'fb.jsonl');
+  async function withServer(opts, fn) {
+    var s = createServer(Object.assign({ feedbackUrl: '', feedbackFile: file }, opts));
+    await new Promise(function (r) { s.listen(0, '127.0.0.1', r); });
+    try { await fn('http://127.0.0.1:' + s.httpServer.address().port, s); } finally { await new Promise(function (r) { s.close(r); }); }
+  }
+  function postFb(base, xff) {
+    return new Promise(function (res) {
+      var data = JSON.stringify({ rating: 4, dev: 'no' }), u = new URL(base + '/api/feedback');
+      var h = { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) };
+      if (xff) h['X-Forwarded-For'] = xff;
+      var req = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: h }, function (r) { r.resume(); r.on('end', function () { res(r.statusCode); }); });
+      req.on('error', function () { res(0); });
+      req.end(data);
+    });
+  }
+  async function socketCreate(base, xff, n) {
+    var results = [];
+    for (var i = 0; i < n; i++) {
+      var s = ioc(base, { transports: ['websocket'], forceNew: true, reconnection: false, extraHeaders: xff ? { 'x-forwarded-for': xff } : {} });
+      await new Promise(function (r) { s.on('connect', r); });
+      results.push((await call(s, 'create', { nickname: 'P' + i, listed: false })).error || 'ok');
+      s.disconnect();
+    }
+    return results;
+  }
+  var warn = [], origWarn = console.warn;
+  try {
+    // Tanpa TRUST_PROXY: header diabaikan, semua permintaan dianggap satu alamat (perilaku lama, aman).
+    await withServer({ trustProxy: 0 }, async function (base) {
+      console.warn = function (m) { warn.push(String(m)); };
+      var codes = [await postFb(base, '5.5.5.1'), await postFb(base, '5.5.5.2'), await postFb(base, '5.5.5.3'), await postFb(base, '5.5.5.4')];
+      console.warn = origWarn;
+      ok(codes.join() === '200,200,200,429', 'proxy 0: header palsu tidak memberi jatah baru (' + codes.join() + ')');
+      ok(warn.length === 1 && /TRUST_PROXY/.test(warn[0]) && warn[0].indexOf('5.5.5') < 0, 'proxy 0: satu peringatan di log, tanpa mencetak alamat');
+    });
+    // Dengan 1 proxy tepercaya: tiap pemain punya jatah sendiri.
+    await withServer({ trustProxy: 1 }, async function (base) {
+      var a = [await postFb(base, '5.5.5.1'), await postFb(base, '5.5.5.1'), await postFb(base, '5.5.5.1'), await postFb(base, '5.5.5.1')];
+      ok(a.join() === '200,200,200,429', 'proxy 1: satu pemain tetap dibatasi 3 (' + a.join() + ')');
+      ok(await postFb(base, '5.5.5.2') === 200, 'proxy 1: pemain lain punya jatah sendiri');
+      ok(await postFb(base, '9.9.9.9, 5.5.5.1') === 429, 'proxy 1: entri palsu di kiri tidak membuat jatah baru');
+      ok(await postFb(base) === 200, 'proxy 1: tanpa header, dipakai alamat langsung (jatah terpisah)');
+      // Lewat Socket.IO: batas buat room 10 per menit per pemain
+      var r1 = await socketCreate(base, '7.7.7.7', 11);
+      ok(r1.slice(0, 10).every(function (x) { return x === 'ok'; }) && r1[10] === 'rate', 'proxy 1 socket: pemain yang sama kena batas buat room ke-11 (' + r1.slice(8).join() + ')');
+      var r2 = await socketCreate(base, '8.8.8.8', 1);
+      ok(r2[0] === 'ok', 'proxy 1 socket: pemain lain tidak ikut terblokir');
+    });
+  } finally {
+    console.warn = origWarn;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 socketTest().catch(function (e) { failN++; console.log('FAIL: socket test error', e && e.stack || e); })
+  .then(function () { return proxyTest(); })
+  .catch(function (e) { failN++; console.log('FAIL: proxy test error', e && e.stack || e); })
+  .then(function () { return headersTest(); })
+  .catch(function (e) { failN++; console.log('FAIL: headers test error', e && e.stack || e); })
+  .then(function () { return feedbackTest(); })
+  .catch(function (e) { failN++; console.log('FAIL: feedback test error', e && e.stack || e); })
   .then(function () {
     console.log(pass + ' lulus, ' + failN + ' gagal');
     process.exit(failN ? 1 : 0);

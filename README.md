@@ -1,169 +1,26 @@
-﻿# Mathfia
+# Mathfia
 
 > **Make 24. Trust no one.**
 
-Mathfia adalah game kartu 24 di browser, dengan tambahan bluffing (gertakan).
-Empat kartu dibuka. Tiap pemain berusaha menyusun rumus yang hasilnya 24.
-Pemain juga boleh pura-pura sudah menemukan jawaban.
+Mathfia is a browser card game about the classic "make 24" puzzle, with bluffing added.
+Four cards are dealt. Every player tries to build a formula that equals 24, and may also pretend they already found one.
+When the round locks, the last player who has not flipped their switch must accuse someone. The accused has 30 seconds to prove it.
 
-Versi ini adalah prototipe **single player**: 1 pemain manusia melawan 3 bot.
+You can play alone against three bots, or online with friends (2 to 4 seats, humans and bots mixed).
 
-Aturan lengkap ada di [RULES.md](RULES.md).
-
----
-
-## Cara menjalankan
-
-Tidak perlu install apa pun.
-
-1. Buka `index.html` di browser (klik dua kali).
-2. Pilih waktu mengamati di menu.
-3. Tekan **Mulai main**.
-
-Font diambil dari Google Fonts. Kalau sedang offline, browser memakai font cadangan, dan game tetap jalan.
-
-### Buka di HP
-
-| Cara | Langkah |
-|---|---|
-| Link online | Seret folder project ke [Netlify Drop](https://app.netlify.com/drop), lalu buka link yang muncul di HP. |
-| Wi-Fi yang sama | Jalankan `python -m http.server 8080 --bind 0.0.0.0` di folder project. Buka `http://<IP-laptop>:8080` di HP. Cara ini hanya untuk Wi-Fi rumah. |
+The full rules are in [RULES.md](RULES.md) (written in Indonesian).
 
 ---
 
-## Fitur
+## Quick start
 
-- 1 dek berisi 52 kartu, dikocok di awal game. Tidak ada kartu yang keluar dua kali.
-- 13 ronde, 4 kartu per ronde.
-- Saklar "Bisa jawab / Belum" yang bisa dinyalakan dan dimatikan (bluffing).
-- 3 bot dengan sifat berbeda.
-- Fase penudingan dan pembuktian.
-- Penghitung rumus yang aman, tanpa `eval()`.
-- Solver 24 bawaan untuk mengecek apakah ada solusi.
-- Pilihan waktu mengamati: Santai, Normal, Cepat.
-- Bahasa Indonesia / English.
-- Efek suara, bisa dimatikan.
-- Layar menu, papan skor akhir, dan tombol mulai ulang.
+### Solo (no install)
 
----
+Open `index.html` in a browser. Solo mode works straight from the file.
 
-## Teknologi
+### Online (needs the server)
 
-| Bagian | Pakai |
-|---|---|
-| Tampilan | HTML + CSS biasa |
-| Logika | JavaScript biasa (ES5), tanpa framework |
-| Build | Tidak ada |
-| Suara | Web Audio API, dibuat langsung oleh kode, tanpa file audio |
-| Gambar | SVG di dalam kode (logo dan wajah) |
-| Font | Bebas Neue, Special Elite, Inter (Google Fonts) |
-| Simpan pilihan | `localStorage` |
-| Tes | Node.js, tanpa library tambahan |
-
-Tema tampilan: **noir detektif**. Latarnya gelap dengan lampu sorot kuning, cap merah, dan topi fedora.
-
----
-
-## Struktur folder
-
-```
-.
-├── index.html           Kerangka halaman
-├── style.css            Semua tampilan
-├── js/
-│   ├── fraction.js      Hitungan pecahan pasti (tanpa pembulatan)
-│   ├── deck.js          Dek 52 kartu, nilai kartu, pengocok
-│   ├── solver.js        Pencari solusi 24
-│   ├── parser.js        Penghitung rumus pemain (aman, tanpa eval)
-│   ├── bot.js           Otak bot: kapan menyala, bluff, menuding
-│   ├── game.js          Mesin game: fase, timer, penalti, skor
-│   ├── i18n.js          Teks Indonesia / English
-│   ├── sound.js         Efek suara
-│   └── ui.js            Menggambar layar dan menerima klik
-├── tests/
-│   └── run-tests.js     Tes mesin game
-├── README.md
-├── RULES.md
-└── game24-ui-swiss.html Desain referensi awal (tidak dipakai game)
-```
-
-Urutan memuat script di `index.html` penting. Tiap file memakai file sebelumnya.
-
-```
-fraction → deck → solver → parser → bot → game → i18n → sound → ui
-```
-
-Semua modul ditaruh di satu objek global, `G24` (contoh: `G24.Solver`, `G24.Game`).
-
----
-
-## Cara kerja mesin
-
-### Alur fase
-
-```
-idle (menu)
-  → observe   (mengamati, 45 / 90 / 120 detik)
-  → pick      (memilih yang dituding)
-  → prove     (membuktikan, 30 detik)
-  → result    (hasil ronde, 8 detik)
-  → observe ... (ronde berikutnya)
-  → end       (skor akhir, setelah ronde 13)
-```
-
-Kalau waktu mengamati habis tanpa tudingan, game lompat dari `observe` langsung ke `result`.
-
-`game.js` tidak menyentuh layar. Mesin mengirim kejadian (`round`, `toggle`, `pick`, `prove`, `result`, `end`, `change`), lalu `ui.js` menggambar ulang layar.
-Setiap 100 ms, `ui.js` memanggil `game.tick()` untuk menjalankan timer dan aksi bot.
-
-### Hitungan pecahan
-
-Semua hitungan memakai pecahan pasti (`fraction.js`), bukan angka desimal.
-Jadi `8 ÷ (3 − 8 ÷ 3)` dihitung tepat 24, tanpa salah bulat.
-
-### Penghitung rumus (parser)
-
-Rumus pemain disimpan sebagai daftar token, bukan teks.
-Parser membaca token itu dengan aturan urutan hitung biasa: kurung, lalu × ÷, lalu + −.
-
-Rumus ditolak kalau:
-
-| Kode | Arti |
-|---|---|
-| `cards` | Tidak memakai keempat kartu tepat sekali |
-| `value` | Nilai kartu tidak sah (contoh: As bernilai 9) |
-| `syntax` | Rumus belum lengkap, kurung tidak pas, atau ada minus di depan angka |
-| `div0` | Ada pembagian dengan nol |
-| `empty` | Rumus kosong |
-
-### Solver
-
-`solver.js` mencoba semua nilai As (1 dan 11), semua pasangan kartu, dan semua operator.
-Hasilnya satu rumus contoh, atau `null` kalau mustahil.
-
-Dari 400 set kartu acak, sekitar **79%** bisa jadi 24. Dalam 13 ronde, biasanya ada 2–3 ronde yang mustahil.
-
-### Bot
-
-| Bot | Sifat | Nemu jawaban | Suka bluff |
-|---|---|---|---|
-| Bot A | Si jujur | 85% | 5% |
-| Bot B | Si penggertak | 60% | 50% |
-| Bot C | Si plin-plan | 70% | 20% |
-
-- Di awal ronde, tiap bot membuat rencana: kapan menyala, dan apakah nanti dimatikan lagi.
-- Waktu bot ikut diskala dengan pilihan waktu mengamati.
-- Saat tinggal tepat 2 pemain aktif yang OFF, bot yang belum nemu bisa ikut bluff supaya tidak jadi penuding (sekali per ronde).
-- Saat menuding, bot lebih curiga pada pemain yang menyala paling cepat, dan sedikit lebih curiga pada manusia (`HUMAN_SUSPICION_BONUS = 0.3`).
-- Saat dituding, bot hanya berhasil kalau memang sudah nemu solusi.
-
-Angka ini diatur di `PERSONAS` dalam `js/bot.js`.
-
----
-
-## Server online (Langkah 2)
-
-Server ada di folder `server/`. Isinya 1 room untuk 2 pemain, tanpa bot. Game mulai sendiri saat 2 pemain sudah masuk.
+You need Node.js. Online mode and the feedback form only work when the page is served by the Mathfia server.
 
 ```
 cd server
@@ -171,150 +28,332 @@ npm install
 npm start
 ```
 
-Lalu buka `http://127.0.0.1:3024` di 2 tab browser. Server mengirim layar asli Mathfia. Di menu, isi nama, lalu:
+Open http://127.0.0.1:3024. The server serves the game itself, so no other web server is needed.
 
-- **Buat room**: dapat kode 5 karakter. Centang "Tampilkan di daftar" kalau room mau terbuka untuk umum.
-- **Bagikan**: di HP membuka lembar bagikan, di laptop menyalin link `http://.../r/KODE`.
-- **Gabung**: ketik kode, atau pilih dari daftar "Room terbuka", atau buka link `/r/KODE`.
+To try it with a second device on the same Wi-Fi, start the server with `HOST` set to `0.0.0.0` (PowerShell: `$env:HOST="0.0.0.0"; npm start`).
+That makes the server reachable by every device on the network, so only do it on a network you trust.
 
-Kalau server sudah jalan dari sebelumnya, matikan dulu (`Ctrl + C`) lalu `npm start` lagi.
+---
 
-Room punya 2 kursi. Game mulai sendiri saat kursi kedua terisi. Room kosong dihapus. Setelah game selesai, kodenya hidup 60 detik supaya "Main lagi" bisa masuk lagi ke kode yang sama.
+## Features
 
-Halaman uji polos masih ada di `http://127.0.0.1:3024/dev` (`server/dev-client.html`).
+**Game**
+- 52-card deck per game (1 to 3 decks online), shuffled once. No card appears twice in a deck.
+- 13 rounds per deck. Four cards per round.
+- A switch ("I can answer" / "Not yet") that can be flipped on and off, which is what makes bluffing possible.
+- Accusation and proof phases, with a built-in 24 solver to know whether a hand is solvable.
+- Safe formula calculator (no `eval`), with exact fractions.
+- Indonesian and English.
 
-Solo tetap bisa dibuka langsung dari `index.html`. Main online tidak jalan dari file, karena butuh server.
+**Solo**
+- Three bots with different personalities (honest, bluffer, wobbly).
+- Three levels: Easy (120 s to look, slower and less accurate bots), Normal (90 s), Hard (45 s, faster and sneakier bots).
 
-Mau dicoba dari HP lewat Wi-Fi rumah? Jalankan `$env:HOST="0.0.0.0"; npm start` di PowerShell. Selama itu jalan, semua perangkat di Wi-Fi yang sama bisa membuka server.
+**Online**
+- Create a room, find an open room, or join with a 5-character code or an invite link (`/r/CODE`).
+- 2 to 4 seats. The host chooses look time, decks, seats, bots, what happens when a player leaves, and whether the room is listed.
+- Reconnect: a refreshed or dropped player keeps the seat for 45 seconds.
+- Four emotes with a 3-second cooldown.
+- The server is authoritative. Clients only send actions, and never receive the deck, the bots' plans, or the solution before the result.
 
-| File | Guna |
+**Look and feel**
+- Space theme with thick outlines and chunky buttons.
+- Nine disguise characters (Kitsune, Tanuki, Babi Ngepet, Kelpie, Selkie, Nagual, Kartu, Mochi, Topeng). Each player picks one; two humans in a room never share a character.
+- Menu scene, case-board lobby, accusation splash, tutorial (6 illustrated steps), sound effects (can be muted).
+- Layouts for phones and desktops. Every screen (menu, solo, online, lobby, game, results) fits in one screen without scrolling, from small phones (320x568) up to large monitors. Only the open-room list and the sheets scroll when they are long. Short screens shrink spacing, cards and the menu scene step by step (see the `max-height` blocks at the end of `style.css`).
+- Animations stop when the OS asks for reduced motion.
+
+**Feedback form**
+- Available from the menu and from the end-of-game screen. Details below.
+
+---
+
+## Tech
+
+| Part | What is used |
 |---|---|
-| `server/index.js` | HTTP + Socket.IO, `tick()` tiap 100 ms |
-| `server/rooms.js` | Banyak room: kode, daftar room public, batas per IP, sapu room kosong |
-| `server/room.js` | Satu room: join, aksi, cek pengirim, batas laju, kirim snapshot |
-| `server/engine.js` | Memuat mesin dari `js/` |
-| `js/net.js` | Penghubung layar ke sumber game: `Session.solo()` (mesin lokal) atau `Session.online()` (server) |
-| `js/cards.js` | Nilai dan simbol kartu. Dipakai server dan layar. `deck.js` (kocok kartu) tidak dipakai layar online. |
-| `server/test/server-test.js` | Tes room dan tes lewat socket sungguhan |
+| UI | Plain HTML and CSS, no build step |
+| Logic | Plain JavaScript (ES5 style, one global object `G24`), no framework |
+| Sound | Web Audio API, generated in code, no audio files |
+| Images | SVG built in code (characters, logo, icons) |
+| Fonts | Fredoka and Nunito from Google Fonts. Offline, the browser uses fallback fonts and the game still works. |
+| Server | Node.js, `http` module, Socket.IO 4 |
+| Tests | Plain Node scripts, no test framework |
 
-| Pesan klien | Isi |
+---
+
+## Project layout
+
+```
+.
+|-- index.html               Page skeleton (all screens and sheets)
+|-- style.css                All styles
+|-- js/
+|   |-- fraction.js          Exact fractions
+|   |-- cards.js             Card values and symbols (shared by client and server)
+|   |-- deck.js              52-card deck and shuffle (engine only)
+|   |-- solver.js            24 solver
+|   |-- parser.js            Formula parser (token list in, value out)
+|   |-- bot.js               Bot brains: personalities, levels, target choice
+|   |-- game.js              Game engine: phases, timers, penalties, standings
+|   |-- i18n.js              Indonesian / English text
+|   |-- sound.js             Sound effects
+|   |-- net.js               Session layer: Session.solo() or Session.online()
+|   `-- ui.js                Rendering, characters, sheets, click handling
+|-- server/
+|   |-- index.js             HTTP + Socket.IO entry point
+|   |-- rooms.js             Room manager: codes, limits, cleanup
+|   |-- room.js              One room: seats, settings, actions, snapshots
+|   |-- feedback.js          POST /api/feedback: validation, Discord, file storage
+|   |-- clientip.js          Player address behind proxies (TRUST_PROXY)
+|   |-- scripts/test-webhook.js  Sends one sample feedback to your Discord webhook
+|   |-- engine.js            Loads the shared engine from ../js
+|   |-- security.js          Security headers and the Content-Security-Policy
+|   |-- dev-client.html      Bare test page served at /dev (only with DEV_PAGE=1)
+|   `-- test/server-test.js  Server tests
+|-- tests/run-tests.js       Engine tests
+|-- tests/browser/           Browser tests (headless Chrome over CDP)
+|-- docs/PROJECT.md          Project context: what, why, how, history, ideas
+|-- docs/DEPLOY.md           Step-by-step deploy guide (Render)
+|-- render.yaml              Render Blueprint
+|-- .github/                 CI workflow, Dependabot, pull request template
+|-- RULES.md                 Rules (Indonesian)
+|-- ONLINE_PLAN.md           Design decisions for online play (Indonesian)
+`-- game24-ui-swiss.html     First design reference (not used by the game)
+```
+
+Script order in `index.html` matters, because each file uses the ones before it:
+
+```
+fraction, cards, deck, solver, parser, bot, game, i18n, sound, net, ui
+```
+
+---
+
+## How it works
+
+### Engine
+
+`js/game.js` knows nothing about the screen or the network. It emits events (`round`, `toggle`, `pick`, `prove`, `result`, `end`, `change`), and a caller drives it with `tick()`.
+The same file runs in the browser (solo) and in the server (online).
+
+Phases:
+
+```
+idle -> observe -> pick -> prove -> result -> observe ... -> end
+```
+
+- `observe`: look for a formula (45, 90 or 120 seconds). The round locks when at most one active player is still off.
+- `pick`: the last player who is off chooses who to accuse.
+- `prove`: the accused has 30 seconds to build a formula that equals 24.
+- `result`: shown for 8 seconds, then the next round starts by itself online.
+- If time runs out with nobody on, the cards are discarded. If someone is on, the cards are split among those still off.
+
+Seats can be human or bot (2 to 4). A player who leaves is replaced by a bot, or marked out, at the next round boundary.
+`snapshotFor(pid)` returns only whitelisted fields for one player. The deck, bot plans, and the solution of a running round are never included.
+
+### Formula parser
+
+A formula is a list of tokens (numbers tied to a card, operators, brackets), not text.
+It is rejected with a code: `cards` (not all four cards once), `value` (invalid card value), `syntax`, `div0`, or `empty`.
+The server rebuilds tokens from the network: unknown fields are dropped and at most 24 tokens are allowed.
+
+### Bots
+
+| Bot | Personality | Finds the answer | Bluffs |
+|---|---|---|---|
+| Bot A | honest | 85% | 5% |
+| Bot B | bluffer | 60% | 50% |
+| Bot C | wobbly | 70% | 20% |
+
+Levels (solo only) scale these numbers: Easy finds less and later, Hard finds more and earlier and bluffs more.
+Online games always use Normal. Values live in `PERSONAS` and `LEVELS` in `js/bot.js`.
+
+### Sessions
+
+`js/net.js` gives the UI one interface for both modes: `Session.solo()` runs the engine in the browser, `Session.online()` talks to the server over Socket.IO.
+Online, the browser keeps a per-tab token (`sessionStorage`) so a refresh can resume the seat.
+
+---
+
+## Server
+
+### Environment variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `3024` | Port to listen on |
+| `HOST` | `127.0.0.1` (`0.0.0.0` when the `RENDER` variable is set) | Address to bind. Use `0.0.0.0` to accept outside connections. `HOST` always wins. |
+| `TRUST_PROXY` | `0` | How many proxies sit in front of the server (0 to 5). `0` ignores the `X-Forwarded-For` header. See "Deploying". |
+| `FEEDBACK_WEBHOOK_URL` | empty | Discord webhook for feedback. Empty means feedback is written to `server/data/feedback.jsonl`. |
+| `FEEDBACK_FILE` | `server/data/feedback.jsonl` | Where feedback is written when the webhook is empty or fails |
+| `DEV_PAGE` | off | Set to `1` to also serve the bare `/dev` test page. Keep it off on a public server. |
+
+Copy `server/.env.example` to `server/.env` to set these locally.
+
+`npm run dev` and `npm run test-webhook` also load `server/.env` if it exists (needs Node 22.9 or newer; `npm start` works on older versions but does not read `.env`). `server/.env` and `server/data/` are ignored by git.
+On start the server prints which address it binds, how many proxies it trusts, and where feedback goes.
+
+### HTTP
+
+| Route | Purpose |
 |---|---|
-| `create` | `{ nickname, listed }`. Balasan: `{ ok, pid, code }` |
+| `GET /` and a fixed list of files | The game (index, CSS, and each `js/*.js` file). Anything not on the list is a 404. |
+| `GET /r/CODE` | The game page for an invite link |
+| `GET /api/rooms` | Open rooms: code, host name, host character, speed, seats |
+| `POST /api/feedback` | Player feedback (see below) |
+| `GET /healthz` | Returns `ok`. Used by the host as a health check. |
+| `GET /dev` | Bare test page. Only when `DEV_PAGE=1`; otherwise 404. |
+
+Every response carries `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy` and `Cross-Origin-Opener-Policy`.
+The game page also carries a Content-Security-Policy: scripts only from the same origin plus the one inline script (allowed by hash, computed from `index.html` at start), styles and fonts from the same origin and Google Fonts, connections to the same origin only, no framing.
+`Strict-Transport-Security` is sent only when the request arrived over HTTPS through a trusted proxy. The code is in `server/security.js`.
+
+### Socket.IO messages
+
+Client to server (all use acknowledgements):
+
+| Message | Payload |
+|---|---|
+| `create` | `{ nickname, listed }` |
 | `join` | `{ code, nickname }` |
-| `toggle` | `true` / `false` |
-| `pick` | id pemain yang dituding |
-| `submit` | daftar token rumus |
+| `resume` | `{ code, token }` |
+| `leave` | none (leave now, no grace period) |
+| `char` | character number 0 to 8 (lobby only) |
+| `settings` | host only, lobby only: `speed`, `decks`, `seats`, `bots`, `leaveMode`, `listed` |
+| `start` | host only |
+| `toggle` | `true` or `false` |
+| `pick` | player id to accuse |
+| `submit` | formula tokens |
+| `emote` | emote number 0 to 3 |
 
-Server membalas lewat `state` (snapshot), `event`, dan `fail`. Aturan pengamannya:
+Server to client: `state` (a snapshot), `event` (small notices such as `emote`, `toggle`, `round`), `fail`.
 
-- Token rumus dibangun ulang di server. Field yang tidak dikenal dibuang, dan jumlah token paling banyak 24.
-- Tiap pemain paling banyak mengirim 10 pesan per detik.
-- Yang masuk saat game sudah jalan, atau saat room penuh, ditolak.
-- Kode: 5 karakter, tanpa `0 O 1 I L`. Tebakan kode yang gagal dibatasi 10 per menit per IP. Buat room dibatasi 10 per menit per IP, dan paling banyak 200 room.
-- Server membaca IP dari koneksi langsung. Di belakang proxy (Langkah 4), pembatas ini perlu dipasang ulang.
-- `GET /api/rooms` hanya mengirim kode, nama tuan rumah, dan jumlah pemain dari room public yang menunggu.
+### Limits
 
-Tes server:
+Per-IP limits use the player's address as seen by the server (see `TRUST_PROXY`).
+
+| Limit | Value |
+|---|---|
+| Messages per player | 10 per second |
+| Failed room-code guesses | 10 per minute per IP |
+| Rooms created | 10 per minute per IP, 200 rooms in total |
+| Room list requests | 60 per minute per IP |
+| Feedback | 3 per 10 minutes per IP, body at most 16 KB |
+| Reconnect window | 45 seconds |
+| Finished room kept alive | 60 seconds (so "Play again" can reuse the code) |
+
+Room codes have 5 characters and skip `0 O 1 I L`.
+
+---
+
+## Feedback form
+
+A conditional form (rating, connection, timing, balance, UI, bug report, wishes, and a developer-only technical section).
+Along with the answers the browser sends: mode, phase, round, player and bot counts, room code, speed, connection status, device type, screen size, user agent, language, time, and app version.
+It does not send the player name, the session token, cards, or formulas.
+
+The server checks every field against a whitelist, trims text, and rejects requests from other sites (the `Origin` header must match `Host`).
+Then it forwards the feedback to the Discord webhook, with mentions disabled. If the webhook is not set, or it fails, the feedback is appended to `server/data/feedback.jsonl`.
+
+To use Discord locally, create `server/.env`:
+
+```
+FEEDBACK_WEBHOOK_URL=https://discord.com/api/webhooks/...
+```
+
+Check that the webhook works before you rely on it:
 
 ```
 cd server
-npm test
+npm run test-webhook
 ```
+
+It posts one sample feedback card (5 stars, marked as a test) and prints the result. It never prints the webhook address.
+
+Never put the webhook address in code or in a commit. Anyone who has it can post to your channel. If it leaks, delete the webhook in Discord and make a new one.
+After changing server code, restart the server. A server started before the feedback code existed answers `404` and the form shows "could not send".
 
 ---
 
-## Mesin untuk online (Langkah 1)
+## Browser storage
 
-`game.js` sudah siap dipakai server. Layar online dan server belum ada. Lihat `ONLINE_PLAN.md`.
+| Key | Where | Meaning |
+|---|---|---|
+| `g24_lang` | localStorage | `id` or `en` |
+| `g24_mute` | localStorage | `1` when sound is off |
+| `g24_level` | localStorage | `easy`, `normal` or `hard` (solo) |
+| `g24_speed` | localStorage | Old look-time setting, migrated to `g24_level` |
+| `g24_nick` | localStorage | Player name |
+| `g24_char` | localStorage | Chosen character, 0 to 8 |
+| `g24_seenProfile`, `g24_seenTut` | localStorage | Hide the "new" hints once used |
+| `g24_session` | sessionStorage | Room code and token for reconnecting (per tab, up to 10 minutes) |
 
-```js
-game.newGame({
-  seats: [{ human: true, name: 'Ana' }, { human: false, name: 'Bot A', persona: 'honest' }], // 2..4 kursi
-  decks: 2,                // 1..3, total ronde = 13 x dek
-  leaveMode: 'bot'         // 'bot' = diganti bot, 'continue' = lanjut tanpa dia
-});
+---
+
+## Tests
+
+From the repository root:
+
+```
+npm test                     # engine + server (needs: npm --prefix server install)
+npm run test:browser         # real headless Chrome, boots its own server
+npm run test:all             # both
+node tests/browser/run.mjs fit security   # only the named browser tests
 ```
 
-`newGame()` tanpa argumen tetap membuat game solo: 3 bot + manusia di kursi 3, 1 dek, 13 ronde.
+The browser tests need Chrome or Edge installed (set `CHROME_PATH` if it is not found). Screenshots go to `tests/browser/out/` (ignored by git; change with `SHOT_DIR`).
+`fit` checks that every screen fits one screen at 5 sizes (`FULL=1` for 9). `security` checks the CSP, XSS escaping and framing.
 
-| Fungsi | Guna |
+| Suite | Checks |
 |---|---|
-| `setOn(pid, val)` | Saklar. Ditolak untuk pemain yang keluar. |
-| `accuse(pid, tid)` | Hanya penuding yang boleh. |
-| `submit(pid, tokens)` | Hanya tertuding manusia yang boleh. |
-| `setConnected(pid, val)` | Tandai putus / tersambung. |
-| `leave(pid)` | Pemain pergi. Diganti di batas ronde, bukan di tengah ronde. |
-| `snapshotFor(pid)` | Data aman untuk dikirim ke pemain. |
-| `standings()` | Skor akhir. Pemain keluar selalu kalah, di urutan bawah. |
+| Browser | Room flow and settings, characters, solo levels, tutorial, online hub, feedback form, screen fit, CSP and XSS |
+| Engine | Deck, parser (including hostile input), solver, accusation rules, 2 to 4 seats, 1 to 3 decks, bot replacement, snapshot whitelist, bot levels |
+| Server | Rooms and settings, host rules, reconnect and leave, characters, emotes, rate limits, player address behind a proxy, static file whitelist, room list, feedback validation and storage, real Socket.IO round trips |
 
-`accuse(tid)` dan `submit(tokens)` dengan satu argumen masih bisa, untuk mode solo. Server online wajib memakai dua argumen.
-
-`snapshotFor` hanya mengirim field di daftar putih. Dek, rencana bot, dan solusi ronde berjalan tidak pernah ikut. Solusi baru muncul di hasil ronde. Sifat bot baru muncul di skor akhir.
-
-`parser.js` menolak token rusak tanpa crash: bukan array, lebih dari 24 token, bentuk token aneh, atau kurung lebih dari 8 lapis.
+Test names are written in Indonesian. Both suites print `N lulus, M gagal` (N passed, M failed) and exit with an error code on any failure.
 
 ---
 
-## Tes
+## Deploying
 
-```
-node tests/run-tests.js
-```
+Deploy the whole repository as one Node web service. The server serves the game pages, the API, and the WebSocket from the same address.
+Hosting the pages on a separate static host is not supported: the browser code calls `/socket.io`, `/api/rooms` and `/api/feedback` on its own origin, and the server does not send CORS headers.
 
-Yang dicek:
+The repository includes a Render Blueprint (`render.yaml`), so the service can be created in a few clicks.
+Full steps, the post-deploy checklist and a comparison with other hosts are in [docs/DEPLOY.md](docs/DEPLOY.md).
 
-- Dek berisi 52 kartu unik, dan nilai kartu benar.
-- Parser: urutan hitung, kurung, pecahan, bagi nol, rumus rusak, token sembarangan dari jaringan.
-- Solver: semua rumus hasilnya benar-benar 24, dan kasus mustahil dikenali.
-- 30 simulasi game solo penuh: selalu 13 ronde, dan total kartu tetap 52.
-- Aturan tudingan dan pembagian kartu saat waktu habis.
-- Meja 2, 3, dan 4 pemain: tepat 1 OFF, semua ON, tidak ada ON, waktu habis.
-- Bot pengganti di batas ronde, dan "lanjut tanpa dia".
-- 1, 2, 3 dek: jumlah ronde dan kartu pas, tidak ada kartu dobel dalam satu dek.
-- `snapshotFor`: hanya field daftar putih di tiap fase.
-
----
-
-## Pengaturan yang disimpan
-
-Disimpan di `localStorage` browser.
-
-| Kunci | Isi |
+| Setting | Value |
 |---|---|
-| `g24_lang` | `id` atau `en` |
-| `g24_mute` | `1` kalau suara mati |
-| `g24_speed` | `relax`, `normal`, atau `fast` |
+| Build command | `cd server && npm ci --omit=dev` |
+| Start command | `cd server && node index.js` |
+| Health check | `/healthz` |
+| Node | 22 to 24 (`.node-version`, `engines` in `package.json`) |
+| Environment | `FEEDBACK_WEBHOOK_URL` (secret), `TRUST_PROXY`. `PORT` is set by the host. `HOST` is `0.0.0.0` automatically on Render. |
+
+Short version:
+1. Run `npm run test-webhook` locally to confirm the Discord webhook works.
+2. Deploy with `TRUST_PROXY=0`. Open the site and read the server log. It prints one warning with the number of addresses in `X-Forwarded-For`. That number is how many proxies are in front of the server.
+3. Set `TRUST_PROXY` to that number and redeploy. Now the rate limits count each player separately. Without this, every player behind the platform's proxy looks like one IP and shares one set of limits.
+4. Open the site on a phone, create a room, join it from a second device, and send one feedback.
+
+Notes:
+- Vercel is not a fit for the game server: all rooms live in the memory of one process, and Vercel runs many short-lived instances. See docs/DEPLOY.md.
+- Free hosting disks are wiped on restart, and free services sleep when idle (Render free: after 15 minutes without traffic, with a cold start of about a minute). Feedback written to `server/data/feedback.jsonl` is lost on restart, so always set the webhook.
+- Production dependencies have no known advisories (`npm audit --omit=dev`). The test client `socket.io-client` still has one; it is a dev dependency and is not installed with `--omit=dev`.
+- The feedback endpoint rejects a request whose `Origin` differs from the `Host` header. If your proxy rewrites `Host`, feedback will fail.
+- GitHub Actions (`.github/workflows/ci.yml`) runs the engine and server tests and the dependency audit on every pull request. Browser tests also run, as a warning only.
 
 ---
 
-## Rencana berikutnya
+## Roadmap
 
-- [ ] Ganti nama folder project jadi `Mathfia`.
-- [ ] Perbaiki tampilan HP:
-  - Kertas hasil ronde terpotong di bawah.
-  - Kotak rumus saat membuktikan terlalu jauh di bawah.
-  - Tombol "Tuding" muncul dua kali.
-  - Tombol di atas jadi dua baris.
-  - Pilihan waktu di menu tidak rapi.
-- [ ] Pilihan baru: hitung mundur baru mulai saat ada pemain yang menyala.
-- [ ] Multiplayer online (lihat `ONLINE_PLAN.md`):
-  - [x] Langkah 1: mesin game untuk 2–4 kursi, banyak dek, pemain keluar, snapshot.
-  - [x] Langkah 2: server minimal.
-  - [ ] Langkah 3: layar online, lobby, room, reconnect, emote.
-    - [x] 3a: layar asli jalan lewat server (1 room, 2 pemain). Solo tetap jalan.
-    - [x] 3b: kode room, link `/r/<kode>`, daftar room, tombol Bagikan.
-    - [x] 3c: reconnect, bot di room, opsi host, emote.
-
----
-
-## Catatan
-
-Nama "Mathfia" masih nama sementara.
-
-
-## Fitur online 3c
-
-- Sambung ulang: token disimpan per tab (sessionStorage, maksimal 10 menit). Pesan baru: esume, leave, settings, start, emote.
-- Kursi ditahan 45 detik saat putus. Ronde berikutnya diisi bot (medium) atau pemain dianggap keluar, sesuai pilihan host.
-- Host (pemain terhubung paling awal) mengatur kecepatan, jumlah dek 1-3, kursi 2-4, bot 0-3, mode keluar, dan daftar publik. Hanya host yang bisa menekan Mulai.
-- Emote: 4 ikon (yakin, curiga, tertawa, GG), jeda 3 detik.
+- [x] Solo game, bots, tutorial, levels
+- [x] Online rooms: codes, invite links, open room list, reconnect, bots in rooms, host settings, emotes
+- [x] Character selection, space theme, menu scene, case-board lobby
+- [x] Feedback form with Discord webhook
+- [x] Deploy preparation (CI, Render Blueprint, security headers, health check)
+- [ ] First public deploy
+- [ ] New logo
+- [ ] Optional: start the countdown only after someone flips their switch
+- [ ] Accounts, ranked play, leaderboard (see `ONLINE_PLAN.md`)

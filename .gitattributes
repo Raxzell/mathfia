@@ -1,0 +1,9 @@
+# Semua berkas teks disimpan dengan akhir baris LF di repositori, apa pun sistem operasinya.
+# Ini menghentikan peringatan "LF will be replaced by CRLF" di Windows.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.woff2 binary

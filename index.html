@@ -15,74 +15,145 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
 </head>
 <body>
 <div class="net-banner hidden" id="netBanner" role="alert"></div>
+<!-- Latar: simbol hitung yang naik pelan. Hanya hiasan. -->
+<div class="bg-syms" id="bgSyms" aria-hidden="true"></div>
+<!-- Lembar dinamis (pilih tokoh) -->
+<!-- Layar kilat saat tudingan. Hanya hiasan: teksnya juga diumumkan lewat #banner. -->
+<div class="splash hidden" id="splash" aria-hidden="true"></div>
+<div class="overlay hidden" id="overlay"><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
+<!-- Lembar pengaturan: isinya tetap di halaman, hanya ditampilkan saat ikon roda gigi / menu ditekan -->
+<div class="overlay hidden" id="optsOverlay">
+  <div class="sheet" id="opts" role="dialog" aria-modal="true" aria-labelledby="optsTitle">
+    <div class="sheet-head"><h3 id="optsTitle" data-i18n="settings"></h3><button class="icon-btn" data-close-opts data-icon="close" data-i18n-aria="close"></button></div>
+    <div class="opts-row">
+      <span class="opts-l" data-i18n="language"></span>
+      <div class="lang" role="group" aria-label="Language"><button data-lang="id">ID</button><button data-lang="en">EN</button></div>
+    </div>
+    <div class="opts-row">
+      <span class="opts-l" data-i18n="soundLabel"></span>
+      <button class="btn ghost" id="sound"></button>
+    </div>
+    <div class="opts-act">
+      <button class="btn hidden" id="restart" data-i18n="restart"></button>
+      <button class="btn danger hidden" id="toMenu" data-i18n="leaveGame"></button>
+      <button class="btn hidden" id="howtoOpts" data-i18n="howto"></button>
+      <button class="btn hidden" id="fbOpts" data-i18n="fb_open"></button>
+    </div>
+  </div>
+</div>
 <div class="wrap">
   <header class="top">
     <div class="brand">
       <span class="logo"></span>
       <div><h1>Mathfia</h1><small data-i18n="subtitle"></small></div>
     </div>
-    <div class="controls">
-      <div class="lang" role="group" aria-label="Language">
-        <button data-lang="id">ID</button><button data-lang="en">EN</button>
-      </div>
-      <button class="btn ghost" id="sound"></button>
-      <button class="btn ghost hidden" id="toMenu" data-i18n="menu"></button>
-      <button class="btn ghost hidden" id="restart" data-i18n="restart"></button>
-    </div>
+    <button class="icon-btn" id="openOpts" data-icon="gear" data-i18n-aria="settings"></button>
   </header>
 
   <section id="menu" class="menu">
     <div class="hero">
-      <div class="logo huge"></div>
-      <div class="wordmark">Mathfia</div>
       <h2 data-i18n="menuTitle"></h2>
       <p data-i18n="menuTag"></p>
     </div>
-    <div class="lineup" id="lineup"></div>
-    <div class="facts">
-      <div><b>13</b><span data-i18n="factRounds"></span></div>
-      <div><b id="factObs">90</b><span data-i18n="factObserve"></span></div>
-      <div><b>30</b><span data-i18n="factProve"></span></div>
+    <!-- Adegan menu: meja rapat di bawah lampu gantung. Hanya hiasan. -->
+    <div class="scene" id="scene" aria-hidden="true">
+      <div class="sc-lamp"><i class="cord"></i><i class="shade"></i><i class="cone"></i></div>
+      <div class="sc-back" id="scBack"></div>
+      <div class="sc-table"><div class="sc-cards" id="scCards"></div></div>
+      <div class="sc-me" id="scMe"></div>
     </div>
-    <div class="speed" id="speed" role="group"></div>
-    <button class="btn pri start" id="start" data-i18n="start"></button>
-    <div class="online-box">
-      <div class="or" data-i18n="orOnline"></div>
-      <input id="nick" class="field" type="text" maxlength="16" autocomplete="off" data-i18n-ph="nickPh" aria-label="Nickname">
-      <div class="online-row">
-        <button class="btn" id="create" data-i18n="createRoom"></button>
-        <label class="chk"><input type="checkbox" id="listed"><span data-i18n="listedLabel"></span></label>
+    <div class="menu-main" id="menuMain">
+      <!-- Profil: tokoh dan nama. Satu-satunya tempat mengubah keduanya di luar lobby. -->
+      <button class="profile" id="profile" data-open="profile"></button>
+      <button class="btn pri start" id="start" data-i18n="playSolo"></button>
+      <button class="btn start alt" id="goOnline" data-i18n="playOnline"></button>
+      <div class="menu-foot">
+        <button class="foot-btn" id="openHowto" data-open="howto"><span data-icon="book"></span><span data-i18n="howto"></span></button>
+        <button class="foot-btn" id="fbMenu" data-open="feedback"><span data-icon="chat"></span><span data-i18n="fb_openShort"></span></button>
       </div>
-      <div class="online-row">
-        <input id="code" class="field code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-ph="codePh" aria-label="Room code">
-        <button class="btn" id="joinCode" data-i18n="joinRoom"></button>
+    </div>
+
+    <!-- Main solo: lawan dan tingkat, lalu Mulai -->
+    <div class="solo-box hidden" id="soloBox">
+      <div class="online-head">
+        <button class="icon-btn" id="soloBack" data-icon="back" data-i18n-aria="back"></button>
+        <b data-i18n="playSolo"></b>
       </div>
+      <div class="box-label" data-i18n="yourRivals"></div>
+      <div class="lineup solo-lineup" id="lineup"></div>
+      <div class="box-label" id="levelLabel" data-i18n="pickLevel"></div>
+      <div class="levels" id="levels" role="radiogroup" aria-labelledby="levelLabel"></div>
+      <button class="btn pri start wide" id="soloGo" data-i18n="startGame"></button>
+    </div>
+
+    <!-- Main online: layar awal tiga pilihan, lalu layar Cari room atau Pakai kode -->
+    <div class="online-box hidden" id="onlineBox">
+      <div class="on-top">
+        <button class="icon-btn" id="onlineBack" data-icon="back" data-i18n-aria="back"></button>
+        <h3 id="onlineTitle"></h3>
+        <button class="prof-pill" id="profileMini" data-open="profile"></button>
+      </div>
+
+      <div class="on-view" id="onHub">
+        <div class="on-tiles">
+          <button class="on-tile pri" id="create">
+            <span class="on-art" id="artCreate"><span class="on-badge">+</span></span>
+            <span class="tx"><b data-i18n="createRoom"></b><small data-i18n="createSub"></small></span>
+          </button>
+          <button class="on-tile" id="goFind">
+            <span class="on-art" id="artFind"><span class="on-badge cyan" id="findCount">0</span></span>
+            <span class="tx"><b data-i18n="findRoom"></b><small id="findSub"></small></span>
+          </button>
+          <button class="on-tile" id="goCode">
+            <span class="on-art" id="artCode"><span class="on-cells-mini" aria-hidden="true"><i>K</i><i>7</i><i>Q</i><i>P</i><i>X</i></span></span>
+            <span class="tx"><b data-i18n="useCode"></b><small data-i18n="useCodeSub"></small></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="on-view hidden" id="onFind">
+        <div class="on-chips" id="roomFilter" role="group"></div>
+        <div class="rooms" id="rooms"></div>
+        <p class="on-hint" data-i18n="roomsAuto"></p>
+      </div>
+
+      <div class="on-view hidden" id="onCode">
+        <div class="code-card">
+          <b data-i18n="codeTitle"></b>
+          <!-- Satu kolom asli (untuk ketik dan pembaca layar), ditampilkan sebagai 5 kotak -->
+          <label class="code-cells" id="codeCells">
+            <input id="code" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-aria="codePh" inputmode="text">
+            <span class="cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          </label>
+          <button class="btn pri big-btn wide" id="joinCode" data-i18n="joinRoom"></button>
+        </div>
+      </div>
+
       <div class="online-msg" id="onlineMsg" role="status"></div>
-      <div class="rooms" id="rooms"></div>
     </div>
-    <details class="howto">
-      <summary data-i18n="howto"></summary>
-      <div class="howtoHtml"></div>
-    </details>
   </section>
 
   <section id="lobby" class="panel lobby hidden">
-    <div class="stamp big" data-i18n="lobbyTitle"></div>
-    <p class="muted" id="lobbyInfo"></p>
-    <div class="lobby-code">
-      <small data-i18n="lobbyCode"></small>
-      <b id="lobbyCode"></b>
+    <!-- Lobby = papan kasus. Kode room jadi nomor kasus. -->
+    <div class="case-head">
+      <span class="case-label" data-i18n="caseLabel"></span>
+      <div class="lobby-code">
+        <b id="lobbyCode"></b>
+        <button class="icon-btn" id="copyCode" data-icon="copy" data-i18n-aria="copyCode"></button>
+      </div>
       <span class="tag" id="lobbyKind"></span>
     </div>
-    <div class="lineup lobby-names" id="lobbyNames"></div>
-    <div class="settings" id="lobbySettings"></div>
+    <p class="muted" id="lobbyInfo"></p>
+    <div class="case-board" id="lobbyNames"></div>
+    <div class="room-sum" id="roomSum" aria-label="Room"></div>
     <div class="lobby-act">
-      <button class="btn pri hidden" id="startRoom" data-i18n="startRoom"></button>
-      <button class="btn" id="share" data-i18n="share"></button>
-      <button class="btn" id="copyCode" data-i18n="copyCode"></button>
-      <button class="btn" id="lobbyLeave" data-i18n="cancel"></button>
+      <button class="btn pri big-btn hidden" id="startRoom" data-i18n="startRoom"></button>
+      <button class="btn big-btn" id="share"><span data-icon="share"></span><span data-i18n="share"></span></button>
+      <button class="btn big-btn" id="openRoomSet"></button>
     </div>
+    <p class="muted wait-host hidden" id="waitHost" data-i18n="waitHost"></p>
     <div class="online-msg ok" id="lobbyMsg" role="status"></div>
+    <button class="link-btn" id="lobbyLeave" data-i18n="leaveRoom"></button>
   </section>
 
   <section id="game" class="hidden">
@@ -107,21 +178,18 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       <div class="emo-self" id="myPop" aria-hidden="true"></div>
       <div class="panel" id="me"></div>
     </div>
-
-    <details class="howto">
-      <summary data-i18n="howto"></summary>
-      <div class="howtoHtml"></div>
-    </details>
   </section>
 
   <section id="final" class="panel final hidden">
     <div class="stamp big" data-i18n="endTitle"></div>
     <p class="muted" data-i18n="endSub"></p>
+    <div class="podium" id="podium" aria-hidden="true"></div>
     <table class="board" id="board"></table>
     <div class="final-act">
-      <button class="btn pri" id="again" data-i18n="playAgain"></button>
+      <button class="btn pri big-btn" id="again" data-i18n="playAgain"></button>
       <button class="btn" id="backMenu" data-i18n="menu"></button>
     </div>
+    <button class="link-btn fb-final" id="fbFinal" data-open="feedback" data-i18n="fb_openFinal"></button>
   </section>
 </div>
 

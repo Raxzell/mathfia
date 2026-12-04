@@ -1,0 +1,21 @@
+# Render Blueprint: membuat layanan web Mathfia dari repositori ini.
+# Cara pakai: Render dashboard -> New -> Blueprint -> pilih repositori. Langkah lengkap: docs/DEPLOY.md
+services:
+  - type: web
+    name: mathfia
+    runtime: node
+    plan: free
+    region: singapore          # terdekat dengan Indonesia
+    branch: main
+    # Versi Node dibaca dari berkas .node-version di akar repositori.
+    buildCommand: cd server && npm ci --omit=dev
+    startCommand: cd server && node index.js
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass   # deploy hanya kalau pemeriksaan GitHub (CI) lulus
+    envVars:
+      # Alamat webhook Discord untuk masukan pemain. Diisi sendiri di dashboard, tidak disimpan di repositori.
+      - key: FEEDBACK_WEBHOOK_URL
+        sync: false
+      # Berapa proxy di depan server. Mulai dari 0, lalu ganti sesuai log setelah deploy pertama (lihat docs/DEPLOY.md).
+      - key: TRUST_PROXY
+        value: "0"

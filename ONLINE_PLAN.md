@@ -1,5 +1,7 @@
 # Rencana Mathfia Online
 
+> **Status :** Langkah 1 sampai 3 sudah selesai dan berjalan: mesin 2 sampai 4 kursi, server Socket.IO, room dengan kode, reconnect, bot di room, pengaturan host, emote, pilih tokoh, dan form masukan. Langkah 4 (hosting) tinggal dijalankan lewat `docs/DEPLOY.md`. Dokumen ini disimpan sebagai catatan keputusan awal. Kalau ada yang berbeda, kode dan `docs/PROJECT.md` yang benar.
+
 Dokumen ini merangkum keputusan untuk mengubah Mathfia dari single player menjadi online multiplayer. Baca seluruh dokumen sebelum mengubah kode. Kalau ada yang bertentangan dengan kode yang ada, tanyakan dulu, jangan menebak.
 
 Aturan lengkap permainan ada di `RULES.md`. Bagian "Aturan yang berubah" di bawah menimpa `RULES.md` untuk versi online.

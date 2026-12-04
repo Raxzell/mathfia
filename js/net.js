@@ -17,7 +17,8 @@
   var EMPTY = {
     you: 0, phase: 'idle', round: 0, totalRounds: 13, cards: [], deckLeft: 0, accuser: null, accused: null,
     candidates: [], deadline: 0, phaseTotal: 0, serverNow: 0, result: null, standings: [], players: [],
-    lobbyNames: [], lobbyPlayers: [], need: 2, code: '', listed: false, host: -1, bots: 0, settings: null, canStart: false
+    lobbyNames: [], lobbyPlayers: [], need: 2, code: '', listed: false, host: -1, bots: 0, settings: null, canStart: false,
+    chars: [], botChars: [], taken: []
   };
 
   function Base() {
@@ -70,9 +71,11 @@
   }
   Solo.prototype = Object.create(B);
   var S = Solo.prototype;
-  S.start = function (observeMs) {
+  /** botLevel: 'easy' | 'normal' | 'hard'. Disimpan supaya "Main lagi" memakai tingkat yang sama. */
+  S.start = function (observeMs, botLevel) {
     this.game.observeMs = observeMs || 90000;
-    this.game.newGame();
+    this.botLevel = botLevel || 'normal';
+    this.game.newGame({ botLevel: this.botLevel });
   };
   S.toggle = function (val) { this.game.setOn(G.Game.HUMAN, val); };
   S.pick = function (tid) { this.game.accuse(G.Game.HUMAN, tid); };
@@ -81,7 +84,7 @@
     if (cb) cb(r);
   };
   S.next = function () { this.game.next(); };
-  S.again = function () { this.game.newGame(); };
+  S.again = function () { this.game.newGame({ botLevel: this.botLevel || 'normal' }); };
   S.stop = function () { this.game.stop(); };
   S.tick = function () { if (this.game.phase !== 'idle') this.game.tick(); };
   S.leave = function () { this.game.stop(); };
@@ -143,6 +146,7 @@
   O.connect = function (nick, opts, cb) {
     var self = this;
     this.nick = nick; this.code = ''; this.token = ''; this.joined = false;
+    this.char = typeof opts.char === 'number' ? opts.char : -1;
     this.open(function (err, sock) {
       if (err) return cb(err);
       var done = false;
@@ -153,7 +157,7 @@
         var ev = opts.mode === 'create' ? 'create' : 'join';
         var payload = opts.mode === 'create' ? { nickname: nick, listed: !!opts.listed } : { code: opts.code, nickname: nick };
         sock.emit(ev, payload, function (r) {
-          if (r && r.ok) { self.joined = true; self.code = r.code || opts.code || ''; self.token = r.token || ''; finish(null); }
+          if (r && r.ok) { self.joined = true; self.code = r.code || opts.code || ''; self.token = r.token || ''; self.sendChar(); finish(null); }
           else finish((r && r.error) || 'failed');
         });
       });
@@ -215,7 +219,8 @@
       this.push({
         phase: 'lobby', you: st.you, host: st.host, need: st.need, bots: st.bots, canStart: !!st.canStart,
         lobbyPlayers: st.players.slice(), lobbyNames: st.players.map(function (p) { return p.name; }),
-        settings: st.settings, serverNow: st.serverNow, code: st.code || '', listed: !!st.listed
+        settings: st.settings, serverNow: st.serverNow, code: st.code || '', listed: !!st.listed,
+        botChars: (st.botChars || []).slice(), taken: (st.taken || []).slice()
       });
     } else {
       this.push(st);
@@ -237,6 +242,16 @@
     if (!this.socket) return cb && cb({ ok: false, error: 'server' });
     this.socket.emit('start', null, ackOr(cb));
   };
+  /** Pilih tokoh di lobby. Ditolak 'taken' kalau sudah dipakai pemain lain. */
+  O.setChar = function (k, cb) {
+    this.char = k;
+    if (!this.socket) return cb && cb({ ok: false, error: 'server' });
+    this.socket.emit('char', k, ackOr(cb));
+  };
+  /** Kirim pilihan tokoh yang dibawa dari menu. Kalau sudah dipakai orang lain, server memberi tokoh sisa. */
+  O.sendChar = function () {
+    if (this.socket && this.char >= 0) this.socket.emit('char', this.char, function () {});
+  };
   O.emote = function (id, cb) {
     if (!this.socket) return cb && cb({ ok: false, error: 'server' });
     this.socket.emit('emote', id, ackOr(cb));
@@ -246,7 +261,7 @@
     var self = this;
     if (!this.socket) return cb && cb('noserver');
     this.socket.emit('join', { code: this.code, nickname: this.nick }, function (r) {
-      if (r && r.ok) { self.token = r.token || ''; self.joined = true; if (cb) cb(null); }
+      if (r && r.ok) { self.token = r.token || ''; self.joined = true; self.sendChar(); if (cb) cb(null); }
       else { if (cb) cb((r && r.error) || 'failed'); self.leave(); }
     });
   };

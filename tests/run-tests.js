@@ -385,5 +385,37 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   ok(noThrow(function () { return g0.snapshotFor(0).phase; }) === 'idle', 'snapshot saat idle tidak crash');
 })();
 
+// --- Tingkat bot (solo)
+(function () {
+  var B = G.Bot;
+  var n = B.traits('honest', 'normal'), e = B.traits('honest', 'easy'), h = B.traits('honest', 'hard');
+  ok(n.find === B.PERSONAS.honest.find && n.speed[0] === B.PERSONAS.honest.speed[0] && B.traits('bluffer').bluff === B.PERSONAS.bluffer.bluff, 'tingkat: normal = persona asli (online tidak berubah)');
+  ok(e.find < n.find && n.find < h.find && h.find <= 0.97, 'tingkat: peluang nemu mudah < normal < sulit, paling tinggi 0.97');
+  ok(e.speed[0] > n.speed[0] && h.speed[1] < n.speed[1], 'tingkat: bot mudah lebih lambat, bot sulit lebih cepat');
+  ok(B.traits('bluffer', 'hard').bluff > B.traits('bluffer', 'easy').bluff && B.traits('bluffer', 'hard').pressure <= 0.9, 'tingkat: bot sulit lebih sering menggertak, tetap dibatasi');
+  ok(B.PERSONAS.honest.find === 0.85, 'tingkat: persona asli tidak ikut berubah');
+  // Ukur dari banyak ronde: berapa kali bot benar-benar nemu, dan rata-rata detiknya.
+  function stats(level) {
+    var rng = mulberry32(7), sol = { expr: 'x' }, knows = 0, at = 0, N = 3000;
+    for (var i = 0; i < N; i++) {
+      var p = B.planRound('medium', sol, rng, 90, level);
+      if (p.knows) { knows++; at += p.actions[0].at; }
+    }
+    return { rate: knows / N, avg: at / knows };
+  }
+  var se = stats('easy'), sn = stats('normal'), sh = stats('hard');
+  ok(se.rate < sn.rate && sn.rate < sh.rate, 'tingkat: simulasi, bot sulit paling sering nemu (' + se.rate.toFixed(2) + ' / ' + sn.rate.toFixed(2) + ' / ' + sh.rate.toFixed(2) + ')');
+  ok(se.avg > sn.avg && sn.avg > sh.avg, 'tingkat: simulasi, bot sulit paling cepat (' + se.avg.toFixed(0) + ' / ' + sn.avg.toFixed(0) + ' / ' + sh.avg.toFixed(0) + ' dtk)');
+  // Game memakai tingkat dari cfg. Nilai asing jadi normal.
+  var g = new G.Game({ rng: mulberry32(3) });
+  g.newGame({ botLevel: 'hard' }); ok(g.botLevel === 'hard', 'tingkat: game menyimpan botLevel');
+  g.newGame({ botLevel: 'jahat' }); ok(g.botLevel === 'normal', 'tingkat: nilai asing jadi normal');
+  g.newGame(); ok(g.botLevel === 'normal', 'tingkat: tanpa cfg = normal');
+  ok(JSON.stringify(g.snapshotFor(3)).indexOf('botLevel') < 0, 'tingkat: tidak masuk snapshot');
+  var r = simulateCfg(901, { seats: [B2('A', 'honest'), B2('B', 'bluffer'), B2('C', 'medium')], botLevel: 'easy' });
+  ok(r.g.phase === 'end' && r.pens + r.g.discard === 52, 'tingkat: game penuh bot mudah selesai, kartu pas');
+  function B2(name, persona) { return { name: name, human: false, persona: persona }; }
+})();
+
 console.log(pass + ' lulus, ' + failN + ' gagal');
 process.exit(failN ? 1 : 0);

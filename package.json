@@ -1,0 +1,17 @@
+{
+  "name": "mathfia",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mathfia: make 24, trust no one. Browser card game with bluffing, solo and online.",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "npm --prefix server run dev",
+    "test": "node tests/run-tests.js && npm --prefix server test",
+    "test:browser": "node tests/browser/run.mjs",
+    "test:all": "npm test && npm run test:browser",
+    "test-webhook": "npm --prefix server run test-webhook"
+  },
+  "engines": {
+    "node": ">=22 <25"
+  }
+}

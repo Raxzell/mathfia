@@ -76,6 +76,8 @@
     this.decks = decks;
     this.totalRounds = ROUNDS_PER_DECK * decks;
     this.leaveMode = cfg.leaveMode === 'continue' ? 'continue' : 'bot';
+    // Tingkat bot (solo). Online tidak mengirim ini, jadi selalu normal.
+    this.botLevel = cfg.botLevel === 'easy' || cfg.botLevel === 'hard' ? cfg.botLevel : 'normal';
     this.players = seats.map(function (s, i) {
       var human = !!s.human;
       return {
@@ -112,7 +114,7 @@
     this.result = null; this.pressured = false; this.onSeq = 0; this.botPick = null; this.proveAt = 0;
     this.players.forEach(function (p) {
       p.on = false; p.onOrder = 0;
-      p.plan = (p.human || p.out) ? null : G.Bot.planRound(p.persona, self.solution, self.rng, self.observeMs / 1000);
+      p.plan = (p.human || p.out) ? null : G.Bot.planRound(p.persona, self.solution, self.rng, self.observeMs / 1000, self.botLevel);
     });
     this.emit('round');
     this.emit('change');
@@ -187,9 +189,9 @@
     // Tinggal tepat 2 pemain aktif yang OFF: bot yang belum nemu bisa ikut bluff.
     if (off.length === 2 && on.length > 0 && !this.pressured) {
       this.pressured = true;
-      var el = (this.clock() - this.phaseStart) / 1000, rng = this.rng;
+      var el = (this.clock() - this.phaseStart) / 1000, rng = this.rng, level = this.botLevel;
       off.forEach(function (p) {
-        if (!p.human) G.Bot.maybePressure(p.persona, p.plan, el, rng);
+        if (!p.human) G.Bot.maybePressure(p.persona, p.plan, el, rng, level);
       });
     }
     // Ronde terkunci begitu paling banyak 1 pemain aktif yang OFF.
