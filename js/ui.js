@@ -344,7 +344,8 @@
     return u;
   }
   function humanProving() { return game.phase === 'prove' && game.accused === game.you; }
-  function isBlitz() { return net === blitzNet; }
+  /** Mode Blitz: solo (sesi blitzNet) atau online (server mengirim mode 'blitz'). */
+  function isBlitz() { return net === blitzNet || game.mode === 'blitz'; }
   function blitzPlaying() { return isBlitz() && game.phase === 'play'; }
   function meP() { return game.players[game.you] || {}; }
   /** Kalkulator boleh dipakai: kamu yang dituding (Classic), atau ronde Blitz yang belum kamu jawab. */
@@ -623,9 +624,10 @@
   // ---------- Blitz: papan skor, panel kamu, pengumuman, hasil ronde ----------
   function renderStrip() {
     var el = $('bzStrip');
+    el.classList.toggle('many', game.players.length > 4); // 5 sampai 8 pemain: dua baris
     el.innerHTML = game.players.map(function (p) {
       var me = p.id === game.you;
-      return '<div class="bz-chip' + (p.solved ? ' ok' : '') + (me ? ' me' : '') + '"' + (p.solved ? ' aria-label="' + esc(T('log_bzSolve', { n: nm(p.id) })) + '"' : '') + '>' +
+      return '<div class="bz-chip' + (p.solved ? ' ok' : '') + (me ? ' me' : '') + (p.out || (p.human && p.connected === false) ? ' gone' : '') + '"' + (p.solved ? ' aria-label="' + esc(T('log_bzSolve', { n: nm(p.id) })) + '"' : '') + '>' +
         '<span class="ava">' + avatar(p.id) + '</span><span class="bz-nm">' + esc(nm(p.id)) + '</span>' +
         '<b class="bz-sc">' + p.score + '</b>' + (p.solved ? '<span class="bz-tick">' + ICON.check + '</span>' : '') + '</div>';
     }).join('');
@@ -751,19 +753,24 @@
     refreshRoomSheet();
   }
 
-  var BOT_NAMES = ['Bot A', 'Bot B', 'Bot C'];
+  var BOT_NAMES = ['Bot A', 'Bot B', 'Bot C', 'Bot D', 'Bot E', 'Bot F', 'Bot G']; // sama dengan server/room.js
 
   // ---------- lobby: papan kasus ----------
   // Tiap kursi = foto tersangka yang ditempel di papan, disambung benang merah ke catatan "SIAPA?" di tengah.
   // Urutan: manusia (sesuai pid), kursi kosong, lalu bot. Posisi tetap per jumlah kursi (persen dari papan).
+  // 5 sampai 8 kursi (Blitz): dua baris foto yang lebih kecil, catatan di tengah.
   var BOARD_POS = {
     1: [[50, 24]],
     2: [[24, 40], [76, 40]],
     3: [[19, 28], [81, 28], [50, 76]],
-    4: [[20, 28], [80, 28], [23, 75], [77, 75]]
+    4: [[20, 28], [80, 28], [23, 75], [77, 75]],
+    5: [[16, 26], [50, 22], [84, 26], [30, 76], [70, 76]],
+    6: [[16, 26], [50, 22], [84, 26], [16, 76], [50, 80], [84, 76]],
+    7: [[13, 26], [38, 22], [62, 22], [87, 26], [22, 77], [50, 80], [78, 77]],
+    8: [[13, 26], [38, 22], [62, 22], [87, 26], [13, 76], [38, 80], [62, 80], [87, 76]]
   };
-  var BOARD_TILT = [-6, 5, 4, -4];
-  var NOTE_POS = { 1: [50, 72], 2: [50, 74], 3: [50, 44], 4: [50, 52] };
+  var BOARD_TILT = [-6, 5, 4, -4, 3, -5, 6, -3];
+  var NOTE_POS = { 1: [50, 72], 2: [50, 74], 3: [50, 44], 4: [50, 52], 5: [50, 51], 6: [50, 51], 7: [50, 51], 8: [50, 51] };
   ui.pinned = {}; // nama yang sudah pernah ditempel: hanya foto baru yang dianimasikan
   function renderBoard() {
     var pl = game.lobbyPlayers || [], slots = [], i;
@@ -772,9 +779,9 @@
     }
     for (i = pl.length; i < game.need; i++) slots.push({ kind: 'empty' });
     for (i = 0; i < game.bots; i++) slots.push({ kind: 'bot', name: BOT_NAMES[i], char: game.botChars[i] != null ? game.botChars[i] : i });
-    var n = Math.max(1, Math.min(4, slots.length)), pos = BOARD_POS[n], note = NOTE_POS[n];
+    var n = Math.max(1, Math.min(8, slots.length)), pos = BOARD_POS[n], note = NOTE_POS[n];
     var lines = '', photos = '', seen = {};
-    slots.slice(0, 4).forEach(function (s, k) {
+    slots.slice(0, 8).forEach(function (s, k) {
       var p = pos[k], key = s.kind === 'empty' ? '' : s.kind + ':' + s.name;
       var fresh = key && !ui.pinned[key];
       if (key) seen[key] = true;
@@ -796,13 +803,14 @@
     $('lobbyNames').innerHTML =
       '<svg class="strings" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + lines + '</svg>' + photos +
       '<div class="case-note' + (full ? ' ready' : '') + '" style="left:' + note[0] + '%;top:' + note[1] + '%" aria-hidden="true">' + T(full ? 'boardReady' : 'boardWho') + '</div>';
-    $('lobbyNames').className = 'case-board n' + n;
+    $('lobbyNames').className = 'case-board n' + n + (n > 4 ? ' many' : '');
   }
 
   // ---------- pengaturan room: lembar berisi kartu pilihan ----------
   // Tuan rumah mengubah, pemain lain hanya melihat (kartu mati). Perubahan langsung dikirim ke server
   // dan dikembalikan lewat state lobby, jadi semua pemain melihat nilai yang sama.
   var PRESET_SEC = [120, 90, 45];       // sama dengan tingkat solo: Santai, Normal, Cepat
+  var BZ_PRESET_SEC = G.Blitz.TIME_OPTIONS; // Blitz: 30, 45, 60
   var SEC_MIN = 20, SEC_MAX = 180;      // harus sama dengan server/room.js
   ui.customTime = false;
 
@@ -814,11 +822,13 @@
     var st = game.settings, el = $('roomSum');
     if (!el) return;
     if (!st) { el.innerHTML = ''; return; }
+    var bz = st.mode === 'blitz';
     var chips = [
+      bz ? T('modeBlitz') : '',
       st.seconds + ' ' + T('sec'),
       T(st.seats === 2 ? 'rs_1v1' : 'rs_nPlayers', { n: st.seats }),
       st.bots ? botsText(st.bots) : '',
-      T('rs_rounds', { n: st.decks * 13 }),
+      T('rs_rounds', { n: bz ? st.rounds : st.decks * 13 }),
       T(game.listed ? 'kindPublic' : 'kindPrivate')
     ].filter(Boolean);
     el.innerHTML = chips.map(function (c) { return '<span class="rs-chip">' + esc(c) + '</span>'; }).join('');
@@ -829,7 +839,7 @@
     if (!st) return '';
     var isHost = game.host === game.you, dis = isHost ? '' : ' disabled';
     var humans = (game.lobbyPlayers || []).length;
-    var custom = ui.customTime || PRESET_SEC.indexOf(st.seconds) < 0;
+    var custom;
     function card(key, val, big, small, on, off) {
       return '<button class="rs-card" data-set="' + key + '" data-val="' + val + '" role="radio" aria-checked="' + !!on + '"' + (isHost && !off ? '' : ' disabled') + '>' +
         '<b>' + big + '</b><small>' + small + '</small></button>';
@@ -837,32 +847,44 @@
     function group(label, cards, extra) {
       return '<div class="rs-group"><div class="rs-label">' + label + '</div><div class="rs-cards" role="radiogroup" aria-label="' + esc(label) + '">' + cards + '</div>' + (extra || '') + '</div>';
     }
-    var h = '';
-    // Waktu mengamati: tiga pilihan siap pakai + waktu sendiri
-    var t = ['speed_relax', 'speed_normal', 'speed_fast'];
-    var tc = PRESET_SEC.map(function (s, i) { return card('seconds', s, s + '<i>' + T('sec') + '</i>', T(t[i]), !custom && st.seconds === s); }).join('');
+    var h = '', bz = st.mode === 'blitz';
+    // Mode: Classic (bluff dan tuding) atau Blitz (adu cepat). Ganti mode = waktu kembali ke bawaan mode itu.
+    h += group(T('pickMode'), card('mode', 'classic', T('modeClassic'), T('rs_classicDesc'), !bz) + card('mode', 'blitz', T('modeBlitz'), T('rs_blitzDesc'), bz));
+    // Waktu: tiga pilihan siap pakai + waktu sendiri. Classic: waktu mengamati. Blitz: waktu satu ronde.
+    var t = ['speed_relax', 'speed_normal', 'speed_fast'], presets = bz ? BZ_PRESET_SEC : PRESET_SEC;
+    custom = ui.customTime || presets.indexOf(st.seconds) < 0;
+    var tc = presets.map(function (s, i) { return card('seconds', s, s + '<i>' + T('sec') + '</i>', bz ? '' : T(t[i]), !custom && st.seconds === s); }).join('');
     tc += card('customTime', 1, ICON.pencil, T('rs_custom'), custom);
     var step = custom ? '<div class="rs-step"><button class="icon-btn" data-step="-5" aria-label="-5"' + dis + '>&minus;</button>' +
       '<label class="rs-num"><input id="secInput" type="number" inputmode="numeric" min="' + SEC_MIN + '" max="' + SEC_MAX + '" value="' + st.seconds + '"' + dis + ' aria-label="' + T('rs_time') + '"><span>' + T('sec') + '</span></label>' +
       '<button class="icon-btn" data-step="5" aria-label="+5"' + dis + '>+</button></div><div class="rs-hint">' + T('rs_range', { a: SEC_MIN, b: SEC_MAX }) + '</div>' : '';
-    h += group(T('rs_time'), tc, step);
-    // Jumlah pemain (total, manusia + bot). 2 = satu lawan satu.
+    h += group(T(bz ? 'bzTimeLabel' : 'rs_time'), tc, step);
+    // Jumlah pemain (total, manusia + bot). 2 = satu lawan satu. Classic sampai 4, Blitz sampai 8.
     // Kartu yang bikin manusia di lobby tidak muat dimatikan dulu (bot ikut turun kalau kursi dikurangi).
-    var pc = [2, 3, 4].map(function (n) {
+    var maxSeats = bz ? 8 : 4, seatList = [], botList = [], i;
+    for (i = 2; i <= maxSeats; i++) seatList.push(i);
+    for (i = 0; i < maxSeats; i++) botList.push(i);
+    var pc = seatList.map(function (n) {
       var cap = n - Math.min(st.bots, n - 1);
-      return card('seats', n, n, n === 2 ? T('rs_1v1') : T('rs_nPlayers', { n: n }), st.seats === n, cap < humans);
+      return card('seats', n, n, n === 2 ? T('rs_1v1') : bz ? '' : T('rs_nPlayers', { n: n }), st.seats === n, cap < humans);
     }).join('');
-    h += group(T('rs_players'), pc);
-    var bc = [0, 1, 2, 3].map(function (b) {
+    h += group(T('rs_players'), pc).replace('class="rs-cards"', 'class="rs-cards' + (bz ? ' nums' : '') + '"');
+    var bc = botList.map(function (b) {
       var seats = Math.max(st.seats, b + 1), cap = seats - b;
-      return card('bots', b, b, b === 0 ? T('rs_noBots') : botsText(b), st.bots === b, cap < humans);
+      return card('bots', b, b, b === 0 ? T('rs_noBots') : bz ? '' : botsText(b), st.bots === b, cap < humans);
     }).join('');
-    h += group(T('setBots'), bc, '<div class="rs-hint">' + T('rs_split', { h: st.seats - st.bots, b: st.bots }) + '</div>');
-    var dc = [1, 2, 3].map(function (d) { return card('decks', d, d * 13, (d === 1 ? T('rs_oneDeck') : T('rs_decks', { n: d })), st.decks === d); }).join('');
-    h += group(T('rs_length'), dc, '<div class="rs-hint">' + T('rs_lengthHint') + '</div>');
-    // "Diganti bot" hanya masuk akal kalau ada bot. Tanpa bot server memaksa "lanjut tanpa dia".
-    h += group(T('setLeave'), card('leaveMode', 'bot', T('leave_bot'), st.bots === 0 ? T('rs_needBot') : '', st.leaveMode === 'bot', st.bots === 0) +
-      card('leaveMode', 'continue', T('leave_continue'), '', st.leaveMode === 'continue'));
+    h += group(T('setBots'), bc, '<div class="rs-hint">' + T('rs_split', { h: st.seats - st.bots, b: st.bots }) + '</div>').replace('class="rs-cards"', 'class="rs-cards' + (bz ? ' nums' : '') + '"');
+    if (bz) {
+      var rc = G.Blitz.ROUND_OPTIONS.map(function (r) { return card('rounds', r, r, T('bzRoundsN', { n: r }), st.rounds === r); }).join('');
+      h += group(T('bzRounds'), rc, '<div class="rs-hint">' + T('rs_bzHint') + '</div>');
+    } else {
+      var dc = [1, 2, 3].map(function (d) { return card('decks', d, d * 13, (d === 1 ? T('rs_oneDeck') : T('rs_decks', { n: d })), st.decks === d); }).join('');
+      h += group(T('rs_length'), dc, '<div class="rs-hint">' + T('rs_lengthHint') + '</div>');
+      // "Diganti bot" hanya masuk akal kalau ada bot. Tanpa bot server memaksa "lanjut tanpa dia".
+      // Blitz tidak punya pilihan ini: yang keluar tidak diganti, skornya tetap di papan.
+      h += group(T('setLeave'), card('leaveMode', 'bot', T('leave_bot'), st.bots === 0 ? T('rs_needBot') : '', st.leaveMode === 'bot', st.bots === 0) +
+        card('leaveMode', 'continue', T('leave_continue'), '', st.leaveMode === 'continue'));
+    }
     h += group(T('setVisible'), card('listed', 'false', T('kindPrivate'), T('rs_privateDesc'), !st.listed) + card('listed', 'true', T('kindPublic'), T('rs_publicDesc'), !!st.listed));
     h += '<p class="fb-err" id="roomSetMsg" role="alert">' + (ui.roomMsg ? T(ui.roomMsg) : '') + '</p>';
     if (!isHost) h += '<p class="rs-hint center">' + T('hostOnly') + '</p>';
@@ -905,7 +927,8 @@
     var st = game.settings, patch = {}, v;
     if (key === 'customTime') { ui.customTime = true; refreshRoomSheet(); return; }
     if (key === 'seconds') ui.customTime = !!keepCustom;
-    if (key === 'leaveMode') v = raw;
+    if (key === 'mode') ui.customTime = false; // waktu kembali ke bawaan mode baru
+    if (key === 'leaveMode' || key === 'mode') v = raw;
     else if (key === 'listed') v = raw === 'true';
     else v = parseInt(raw, 10);
     patch[key] = v;
@@ -998,22 +1021,33 @@
   // ---------- mode solo: Classic atau Blitz ----------
   ui.smode = (store && store.getItem('g24_smode')) === 'blitz' ? 'blitz' : 'classic';
   ui.bzRounds = (function () { var n = store ? parseInt(store.getItem('g24_bzrounds'), 10) : NaN; return G.Blitz.ROUND_OPTIONS.indexOf(n) >= 0 ? n : 10; })();
-  ui.bzTime = (function () { var n = store ? parseInt(store.getItem('g24_bztime'), 10) : NaN; return G.Blitz.TIME_OPTIONS.indexOf(n) >= 0 ? n : 45; })();
+  ui.bzTime = (function () { var n = store ? parseInt(store.getItem('g24_bztime'), 10) : NaN; return n >= G.Blitz.MIN_SEC && n <= G.Blitz.MAX_SEC ? n : 45; })();
+  ui.bzEdit = false;
   function renderModeTabs() {
     var tabs = $('modeTabs');
     if (!tabs) return;
     tabs.innerHTML = ['classic', 'blitz'].map(function (k) {
       return '<button class="mode-tab" data-smode="' + k + '" role="radio" aria-checked="' + (ui.smode === k) + '">' + T(k === 'classic' ? 'modeClassic' : 'modeBlitz') + '</button>';
     }).join('');
-    $('modeDesc').textContent = T('modeDesc_' + ui.smode);
+    // Blitz: tautan kecil ke tutorialnya, langsung dari layar Main solo.
+    $('modeDesc').innerHTML = esc(T('modeDesc_' + ui.smode)) + (ui.smode === 'blitz' ? ' <button class="link-btn inline" id="bzHow">' + T('bzHowLink') + '</button>' : '');
     $('bzLen').classList.toggle('hidden', ui.smode !== 'blitz');
     $('soloBox').classList.toggle('bz', ui.smode === 'blitz'); // Blitz: tingkat jadi satu baris supaya pilihan waktu muat
     $('bzRounds').innerHTML = G.Blitz.ROUND_OPTIONS.map(function (n) {
       return '<button class="on-chip" data-bzr="' + n + '" aria-pressed="' + (ui.bzRounds === n) + '">' + T('bzRoundsN', { n: n }) + '</button>';
     }).join('');
-    $('bzTime').innerHTML = G.Blitz.TIME_OPTIONS.map(function (n) {
-      return '<button class="on-chip" data-bzt="' + n + '" aria-pressed="' + (ui.bzTime === n) + '">' + n + ' ' + T('sec') + '</button>';
-    }).join('');
+    // Waktu: 30 / 45 / 60 atau waktu sendiri. Waktu sendiri diubah lewat tombol - dan + (5 detik, 20 sampai 180),
+    // di baris yang sama supaya layar tidak bertambah tinggi.
+    var custom = G.Blitz.TIME_OPTIONS.indexOf(ui.bzTime) < 0;
+    $('bzTime').innerHTML = ui.bzEdit
+      ? '<button class="on-chip step" data-bzstep="-5" aria-label="-5"' + (ui.bzTime <= G.Blitz.MIN_SEC ? ' disabled' : '') + '>&minus;</button>' +
+        '<span class="bz-tval" aria-live="polite">' + ui.bzTime + ' ' + T('sec') + '</span>' +
+        '<button class="on-chip step" data-bzstep="5" aria-label="+5"' + (ui.bzTime >= G.Blitz.MAX_SEC ? ' disabled' : '') + '>+</button>' +
+        '<button class="on-chip" id="bzTimeOk" aria-pressed="true">' + T('ok') + '</button>'
+      : G.Blitz.TIME_OPTIONS.map(function (n) {
+        return '<button class="on-chip" data-bzt="' + n + '" aria-pressed="' + (ui.bzTime === n) + '">' + n + ' ' + T('sec') + '</button>';
+      }).join('') +
+        '<button class="on-chip" id="bzTimeEdit" aria-pressed="' + custom + '" aria-label="' + T('rs_custom') + '">' + (custom ? ui.bzTime + ' ' + T('sec') : ICON.pencil) + '</button>';
   }
   function setSoloMode(k) {
     if (k !== 'classic' && k !== 'blitz') return;
@@ -1074,7 +1108,7 @@
       for (var i = 0; i < need; i++) seats += '<i' + (i < +r.count ? ' class="on"' : '') + '></i>';
       h += '<div class="room-row"><span class="ava room-ava">' + charSvg(hc) + '</span>' +
         '<span class="room-txt"><b class="room-host">' + esc(r.host) + '</b>' +
-        '<small><span class="room-code">' + esc(r.code) + '</span> · ' + (r.seconds ? (+r.seconds) + ' ' + T('sec') + ' · ' : '') +
+        '<small>' + (r.mode === 'blitz' ? '<span class="bz-tag">' + T('modeBlitz') + '</span> ' : '') + '<span class="room-code">' + esc(r.code) + '</span> · ' + (r.seconds ? (+r.seconds) + ' ' + T('sec') + ' · ' : '') +
         '<span class="room-count">' + (+r.count) + '/' + need + '</span> ' + T('roomsPlayers') + '</small></span>' +
         '<span class="room-seats" aria-hidden="true">' + seats + '</span>' +
         '<button class="btn pri" data-room="' + esc(r.code) + '" aria-label="' + esc(T('joinRoom') + ' ' + r.host + ' ' + r.code) + '">' + T('joinRoom') + '</button></div>';
@@ -1482,6 +1516,8 @@
       h = sheetHead('howto') +
         '<button class="tut-start" id="tutStart"><span class="ava">' + charSvg(curChar()) + '</span><span class="prof-txt"><b>' + T('tutStart') + '</b><small>' + T('tutStartSub') + '</small></span>' +
         '<span class="prof-edit">' + ICON.book + '<span>' + T('tutGo') + '</span></span></button>' +
+        '<button class="tut-start alt" id="tutStartBz"><span class="ava">' + ICON.check + '</span><span class="prof-txt"><b>' + T('tutStartBz') + '</b><small>' + T('tutStartBzSub') + '</small></span>' +
+        '<span class="prof-edit">' + ICON.book + '<span>' + T('tutGo') + '</span></span></button>' +
         '<div class="box-label">' + T('rulesShort') + '</div>' +
         '<div class="howto howto-sheet">' + T('howtoHtml') + '</div>';
     } else if (ui.sheet === 'tutorial') {
@@ -1557,29 +1593,66 @@
     }
     return '<div class="tut-row"><span class="champ"><span class="ava">' + charSvg(me) + '</span></span></div><div class="tut-note">' + T('tut_5_note') + '</div>';
   }
+  // ---------- tutorial Blitz: 5 slide ----------
+  var TUT_BZ_STEPS = 5;
+  function tutTile(v, small, cls) { return '<span class="key tile tut-tile' + (cls || '') + '">' + v + (small ? '<small>' + small + '</small>' : '') + '</span>'; }
+  function tutVisualBz(i) {
+    var me = curChar(), o = soloChars(4, 3);
+    if (i === 0) {
+      return '<div class="tut-cards">' + tutCard('8', 'H') + tutCard('3', 'S') + tutCard('8', 'D') + tutCard('3', 'C') + '</div>' +
+        '<div class="tut-row">' + [o[0], o[1], o[2], me].map(function (k) { return tutChar(k); }).join('') + '</div>' +
+        '<div class="tut-note">' + T('tutb_0_note') + '</div>';
+    }
+    if (i === 1) {
+      // Gabung: 6 x 2 = 12, lalu 12 + 12 = 24
+      return '<div class="tut-row tut-cb">' + tutTile('6', '6♥', ' c red') + '<b class="tut-op">×</b>' + tutTile('2', '2♠', ' c') + '<b class="tut-op">=</b>' + tutTile('12', '6 × 2', ' mix') + '</div>' +
+        '<div class="tut-row tut-cb">' + tutTile('12', '', ' mix') + '<b class="tut-op">+</b>' + tutTile('12', '', ' mix') + '<b class="tut-op">=</b>' + tutTile('24', '', ' sel') + '</div>' +
+        '<div class="tut-note">' + T('tutb_1_note') + '</div>';
+    }
+    if (i === 2) {
+      var rows = [[me, 120, true], [o[1], 74], [o[0], 31]];
+      return '<div class="bz-rows tut-bz-rows">' + rows.map(function (r, k) {
+        return '<div class="bz-row' + (k === 0 ? ' me' : '') + '"><span class="bz-pos">' + (k + 1) + '</span><span class="ava">' + charSvg(r[0]) + '</span>' +
+          (r[2] ? '<span class="tut-plus tut-first">+20%</span>' : '') + '<span class="bz-pts">+' + r[1] + '</span></div>';
+      }).join('') + '</div><div class="tut-note">' + T('tutb_2_note') + '</div>';
+    }
+    if (i === 3) {
+      return '<div class="tut-row"><span class="clock tut-clock"><b>45</b></span><span class="tut-arrow">→</span>' +
+        '<span class="clock tut-clock"><b>36</b></span><span class="tut-arrow">→</span><span class="clock tut-clock warn"><b>10</b></span></div>' +
+        '<div class="tut-note">' + T('tutb_3_note') + '</div>';
+    }
+    return '<div class="tut-row tut-pod"><span class="champ rk2"><span class="ava">' + charSvg(o[1]) + '</span></span>' +
+      '<span class="champ rk1"><span class="ava">' + charSvg(me) + '</span></span><span class="champ rk3"><span class="ava">' + charSvg(o[0]) + '</span></span></div>' +
+      '<div class="tut-note">' + T('tutb_4_note') + '</div>';
+  }
+  function tutCount() { return ui.tutKind === 'blitz' ? TUT_BZ_STEPS : TUT_STEPS; }
+
   function tutorialSlide() {
-    var i = ui.tutStep, last = i === TUT_STEPS - 1;
+    var bz = ui.tutKind === 'blitz', n = tutCount(), pre = bz ? 'tutb_' : 'tut_';
+    var i = ui.tutStep, last = i === n - 1;
     var dots = '';
-    for (var d = 0; d < TUT_STEPS; d++) dots += '<button class="tut-dot' + (d === i ? ' on' : '') + '" data-tut="' + d + '" aria-label="' + T('tutStep', { n: d + 1, t: TUT_STEPS }) + '"' + (d === i ? ' aria-current="step"' : '') + '></button>';
-    return '<div class="tut" aria-live="polite">' +
-      '<div class="tut-vis" aria-hidden="true">' + tutVisual(i) + '</div>' +
-      '<div class="tut-count">' + T('tutStep', { n: i + 1, t: TUT_STEPS }) + '</div>' +
-      '<h4 class="tut-title">' + T('tut_' + i + '_t') + '</h4>' +
-      '<p class="tut-body">' + T('tut_' + i + '_b') + '</p>' +
+    for (var d = 0; d < n; d++) dots += '<button class="tut-dot' + (d === i ? ' on' : '') + '" data-tut="' + d + '" aria-label="' + T('tutStep', { n: d + 1, t: n }) + '"' + (d === i ? ' aria-current="step"' : '') + '></button>';
+    return '<div class="tut' + (bz ? ' tut-bz' : '') + '" aria-live="polite">' +
+      '<div class="tut-vis" aria-hidden="true">' + (bz ? tutVisualBz(i) : tutVisual(i)) + '</div>' +
+      '<div class="tut-count">' + T('tutStep', { n: i + 1, t: n }) + '</div>' +
+      '<h4 class="tut-title">' + T(pre + i + '_t') + '</h4>' +
+      '<p class="tut-body">' + T(pre + i + '_b') + '</p>' +
       '<div class="tut-dots">' + dots + '</div>' +
       '<div class="tut-nav">' +
       '<button class="btn" data-tut="prev"' + (i === 0 ? ' disabled' : '') + '>' + T('back') + '</button>' +
-      (last ? '<button class="btn pri" id="tutPlay">' + T('tutPlay') + '</button>' : '<button class="btn pri" data-tut="next">' + T('tutNext') + '</button>') +
+      (last ? '<button class="btn pri" id="tutPlay">' + T(bz ? 'tutPlayBz' : 'tutPlay') + '</button>' : '<button class="btn pri" data-tut="next">' + T('tutNext') + '</button>') +
       '</div></div>';
   }
   function tutGo(n) {
-    ui.tutStep = Math.max(0, Math.min(TUT_STEPS - 1, n));
+    ui.tutStep = Math.max(0, Math.min(tutCount() - 1, n));
     renderSheet();
     var b = $('tutPlay') || $('sheet').querySelector('[data-tut="next"]');
     if (b) b.focus();
   }
-  function startTutorial() {
+  /** kind: 'classic' (bawaan) atau 'blitz'. */
+  function startTutorial(kind) {
     if (store) store.setItem('g24_seenTut', '1');
+    ui.tutKind = kind === 'blitz' ? 'blitz' : 'classic';
     ui.tutStep = 0;
     ui.sheet = 'tutorial';
     renderSheet();
@@ -1891,7 +1964,8 @@
       return;
     }
     if (b.id === 'profSave') { S.click(); saveProfile(); return; }
-    if (b.id === 'tutStart') { S.click(); startTutorial(); return; }
+    if (b.id === 'tutStart') { S.click(); startTutorial('classic'); return; }
+    if (b.id === 'tutStartBz' || b.id === 'bzHow') { S.click(); if (b.id === 'bzHow') openSheet('howto'); startTutorial('blitz'); return; }
     if (b.hasAttribute('data-tut')) {
       S.click();
       var tv = b.getAttribute('data-tut');
@@ -1901,7 +1975,7 @@
     if (b.id === 'tutPlay') {
       // Dari menu: langsung ke layar solo dengan tingkat Mudah. Dari tengah game: cukup tutup.
       S.click(); closeSheet();
-      if (game.phase === 'idle') { setLevel('easy'); setSoloOpen(true); }
+      if (game.phase === 'idle') { setLevel('easy'); setSoloMode(ui.tutKind === 'blitz' ? 'blitz' : 'classic'); setSoloOpen(true); }
       return;
     }
     if (b.id === 'howtoOpts') { S.click(); closeOpts(); openSheet('howto'); return; }
@@ -1929,6 +2003,18 @@
       S.click(); ui.bzTime = +b.getAttribute('data-bzt');
       if (store) store.setItem('g24_bztime', String(ui.bzTime));
       renderModeTabs(); return;
+    }
+    if (b.id === 'bzTimeEdit') { S.click(); ui.bzEdit = true; renderModeTabs(); var sp = $('bzTime').querySelector('[data-bzstep="5"]'); if (sp) sp.focus(); return; }
+    if (b.id === 'bzTimeOk') { S.click(); ui.bzEdit = false; renderModeTabs(); var ed = $('bzTimeEdit'); if (ed) ed.focus(); return; }
+    if (b.hasAttribute('data-bzstep')) {
+      S.click();
+      ui.bzTime = Math.max(G.Blitz.MIN_SEC, Math.min(G.Blitz.MAX_SEC, ui.bzTime + parseInt(b.getAttribute('data-bzstep'), 10)));
+      if (store) store.setItem('g24_bztime', String(ui.bzTime));
+      var stepKey = b.getAttribute('data-bzstep');
+      renderModeTabs();
+      var again = $('bzTime').querySelector('[data-bzstep="' + stepKey + '"]:not(:disabled)') || $('bzTimeOk');
+      if (again) again.focus();
+      return;
     }
     if (b.id === 'calcMode') {
       // Pindah cara hitung. Pilihan disimpan, dan yang sudah diketik dimulai dari awal.

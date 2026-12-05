@@ -8,7 +8,7 @@ Language: English, like the other docs. Names marked "working name" are not fina
 | # | Item | Needs accounts | Size |
 |---|---|---|---|
 | 1 | Impossible button in Classic mode (built) | No | Medium |
-| 2 | Second mode, Blitz (solo built in 0.4.0; online 2 to 8 players still to do) | No | Large |
+| 2 | Second mode, Blitz (built in 0.4.0: solo, online 2 to 8 players, tutorial) | No | Large |
 | 3 | Casual vs Ranked split, local statistics | No | Small |
 | 4 | Accounts | Yes (database + login) | Large |
 | 5 | Ranked ladder and seasons | Yes | Medium |

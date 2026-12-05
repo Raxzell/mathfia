@@ -4,6 +4,9 @@ Mathfia is in beta. Versions follow `MAJOR.MINOR.PATCH`. The number lives in `js
 
 ## 0.4.0
 
+- **Blitz online**: the host picks Classic or Blitz in the room settings. Blitz rooms take 2 to 8 players and up to 7 bots, with 10, 15 or 20 rounds and a preset or custom time (20 to 180 seconds). The case-board lobby and the score strip handle 8 seats. The room list marks Blitz rooms.
+- **Blitz tutorial** (5 illustrated steps) in How to play, and a link from the solo screen.
+- Solo Blitz: custom time per round (20 to 180 seconds, in steps of 5) next to the 30, 45 and 60 presets.
 - **Blitz mode** (solo against 3 bots). Everyone gets the same four cards, which always make 24. The faster you are, the more points you get (100 down to 10, +20% for the first correct answer). Every correct answer cuts one part in (players + 1) of the time left (a fifth with 4 players, a ninth with 8), never below 10 seconds. 30, 45 or 60 seconds per round. 10, 15 or 20 rounds. Highest score wins, top 3 on the podium.
 - **Combine calculator** for Classic and Blitz: tap a number, a sign, then another number. The two become one new number, so brackets are never typed. The old way (type the formula) is one tap away and the choice is remembered.
 - In Classic with Combine, Submit only lights up when the result is 24.

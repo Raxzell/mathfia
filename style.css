@@ -1333,3 +1333,61 @@ body.paused #phaseLabel { color: var(--lamp); }
   .solo-box.bz .lv-dots i { width: 7px; height: 10px; }
   .solo-box.bz .levels { gap: 6px; }
 }
+
+/* ---------- Blitz online ---------- */
+/* Lobby 5 sampai 8 kursi: foto lebih kecil, dua baris. */
+.case-board.many .photo { width: 76px; padding: 5px 5px 6px; }
+.case-board.many .photo .ava { height: 44px; }
+.case-board.many .photo .ava svg { width: 40px; height: 40px; }
+.case-board.many .photo .name { font-size: .82rem; }
+.case-board.many .photo .tag-line { font-size: .55rem; letter-spacing: .04em; }
+.case-board.many .photo .pin { width: 12px; height: 12px; margin-left: -6px; top: -7px; }
+.case-board.many .case-note { font-size: .95rem; padding: 4px 10px; }
+@media (max-width: 420px) {
+  .case-board.many .photo { width: 60px; padding: 4px 4px 5px; }
+  .case-board.many .photo .ava { height: 36px; }
+  .case-board.many .photo .ava svg { width: 32px; height: 32px; }
+  .case-board.many .photo .name { font-size: .7rem; }
+  .case-board.many .photo .tag-line { display: none; }
+  .case-board.many .photo .chg { font-size: .6rem; padding: 1px 5px; right: -8px; }
+}
+/* Papan skor 5 sampai 8 pemain: dua baris empat. */
+.bz-strip.many { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.bz-strip.many .bz-chip { padding: 4px 6px; }
+.bz-strip.many .bz-chip .ava svg { width: 24px; height: 24px; }
+.bz-strip.many .bz-chip .bz-nm { display: none; }
+.bz-strip.many .bz-chip .bz-sc { font-size: 1.05rem; }
+.bz-chip.gone { opacity: .45; }
+/* Daftar room: tanda Blitz */
+.bz-tag { display: inline-block; padding: 0 7px; border-radius: 999px; background: var(--lamp); color: var(--paperInk); font: .72rem/1.5 var(--fD); letter-spacing: .03em; }
+/* Pengaturan room Blitz: angka kursi dan bot dalam kotak kecil */
+.rs-cards.nums { grid-template-columns: repeat(auto-fit, minmax(52px, 1fr)); }
+.rs-cards.nums .rs-card { min-height: 52px; }
+@media (max-width: 680px) { .rs-cards.nums { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ---------- Main solo: waktu sendiri ---------- */
+.on-chip.step { min-width: 34px; padding-left: 0; padding-right: 0; text-align: center; font-size: 1.05rem; }
+.on-chip.step:disabled { opacity: .4; }
+.on-chip svg { width: 16px; height: 16px; vertical-align: -3px; }
+.bz-tval { align-self: center; min-width: 4.2em; text-align: center; font: 1rem var(--fD); }
+.link-btn.inline { display: inline; padding: 0; margin: 0 0 0 4px; font-size: inherit; }
+
+/* ---------- tutorial Blitz ---------- */
+.tut-start.alt { margin-top: 8px; background: var(--panel2); color: var(--ink); }
+.tut-start.alt .prof-txt small { color: var(--mute); opacity: 1; }
+.tut-start.alt .prof-edit { background: var(--lamp); color: var(--paperInk); }
+.tut-start.alt .ava { color: var(--lamp); }
+.tut-start.alt .ava svg { width: 30px; height: 30px; }
+.tut-cb { gap: 8px; }
+.tut-tile { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 54px; min-height: 48px; font-size: 1.3rem; pointer-events: none; }
+.tut-tile small { font-size: .6rem; }
+.tut-op { font: 1.3rem var(--fD); color: var(--lamp); }
+.tut-bz-rows { width: 100%; max-width: 300px; margin-top: 0; }
+.tut-bz-rows .bz-row { padding: 4px 10px; }
+.tut-first { margin-left: 6px; }
+.tut-pod { align-items: flex-end; gap: 10px; }
+.tut-pod .champ .ava { width: 70px; height: 70px; }
+.tut-pod .champ .ava svg { width: 54px; height: 54px; }
+.tut-pod .champ.rk1 .ava { width: 86px; height: 86px; }
+.tut-pod .champ.rk1 .ava svg { width: 68px; height: 68px; }
+.tut-clock.warn { background: var(--red); color: #fff; }

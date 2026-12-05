@@ -190,7 +190,9 @@ Blitz is a race. There is no switch, no accusation and no Impossible button.
 - Points: 100 at the very start, falling to 10 at the end of the round. The first correct answer gets 20% extra.
 - With Combine, a result of 24 is sent at once. With Type, a wrong formula makes you wait 1.5 seconds before the next try.
 - 10, 15 or 20 rounds. The highest score wins. Equal scores share a place. The top 3 stand on the podium.
-- Blitz is solo against 3 bots for now. Easy, Normal and Hard change how often and how fast the bots solve.
+- Solo: against 3 bots. Easy, Normal and Hard change how often and how fast the bots solve. Pick 30, 45 or 60 seconds, or your own time from 20 to 180 seconds.
+- Online: the host picks Blitz in the room settings. 2 to 8 players, up to 7 bots (always Normal), 10, 15 or 20 rounds, and a time preset or a custom time from 20 to 180 seconds. A player who leaves is not replaced; their score stays on the board. If fewer than 2 players are left, the game ends.
+- A 5-step Blitz tutorial is in How to play.
 
 ---
 
