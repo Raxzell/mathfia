@@ -23,7 +23,7 @@
     if (muted || sfxVol === 0) return;
     vol = (vol || 0.06) * (sfxVol / 100);
     try {
-      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (!audio()) return;
       var t0 = ctx.currentTime + (delay || 0);
       var o = ctx.createOscillator(), g = ctx.createGain();
       o.type = type || 'sine';
@@ -31,9 +31,24 @@
       if (slide) o.frequency.exponentialRampToValueAtTime(slide, t0 + dur);
       g.gain.setValueAtTime(vol, t0);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      o.connect(g); g.connect(ctx.destination);
+      o.connect(g); g.connect(master.sfx);
       o.start(t0); o.stop(t0 + dur + 0.02);
     } catch (e) { /* tanpa suara */ }
+  }
+
+  // ---------- jalur suara bersama ----------
+  // Efek dan musik lewat satu kompresor sebelum ke speaker. Kompresor menahan puncak, jadi suara bisa dikeraskan
+  // tanpa pecah (kresek) saat efek dan musik berbunyi bersamaan.
+  var SFX_BOOST = 6, MUSIC_BOOST = 4.5;
+  var master = null;
+  function buildMaster() {
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 6; comp.attack.value = 0.004; comp.release.value = 0.25;
+    var sfx = ctx.createGain(); sfx.gain.value = SFX_BOOST; sfx.connect(comp);
+    var out = ctx.createGain(); out.gain.value = 1;
+    comp.connect(out); out.connect(ctx.destination);
+    var an = ctx.createAnalyser(); an.fftSize = 1024; out.connect(an);
+    master = { comp: comp, sfx: sfx, out: out, an: an };
   }
 
   // ---------- musik latar: dibuat dari nada, tanpa file ----------
@@ -51,9 +66,10 @@
         if (k === 0) {
           ch.forEach(function (n) { voice(NOTE(n), t, 3.3, 'sine', 0.035, out, 0.6); });
           voice(NOTE(ch[0] - 12), t, 3.3, 'triangle', 0.06, out, 0.3);
+          voice(NOTE(ch[0]), t, 3.3, 'triangle', 0.03, out, 0.3); // bas satu oktaf lebih tinggi, terdengar di speaker HP
         }
         var arp = [0, 1, 2, 1, 2, 0, 1, 2];
-        if (k % 2 === 0 || k === 5) voice(NOTE(ch[arp[k]] + 12), t, 1.4, 'sine', 0.028, out, 0.02);
+        if (k % 2 === 0 || k === 5) voice(NOTE(ch[arp[k]] + 12), t, 1.4, 'sine', 0.034, out, 0.02);
         if (k === 7 && Math.floor(i / 8) % 2 === 1) voice(NOTE(ch[2] + 24), t, 1.8, 'sine', 0.012, out, 0.02);
       }
     },
@@ -62,12 +78,17 @@
       play: function (i, t, out) {
         var k = i % 16, bar = Math.floor(i / 16) % 2;
         var root = bar ? 41 : 40; // E lalu F: naik setengah nada, terasa menekan
-        if (k === 0 || k === 3 || k === 6 || k === 10) voice(NOTE(root - 12), t, 0.24, 'triangle', 0.13, out, 0.005);
-        if (k === 8) voice(NOTE(root - 5), t, 0.3, 'triangle', 0.08, out, 0.005);
-        if (k % 4 === 2) voice(2400, t, 0.03, 'square', 0.006, out, 0.001);
-        if (k === 12) voice(NOTE(root + 24), t, 0.14, 'square', 0.014, out, 0.005);
-        if (k === 14) voice(NOTE(root + 23), t, 0.14, 'square', 0.012, out, 0.005);
-        if (k === 0) voice(NOTE(root + 12), t, 2.3, 'sawtooth', 0.007, out, 0.4);
+        // Speaker HP hampir tidak bisa memutar di bawah sekitar 150 Hz, jadi detak bas dimainkan satu oktaf lebih tinggi
+        // (82 Hz) dan diperkuat oleh salinan 165 Hz. Bunyi detik 2400 Hz yang tajam diganti nada lembut.
+        if (k === 0 || k === 3 || k === 6 || k === 10) {
+          voice(NOTE(root), t, 0.26, 'triangle', 0.13, out, 0.01);
+          voice(NOTE(root + 12), t, 0.2, 'triangle', 0.06, out, 0.01);
+        }
+        if (k === 8) { voice(NOTE(root + 7), t, 0.3, 'triangle', 0.09, out, 0.01); voice(NOTE(root + 19), t, 0.22, 'triangle', 0.04, out, 0.01); }
+        if (k % 4 === 2) voice(NOTE(root + 36), t, 0.05, 'triangle', 0.012, out, 0.004);
+        if (k === 12) voice(NOTE(root + 24), t, 0.16, 'triangle', 0.03, out, 0.008);
+        if (k === 14) voice(NOTE(root + 23), t, 0.16, 'triangle', 0.026, out, 0.008);
+        if (k === 0) voice(NOTE(root + 12), t, 2.3, 'triangle', 0.012, out, 0.4);
       }
     }
   };
@@ -75,6 +96,7 @@
 
   function audio() {
     try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ctx = null; }
+    if (ctx && !master) buildMaster();
     return ctx;
   }
   function voice(freq, t, dur, type, vol, out, attack) {
@@ -86,7 +108,7 @@
     o.connect(g); g.connect(out);
     o.start(t); o.stop(t + dur + 0.05);
   }
-  function busLevel() { return musicGain() * 0.9; }
+  function busLevel() { return musicGain() * MUSIC_BOOST; }
   function musicGain() { return musicMuted ? 0 : musicVol / 100; }
   function stopTimer() { if (music.timer) { clearInterval(music.timer); music.timer = null; } }
   function fadeOut(node) {
@@ -99,7 +121,10 @@
   function schedule() {
     var m = MOODS[music.cur];
     if (!m || !ctx) return;
-    while (music.next < ctx.currentTime + 0.25) {
+    // Kalau timer telat (HP sibuk menggambar), jangan menjadwalkan nada di masa lalu: semuanya akan berbunyi
+    // bersamaan dan terdengar kresek. Lompati langkah yang terlewat.
+    if (music.next < ctx.currentTime - 0.03) music.next = ctx.currentTime + 0.05;
+    while (music.next < ctx.currentTime + 0.5) {
       m.play(music.n, music.next, music.out);
       music.n = (music.n + 1) % m.len;
       music.next += m.step;
@@ -110,18 +135,19 @@
     var hidden = typeof document !== 'undefined' && document.hidden;
     var target = music.unlocked && !hidden && musicGain() > 0 ? music.want : null;
     if (!ctx) return;
+    if (!hidden && ctx.state !== 'running' && ctx.state !== 'closed') { try { ctx.resume(); } catch (e) { /* abaikan */ } } // HP kadang menghentikan suara saat pindah aplikasi
     if (music.bus) music.bus.gain.setTargetAtTime(busLevel(), ctx.currentTime, 0.1);
     if (target === music.cur) return;
     fadeOut(music.out); music.out = null; stopTimer();
     music.cur = target;
     if (!target) return;
-    if (!music.bus) { music.bus = ctx.createGain(); music.bus.gain.value = busLevel(); music.bus.connect(ctx.destination); }
+    if (!music.bus) { music.bus = ctx.createGain(); music.bus.gain.value = busLevel(); music.bus.connect(master.comp); }
     var m = MOODS[target], g = ctx.createGain(), t = ctx.currentTime;
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(m.level, t + 1.2);
     g.connect(music.bus);
     music.out = g; music.n = 0; music.next = t + 0.1;
     schedule();
-    music.timer = setInterval(schedule, 60);
+    music.timer = setInterval(schedule, 80);
   }
   function unlock() {
     if (music.unlocked || !audio()) return;
@@ -147,6 +173,16 @@
     setMusicVolume: function (v) { musicVol = clampVol(v); save('g24_musicvol', musicVol); musicChanged(); return musicVol; },
     // Volume musik yang berlaku, 0 sampai 1 (0 kalau dimatikan). Pemutar musik membaca ini.
     musicGain: function () { return musicMuted ? 0 : musicVol / 100; },
+    // Puncak suara yang keluar sekarang, 0 sampai 1 (0 kalau belum ada suara). Dipakai tes untuk memastikan
+    // suaranya terdengar dan tidak pecah.
+    get audioState() { return ctx ? ctx.state + ' ' + ctx.currentTime.toFixed(2) : 'none'; },
+    level: function () {
+      if (!master) return 0;
+      var buf = new Float32Array(master.an.fftSize), peak = 0;
+      master.an.getFloatTimeDomainData(buf);
+      for (var i = 0; i < buf.length; i++) { var a = Math.abs(buf[i]); if (a > peak) peak = a; }
+      return peak;
+    },
     onMusicChange: function (fn) { musicListeners.push(fn); },
     // Pilih nuansa: 'calm', 'tense', atau null (diam). Aman dipanggil sering; hanya berubah kalau beda.
     setMood: function (mood) { mood = MOODS[mood] ? mood : null; if (mood === music.want) return; music.want = mood; syncMusic(); },
