@@ -65,7 +65,7 @@ export async function boot(opts = {}) {
   const srv = spawn(process.execPath, ['index.js'], { cwd: path.join(ROOT, 'server'), env, stdio: 'ignore' });
   for (let i = 0; i < 80; i++) { try { const r = await fetch(`http://127.0.0.1:${SP}/healthz`); if (r.ok) break; } catch (e) { /* belum siap */ } await sleep(100); }
   const prof = mkdtempSync(path.join(tmpdir(), 'mathfia-chrome-'));
-  const flags = ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=' + PORT, '--user-data-dir=' + prof];
+  const flags = ['--headless=new', '--disable-gpu', '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=' + PORT, '--user-data-dir=' + prof];
   if (process.env.CI || process.platform === 'linux') flags.push('--no-sandbox');
   const chrome = spawn(findChrome(), [...flags, 'about:blank'], { stdio: 'ignore' });
   for (let i = 0; i < 100; i++) { try { const r = await fetch(`http://127.0.0.1:${PORT}/json/version`); if (r.ok) break; } catch (e) { /* belum siap */ } await sleep(200); }
