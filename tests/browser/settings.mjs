@@ -55,11 +55,56 @@ try {
   ok(await Q.ev(`G24.Sound.playing`) === 'calm', 'musik: nyala lagi, santai kembali');
   await Q.ev(`G24.Sound.setMood('tense')`); await sleep(200);
   ok(await Q.ev(`G24.Sound.playing`) === 'tense', 'musik: nuansa tegang bisa diputar');
-  await Q.ev(`G24.Sound.setMood('calm')`);
+  // Seberapa keras: terdengar (puncak di atas -24 dB) dan tidak pecah (di bawah 0 dB), di dua nuansa dan untuk efek.
+  const peak = async (ms) => { let p = 0; for (let i = 0; i < ms / 100; i++) { p = Math.max(p, await Q.ev(`G24.Sound.level()`)); await sleep(100); } return p; };
+  await Q.ev(`G24.Sound.setMusicVolume(100)`); await sleep(1800);
+  const pt = await peak(2500);
+
+  ok(pt > 0.06 && pt < 0.99, 'volume: nuansa tegang terdengar dan tidak pecah (puncak ' + pt.toFixed(3) + ')');
+  await Q.ev(`G24.Sound.setMood('calm')`); await sleep(2500);
+  const pc = await peak(3000);
+  ok(pc > 0.06 && pc < 0.99, 'volume: nuansa santai terdengar dan tidak pecah (puncak ' + pc.toFixed(3) + ')');
+  await Q.ev(`G24.Sound.setMusicVolume(60)`); await sleep(800);
+  const p60 = await peak(2000);
+  ok(p60 < pc + 0.001 && p60 > 0.03, 'volume: musik 60% lebih pelan dari 100% tapi tetap terdengar (' + p60.toFixed(3) + ' vs ' + pc.toFixed(3) + ')');
+  await Q.ev(`G24.Sound.toggleMusic()`); await sleep(1500);
+  await Q.ev(`G24.Sound.setSfxVolume(100); G24.Sound.win()`); await sleep(120);
+  const ps = await peak(600);
+  ok(ps > 0.08 && ps < 0.99, 'volume: efek suara terdengar dan tidak pecah (puncak ' + ps.toFixed(3) + ')');
+  console.log('puncak suara: tegang ' + pt.toFixed(2) + ', santai ' + pc.toFixed(2) + ', santai 60% ' + p60.toFixed(2) + ', efek ' + ps.toFixed(2));
+  await Q.ev(`G24.Sound.toggleMusic()`); await sleep(300);
+  await Q.ev(`G24.Sound.setMusicVolume(60)`);
   await Q.ev(`document.querySelector('#sheet [data-close]') && document.querySelector('#sheet [data-close]').click()`);
   await Q.ev(`document.getElementById('start').click();document.getElementById('soloGo').click();document.getElementById('soloGo').click();true`);
   ok(await Q.wait(`!document.getElementById('game').classList.contains('hidden')`) && await Q.ev(`G24.Sound.mood`) === 'calm', 'musik: fase mengamati tetap santai');
   ok(Q.errors.length === 0, 'musik: tanpa error JS ' + JSON.stringify(Q.errors));
+  // Kartu As: "= 1 atau 11" (id) dan "= 1 or 11" (en), dan ikut berganti saat bahasa diganti di tengah ronde.
+  for (const [w, h] of [[320, 568], [390, 700], [1366, 650]]) {
+    const L = await openTab(URL, w, h, w < 700);
+    await L.ev(`localStorage.clear();localStorage.setItem('g24_lang','id');localStorage.setItem('g24_nick','R');localStorage.setItem('g24_seenProfile','1');localStorage.setItem('g24_seenTut','1');localStorage.setItem('g24_mute','1');localStorage.setItem('g24_musicmute','1');location.reload()`); await sleep(1500);
+    await L.ev(`document.getElementById('start').click();document.getElementById('soloGo').click()`); await sleep(1800);
+    await L.ev(`(function(){var g=__g24;g.cards=[{rank:'A',suit:'S',id:1},{rank:'A',suit:'H',id:2},{rank:'Q',suit:'D',id:3},{rank:'K',suit:'C',id:4}];g.round+=100;g.emit('change');return true})()`); await sleep(700);
+    const vals = `JSON.stringify([].map.call(document.querySelectorAll('#cards .val'),function(v){return v.textContent}))`;
+    ok(await L.ev(vals) === JSON.stringify(['= 1 atau 11', '= 1 atau 11', '= 10', '= 10']), w + ': id: As "= 1 atau 11", Q dan K "= 10" (' + await L.ev(vals) + ')');
+    await L.ev(`document.getElementById('openOpts').click()`); await sleep(300);
+    await L.ev(`document.querySelector('[data-lang="en"]').click()`); await sleep(400);
+    await L.ev(`document.querySelector('[data-close-opts]').click()`); await sleep(500);
+    ok(await L.ev(vals) === JSON.stringify(['= 1 or 11', '= 1 or 11', '= 10', '= 10']), w + ': ganti ke en di tengah ronde: "= 1 or 11" (' + await L.ev(vals) + ')');
+    ok(await L.ev(`document.getElementById('log').textContent.indexOf('Round')>=0 && document.querySelector('#bots .pen em, .pen em').textContent.indexOf('penalty')>=0`), w + ': en: baris status dan "penalty" ikut berganti');
+    ok(await L.ev(`[].every.call(document.querySelectorAll('#cards .card'),function(c){var v=c.querySelector('.val');if(!v)return true;var b=c.querySelector('.corner.br').getBoundingClientRect(),r=v.getBoundingClientRect();return !(r.right>b.left+1&&r.bottom>b.top)&&v.scrollWidth<=v.clientWidth+1})`), w + ': teks As tidak menimpa pojok kartu');
+    await L.shot('ace-lang-' + w);
+    ok(L.errors.length === 0, w + ': tanpa error JS ' + JSON.stringify(L.errors));
+    L.close();
+  }
+  // Judul menu sama di dua bahasa, supaya tampilan HP konsisten.
+  for (const lang of ['id', 'en']) {
+    const H = await openTab(URL, 390, 760, true);
+    await H.ev(`localStorage.clear();localStorage.setItem('g24_lang','${lang}');localStorage.setItem('g24_nick','R');localStorage.setItem('g24_seenProfile','1');location.reload()`); await sleep(1500);
+    ok((await H.text('.hero h2')) === 'Make 24, Trust No One', lang + ': judul menu "Make 24, Trust No One"');
+    ok(await H.ev(`document.documentElement.scrollWidth<=window.innerWidth&&document.documentElement.scrollHeight<=window.innerHeight`), lang + ': menu tetap muat satu layar');
+    await H.shot('menu-title-' + lang);
+    H.close();
+  }
   console.log('errors:', JSON.stringify(A.errors), JSON.stringify(M.errors));
   console.log(pass + ' lulus, ' + fail + ' gagal');
 } finally { kill(); }
