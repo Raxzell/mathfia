@@ -102,8 +102,14 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       <div class="box-label" id="levelLabel" data-i18n="pickLevel"></div>
       <div class="levels" id="levels" role="radiogroup" aria-labelledby="levelLabel"></div>
       <div class="bz-len hidden" id="bzLen">
-        <span class="box-label" id="bzLenLabel" data-i18n="bzRounds"></span>
-        <div class="on-chips" id="bzRounds" role="radiogroup" aria-labelledby="bzLenLabel"></div>
+        <div class="bz-opt">
+          <span class="box-label" id="bzLenLabel" data-i18n="bzRounds"></span>
+          <div class="on-chips" id="bzRounds" role="radiogroup" aria-labelledby="bzLenLabel"></div>
+        </div>
+        <div class="bz-opt">
+          <span class="box-label" id="bzTimeLabel" data-i18n="bzTimeLabel"></span>
+          <div class="on-chips" id="bzTime" role="radiogroup" aria-labelledby="bzTimeLabel"></div>
+        </div>
       </div>
       <button class="btn pri start wide" id="soloGo" data-i18n="startGame"></button>
     </div>

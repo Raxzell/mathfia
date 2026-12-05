@@ -998,6 +998,7 @@
   // ---------- mode solo: Classic atau Blitz ----------
   ui.smode = (store && store.getItem('g24_smode')) === 'blitz' ? 'blitz' : 'classic';
   ui.bzRounds = (function () { var n = store ? parseInt(store.getItem('g24_bzrounds'), 10) : NaN; return G.Blitz.ROUND_OPTIONS.indexOf(n) >= 0 ? n : 10; })();
+  ui.bzTime = (function () { var n = store ? parseInt(store.getItem('g24_bztime'), 10) : NaN; return G.Blitz.TIME_OPTIONS.indexOf(n) >= 0 ? n : 45; })();
   function renderModeTabs() {
     var tabs = $('modeTabs');
     if (!tabs) return;
@@ -1006,8 +1007,12 @@
     }).join('');
     $('modeDesc').textContent = T('modeDesc_' + ui.smode);
     $('bzLen').classList.toggle('hidden', ui.smode !== 'blitz');
+    $('soloBox').classList.toggle('bz', ui.smode === 'blitz'); // Blitz: tingkat jadi satu baris supaya pilihan waktu muat
     $('bzRounds').innerHTML = G.Blitz.ROUND_OPTIONS.map(function (n) {
       return '<button class="on-chip" data-bzr="' + n + '" aria-pressed="' + (ui.bzRounds === n) + '">' + T('bzRoundsN', { n: n }) + '</button>';
+    }).join('');
+    $('bzTime').innerHTML = G.Blitz.TIME_OPTIONS.map(function (n) {
+      return '<button class="on-chip" data-bzt="' + n + '" aria-pressed="' + (ui.bzTime === n) + '">' + n + ' ' + T('sec') + '</button>';
     }).join('');
   }
   function setSoloMode(k) {
@@ -1360,7 +1365,7 @@
   function startBlitz() {
     useSession(blitzNet);
     ui.menuMsg = ''; ui.bzWaitUntil = 0; cbReset();
-    blitzNet.start(ui.bzRounds, level);
+    blitzNet.start(ui.bzRounds, level, ui.bzTime);
     window.scrollTo(0, 0);
   }
   /** Main lagi atau Mulai ulang dengan mode yang sedang dipakai. */
@@ -1918,6 +1923,11 @@
     if (b.hasAttribute('data-bzr')) {
       S.click(); ui.bzRounds = +b.getAttribute('data-bzr');
       if (store) store.setItem('g24_bzrounds', String(ui.bzRounds));
+      renderModeTabs(); return;
+    }
+    if (b.hasAttribute('data-bzt')) {
+      S.click(); ui.bzTime = +b.getAttribute('data-bzt');
+      if (store) store.setItem('g24_bztime', String(ui.bzTime));
       renderModeTabs(); return;
     }
     if (b.id === 'calcMode') {

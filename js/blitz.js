@@ -7,8 +7,10 @@
 (function (G) {
   'use strict';
 
-  var T_ROUND = 45000;   // waktu satu ronde
-  var T_CUT = 15000;     // sisa waktu setelah orang pertama benar
+  var T_ROUND = 45000;   // waktu satu ronde (bawaan)
+  var T_FLOOR = 10000;   // tiap jawaban benar memotong sisa waktu jadi setengah, tapi tidak di bawah ini
+  var TIME_OPTIONS = [30, 45, 60];       // pilihan waktu di solo (detik)
+  var MIN_SEC = 20, MAX_SEC = 180;       // batas waktu sendiri (nanti untuk online)
   var T_RESULT = 5000;   // hasil ronde tampil sebelum ronde berikutnya
   var T_WRONG = 1500;    // jeda setelah kirim rumus yang bukan 24
   var MIN_SEATS = 2, MAX_SEATS = 8;
@@ -64,7 +66,8 @@
    * cfg.seats    [{name, human, persona}] 2..8 kursi
    * cfg.rounds   10 | 15 | 20 (bawaan 10)
    * cfg.botLevel 'easy' | 'normal' | 'hard'
-   * cfg.roundMs  waktu per ronde (bawaan 45 detik, untuk tes)
+   * cfg.seconds  waktu per ronde dalam detik, 20 sampai 180 (bawaan 45)
+   * cfg.roundMs  waktu per ronde dalam ms (untuk tes; menang atas seconds)
    */
   P.newGame = function (cfg) {
     cfg = cfg || {};
@@ -73,7 +76,8 @@
     var rounds = cfg.rounds === undefined ? ROUND_OPTIONS[0] : cfg.rounds;
     if (ROUND_OPTIONS.indexOf(rounds) < 0) throw new Error('rounds');
     this.totalRounds = rounds;
-    this.roundMs = cfg.roundMs || T_ROUND;
+    if (cfg.seconds !== undefined && (!Number.isInteger(cfg.seconds) || cfg.seconds < MIN_SEC || cfg.seconds > MAX_SEC)) throw new Error('seconds');
+    this.roundMs = cfg.roundMs || (cfg.seconds ? cfg.seconds * 1000 : T_ROUND);
     this.botLevel = LEVELS[cfg.botLevel] ? cfg.botLevel : 'normal';
     this.players = seats.map(function (s, i) {
       var human = !!s.human;
@@ -136,16 +140,22 @@
 
   P.active = function () { return this.players.filter(function (p) { return !p.out; }); };
 
-  /** Pemain pid benar. Hitung skor, potong waktu kalau dia yang pertama, akhiri ronde kalau semua sudah benar. */
+  /**
+   * Pemain pid benar. Hitung skor, potong sisa waktu jadi setengah (paling sedikit 10 detik),
+   * akhiri ronde kalau semua sudah benar.
+   */
   P.solve = function (pid) {
     var p = this.players[pid], now = this.clock();
     var ms = Math.max(0, now - this.roundStart), first = this.firstPid === null;
     var pts = pointsFor(ms, this.roundMs, first);
     p.solved = true; p.solvedMs = ms; p.gained = pts; p.score += pts; p.solves++;
-    if (first) {
-      this.firstPid = pid;
-      // phaseTotal tetap waktu ronde penuh, jadi bilah waktu langsung memendek, tidak penuh lagi.
-      if (this.deadline - now > T_CUT) { this.deadline = now + T_CUT; this.cut = true; this.emit('cut', { pid: pid }); }
+    if (first) this.firstPid = pid;
+    // phaseTotal tetap waktu ronde penuh, jadi bilah waktu langsung memendek, tidak penuh lagi.
+    var left = this.deadline - now;
+    if (left > T_FLOOR) {
+      this.deadline = now + Math.max(T_FLOOR, Math.round(left / 2));
+      this.cut = true;
+      this.emit('cut', { pid: pid, left: this.deadline - now });
     }
     this.emit('solve', { pid: pid, points: pts, first: first });
     if (this.active().every(function (q) { return q.solved; })) this.endRound();
@@ -277,7 +287,10 @@
   };
 
   Blitz.ROUND_MS = T_ROUND;
-  Blitz.CUT_MS = T_CUT;
+  Blitz.FLOOR_MS = T_FLOOR;
+  Blitz.TIME_OPTIONS = TIME_OPTIONS;
+  Blitz.MIN_SEC = MIN_SEC;
+  Blitz.MAX_SEC = MAX_SEC;
   Blitz.RESULT_MS = T_RESULT;
   Blitz.WRONG_MS = T_WRONG;
   Blitz.ROUND_OPTIONS = ROUND_OPTIONS;

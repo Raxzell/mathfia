@@ -123,12 +123,13 @@
   BlitzSolo.prototype = Object.create(B);
   var Z = BlitzSolo.prototype;
   /** rounds: 10 | 15 | 20, botLevel: 'easy' | 'normal' | 'hard'. Disimpan untuk "Main lagi". */
-  Z.start = function (rounds, botLevel) {
+  Z.start = function (rounds, botLevel, seconds) {
     this.rounds = rounds || 10;
     this.botLevel = botLevel || 'normal';
-    this.game.newGame({ seats: BZ_SEATS, rounds: this.rounds, botLevel: this.botLevel });
+    this.seconds = seconds || 45;
+    this.game.newGame({ seats: BZ_SEATS, rounds: this.rounds, botLevel: this.botLevel, seconds: this.seconds });
   };
-  Z.again = function () { this.start(this.rounds, this.botLevel); };
+  Z.again = function () { this.start(this.rounds, this.botLevel, this.seconds); };
   Z.pause = S.pause;
   Z.resume = function () { if (this.game.resume()) { this.push(this.game.snapshotFor(BZ_YOU)); return true; } return false; };
   Z.submit = function (tokens, cb) { var r = this.game.submit(BZ_YOU, tokens); if (cb) cb(r); };

@@ -185,7 +185,7 @@ Pindah lewat tombol kecil di kolom rumus. Pilihannya disimpan. Di Classic dengan
 Blitz adalah adu cepat. Tidak ada saklar, tudingan, atau tombol Mustahil.
 
 - Semua orang mendapat empat kartu yang sama. Kartunya selalu bisa jadi 24.
-- Satu ronde 45 detik. Begitu ada yang benar, yang lain tinggal punya 15 detik.
+- Satu ronde 30, 45, atau 60 detik (bawaan 45). Tiap jawaban benar memotong sisa waktu jadi setengah, tapi tidak kurang dari 10 detik. Kalau sisa sudah di bawah 10 detik, tidak dipotong lagi.
 - Pemain lain hanya melihat kamu sudah benar, tidak pernah rumusmu.
 - Skor: 100 di awal ronde, turun sampai 10 di akhir. Yang pertama benar dapat tambahan 20%.
 - Dengan Gabung, hasil 24 langsung terkirim. Dengan Ketik, rumus yang salah membuatmu menunggu 1,5 detik.

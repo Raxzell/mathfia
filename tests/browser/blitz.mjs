@@ -64,6 +64,9 @@ try {
     ok(await A.ev(`!document.getElementById('bzLen').classList.contains('hidden') && document.querySelectorAll('#bzRounds [data-bzr]').length===3 && !document.querySelector('#levels .lv-time')`), w + ': Blitz: pilihan 10/15/20 ronde, tanpa angka waktu');
     await A.ev(`document.querySelector('[data-bzr="15"]').click()`); await sleep(150);
     ok(await A.ev(`document.querySelector('[data-bzr="15"]').getAttribute('aria-pressed')==='true' && localStorage.getItem('g24_bzrounds')==='15'`), w + ': 15 ronde terpilih');
+    ok(await A.ev(`document.querySelectorAll('#bzTime [data-bzt]').length===3 && document.querySelector('[data-bzt="45"]').getAttribute('aria-pressed')==='true'`), w + ': pilihan waktu 30/45/60, bawaan 45');
+    await A.ev(`document.querySelector('[data-bzt="60"]').click()`); await sleep(150);
+    ok(await A.ev(`document.querySelector('[data-bzt="60"]').getAttribute('aria-pressed')==='true' && localStorage.getItem('g24_bztime')==='60'`), w + ': 60 detik terpilih dan tersimpan');
     ok(await fits(), w + ': layar Main solo (Blitz) muat satu layar');
     await A.shot('blitz-solo-' + w);
 
@@ -72,6 +75,7 @@ try {
     ok(await A.wait(`!document.getElementById('game').classList.contains('hidden') && document.getElementById('game').classList.contains('blitz')`), w + ': Blitz mulai di layar game');
     await A.ev(quiet);
     ok(await A.ev(`__blitz.totalRounds===15 && document.getElementById('rnTotal').textContent==='/15'`), w + ': 15 ronde');
+    ok(await A.ev(`__blitz.roundMs===60000`), w + ': ronde 60 detik');
     ok(await A.ev(`document.querySelectorAll('#bzStrip .bz-chip').length===4 && getComputedStyle(document.getElementById('bots')).display==='none'`), w + ': papan skor 4 pemain, kursi Classic tersembunyi');
     ok(await A.ev(`document.querySelectorAll('#me .cb-keys [data-ct]').length>=4 && document.querySelectorAll('#me [data-cop]').length===4 && !document.getElementById('declImp')`), w + ': kalkulator Gabung terbuka, tanpa tombol Mustahil');
     ok(await A.ev(`document.getElementById('deckInfo').textContent===''`), w + ': tanpa info sisa dek');

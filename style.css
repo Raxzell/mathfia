@@ -1308,3 +1308,28 @@ body.paused #phaseLabel { color: var(--lamp); }
 @media (max-width: 400px) {
   .act .btn { overflow-wrap: normal; word-break: normal; font-size: .72rem; letter-spacing: 0; padding-left: 1px; padding-right: 1px; }
 }
+
+/* Blitz di Main solo: dua baris pilihan (panjang game, waktu per ronde). */
+.bz-len { flex-direction: column; align-items: stretch; gap: 8px; }
+.bz-opt { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bz-opt .box-label { margin: 0; min-width: 7.5em; }
+@media (max-height: 740px) { .bz-len { gap: 5px; } }
+@media (max-height: 640px) {
+  .bz-len .bz-opt .box-label { display: block; min-width: 0; font-size: .78rem; }
+  .bz-opt { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .bz-opt .on-chips { flex-wrap: nowrap; gap: 6px; }
+  .bz-opt .on-chip { padding: 3px 9px; font-size: .8rem; }
+}
+/* Blitz: tiga tingkat dalam satu baris, tanpa teks penjelas (layar Main solo tetap muat). */
+.solo-box.bz .levels { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.solo-box.bz .level { flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; text-align: center; }
+.solo-box.bz .lv-txt { flex: none; align-items: center; }
+.solo-box.bz .lv-txt small { display: none; }
+.solo-box.bz .lv-txt b { font-size: 1.05rem; }
+.solo-box.bz .lv-dots i { width: 8px; height: 14px; }
+@media (max-height: 640px) {
+  .solo-box.bz .level { padding: 4px 2px; gap: 2px; }
+  .solo-box.bz .lv-txt b { font-size: .95rem; }
+  .solo-box.bz .lv-dots i { width: 7px; height: 10px; }
+  .solo-box.bz .levels { gap: 6px; }
+}

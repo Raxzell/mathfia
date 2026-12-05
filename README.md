@@ -296,6 +296,7 @@ After changing server code, restart the server. A server started before the feed
 | `g24_musicvol` | localStorage | Music volume, 0 to 100 (default 60) |
 | `g24_smode` | localStorage | Solo mode: `classic` or `blitz` |
 | `g24_bzrounds` | localStorage | Blitz game length: 10, 15 or 20 |
+| `g24_bztime` | localStorage | Blitz seconds per round: 30, 45 or 60 |
 | `g24_calc` | localStorage | Calculator: `combine` (default) or `expr` (type the formula) |
 | `g24_level` | localStorage | `easy`, `normal` or `hard` (solo) |
 | `g24_speed` | localStorage | Old look-time setting, migrated to `g24_level` |
