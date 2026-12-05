@@ -1391,3 +1391,7 @@ body.paused #phaseLabel { color: var(--lamp); }
 .tut-pod .champ.rk1 .ava { width: 86px; height: 86px; }
 .tut-pod .champ.rk1 .ava svg { width: 68px; height: 68px; }
 .tut-clock.warn { background: var(--red); color: #fff; }
+
+/* Cari room: pemisah antara saringan mode dan kecepatan */
+.on-sep { width: 2px; align-self: stretch; margin: 2px 2px; background: var(--line); border-radius: 2px; }
+@media (max-width: 520px) { #roomFilter .on-chip { padding: 5px 10px; font-size: .85rem; } #roomFilter { gap: 6px; } }

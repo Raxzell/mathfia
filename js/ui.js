@@ -1099,7 +1099,9 @@
     if (!served) { el.innerHTML = ''; return; }
     // Daftar dibangun ulang tiap 4 detik. Simpan fokus pada tombol Gabung supaya pengguna keyboard tidak kehilangan tempat.
     var fc = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-room');
-    var list = (roomList || []).filter(function (r) { return ui.roomSpeed === 'all' || r.speed === ui.roomSpeed; });
+    var list = (roomList || []).filter(function (r) {
+      return (ui.roomMode === 'all' || (r.mode || 'classic') === ui.roomMode) && (ui.roomSpeed === 'all' || r.speed === ui.roomSpeed);
+    });
     var h = '';
     if (!roomList) h = '<div class="rooms-empty">' + T('roomsLoading') + '</div>';
     else if (!list.length) h = '<div class="rooms-empty">' + T(roomList.length ? 'roomsNoMatch' : 'roomsEmpty') + '</div>';
@@ -1168,7 +1170,7 @@
   }
 
   // ---------- main online: layar awal (3 pilihan), Cari room, Pakai kode ----------
-  ui.onlineView = 'hub'; ui.roomSpeed = 'all';
+  ui.onlineView = 'hub'; ui.roomSpeed = 'all'; ui.roomMode = 'all';
   var ONLINE_TITLE = { hub: 'playOnline', find: 'findRoom', code: 'useCode' };
   function renderOnline() {
     var v = ui.onlineView;
@@ -1203,8 +1205,11 @@
   function renderRoomFilter() {
     var el = $('roomFilter');
     if (!el) return;
-    el.innerHTML = ['all', 'relax', 'normal', 'fast'].map(function (k) {
-      return '<button class="on-chip" data-rspeed="' + k + '" aria-pressed="' + (ui.roomSpeed === k) + '">' + T(k === 'all' ? 'roomsAll' : 'speed_' + k) + '</button>';
+    // Dua saringan: mode (Semua, Classic, Blitz) lalu kecepatan.
+    el.innerHTML = ['all', 'classic', 'blitz'].map(function (k) {
+      return '<button class="on-chip" data-rmode="' + k + '" aria-pressed="' + (ui.roomMode === k) + '">' + T(k === 'all' ? 'roomsAll' : k === 'classic' ? 'modeClassic' : 'modeBlitz') + '</button>';
+    }).join('') + '<span class="on-sep" aria-hidden="true"></span>' + ['all', 'relax', 'normal', 'fast'].map(function (k) {
+      return '<button class="on-chip" data-rspeed="' + k + '" aria-pressed="' + (ui.roomSpeed === k) + '">' + T(k === 'all' ? 'roomsAnySpeed' : 'speed_' + k) + '</button>';
     }).join('');
   }
   /** Kolom kode tampil sebagai 5 kotak. Isinya diambil dari input asli. */
@@ -1953,6 +1958,7 @@
     }
     if (b.id === 'goFind') { S.click(); goOnlineView('find'); return; }
     if (b.id === 'goCode') { S.click(); ui.menuMsg = ''; renderMenuMsg(); goOnlineView('code'); return; }
+    if (b.hasAttribute('data-rmode')) { S.click(); ui.roomMode = b.getAttribute('data-rmode'); renderRoomFilter(); renderRooms(); return; }
     if (b.hasAttribute('data-rspeed')) { S.click(); ui.roomSpeed = b.getAttribute('data-rspeed'); renderRoomFilter(); renderRooms(); return; }
     if (b.id === 'emoteBtn') { S.click(); ui.emoteOpen = !ui.emoteOpen; renderMe(); var f = ui.emoteOpen && $('me').querySelector('.emote:not(:disabled)'); if (f) f.focus(); return; }
     if (b.id === 'fbOpts') { S.click(); closeOpts(); openSheet('feedback'); return; }
