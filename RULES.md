@@ -185,7 +185,7 @@ Switch with the small button in the formula line. The choice is remembered. In C
 Blitz is a race. There is no switch, no accusation and no Impossible button.
 
 - Everyone gets the same four cards. They always make 24.
-- Each round lasts 30, 45 or 60 seconds (45 by default). Every correct answer cuts the time left in half, but never below 10 seconds. Under 10 seconds there is no more cut.
+- Each round lasts 30, 45 or 60 seconds (45 by default). Every correct answer cuts a part of the time left: one part in (players + 1). With 2 players that is a third, with 4 a fifth, with 8 a ninth. The time never drops below 10 seconds this way, and under 10 seconds there is no more cut.
 - Others only see that you are correct, never your formula.
 - Points: 100 at the very start, falling to 10 at the end of the round. The first correct answer gets 20% extra.
 - With Combine, a result of 24 is sent at once. With Type, a wrong formula makes you wait 1.5 seconds before the next try.

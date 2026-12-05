@@ -87,7 +87,7 @@ Everyone solves the same hand at the same time. Fastest correct answer scores mo
 | Switch | None. The calculator is open all the time. Others see a tick next to your name once you are correct, not your formula. |
 | Wrong submit | Try again, with a 1.5 second wait |
 | Score | `max(10, 100 * time_left / round_time)`, first correct answer gets +20% |
-| Round end | When all are correct or time is up. Every correct answer cuts the time left in half, never below 10 seconds. |
+| Round end | When all are correct or time is up. Every correct answer cuts one part in (players + 1) of the time left, never below 10 seconds. |
 | Time | Solo: 30, 45 or 60 seconds. Online (to build): host picks a preset or a custom value from 20 to 180 seconds; the engine already accepts `seconds` in that range. |
 | Game end | After a set number of rounds (10, 15 or 20). Top 3 stand on the podium. |
 

@@ -8,7 +8,7 @@
   'use strict';
 
   var T_ROUND = 45000;   // waktu satu ronde (bawaan)
-  var T_FLOOR = 10000;   // tiap jawaban benar memotong sisa waktu jadi setengah, tapi tidak di bawah ini
+  var T_FLOOR = 10000;   // tiap jawaban benar memotong sisa waktu, tapi tidak di bawah ini
   var TIME_OPTIONS = [30, 45, 60];       // pilihan waktu di solo (detik)
   var MIN_SEC = 20, MAX_SEC = 180;       // batas waktu sendiri (nanti untuk online)
   var T_RESULT = 5000;   // hasil ronde tampil sebelum ronde berikutnya
@@ -141,8 +141,8 @@
   P.active = function () { return this.players.filter(function (p) { return !p.out; }); };
 
   /**
-   * Pemain pid benar. Hitung skor, potong sisa waktu jadi setengah (paling sedikit 10 detik),
-   * akhiri ronde kalau semua sudah benar.
+   * Pemain pid benar. Hitung skor, potong sisa waktu sedikit (makin banyak pemain, makin kecil potongannya;
+   * paling sedikit 10 detik), akhiri ronde kalau semua sudah benar.
    */
   P.solve = function (pid) {
     var p = this.players[pid], now = this.clock();
@@ -151,9 +151,10 @@
     p.solved = true; p.solvedMs = ms; p.gained = pts; p.score += pts; p.solves++;
     if (first) this.firstPid = pid;
     // phaseTotal tetap waktu ronde penuh, jadi bilah waktu langsung memendek, tidak penuh lagi.
-    var left = this.deadline - now;
+    // Potongan ikut jumlah pemain: sisa waktu dikurangi 1/(n+1). 2 pemain: sepertiga, 4: seperlima, 8: sepersembilan.
+    var left = this.deadline - now, n = this.active().length;
     if (left > T_FLOOR) {
-      this.deadline = now + Math.max(T_FLOOR, Math.round(left / 2));
+      this.deadline = now + Math.max(T_FLOOR, Math.round(left * n / (n + 1)));
       this.cut = true;
       this.emit('cut', { pid: pid, left: this.deadline - now });
     }

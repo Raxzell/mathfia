@@ -684,7 +684,7 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   var res = g.submit(YOU, solveTokens(g));
   ok(res.ok && res.is24 && res.points > 100 && g.players[YOU].solved && g.firstPid === YOU, 'blitz: benar pertama dapat skor dengan tambahan (' + res.points + ')');
   var before = 45000 - t.c.now;
-  ok(g.remaining() === Math.max(10000, Math.round(before / 2)) && g.cut === true, 'blitz: setelah benar, sisa waktu jadi setengah (' + before + ' -> ' + g.remaining() + ')');
+  ok(g.remaining() === Math.max(10000, Math.round(before * 4 / 5)) && g.cut === true, 'blitz: 4 pemain, setelah benar sisa waktu dikurangi seperlima (' + before + ' -> ' + g.remaining() + ')');
   ok(g.submit(YOU, solveTokens(g)).error === 'done', 'blitz: tidak bisa benar dua kali');
   ok(g.submit(0, solveTokens(g)).error === 'phase', 'blitz: bot tidak lewat submit');
   t.c.now += g.remaining() + 1; g.tick();
@@ -702,15 +702,24 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   ok(g2.phase === 'result' && g2.result.solvers.length === 2 && g2.result.solvers[0].pid === 1, 'blitz: semua benar, ronde selesai; urutan sesuai waktu');
   ok(g2.players[0].gained < g2.players[1].gained, 'blitz: yang lebih lambat dapat lebih sedikit');
 
-  // tiap jawaban benar memotong sisa jadi setengah, tidak di bawah 10 detik
+  // tiap jawaban benar memotong sisa waktu 1/(n+1), tidak di bawah 10 detik
   var t8 = bz(12, { seats: seats(4) }, true), g8 = t8.g;
-  t8.c.now = 5000; g8.players[0].plan = { at: 0 }; g8.tick();          // sisa 40 -> 20
-  ok(g8.remaining() === 20000, 'blitz potong: benar pertama, 40 detik jadi 20');
-  t8.c.now += 2000; g8.players[1].plan = { at: 0 }; g8.tick();         // sisa 18 -> 10 (bukan 9)
-  ok(g8.remaining() === 10000, 'blitz potong: benar kedua, 18 detik jadi 10, tidak di bawah 10');
-  t8.c.now += 3000; g8.players[2].plan = { at: 0 }; g8.tick();         // sisa 7: tidak dipotong
-  ok(g8.remaining() === 7000 && g8.phase === 'play', 'blitz potong: sisa di bawah 10 detik tidak dipotong lagi');
+  t8.c.now = 5000; g8.players[0].plan = { at: 0 }; g8.tick();          // 4 pemain: sisa 40 -> 32
+  ok(g8.remaining() === 32000, 'blitz potong: 4 pemain, 40 detik jadi 32');
+  t8.c.now += 2000; g8.players[1].plan = { at: 0 }; g8.tick();         // 30 -> 24
+  ok(g8.remaining() === 24000, 'blitz potong: benar kedua, 30 detik jadi 24');
+  t8.c.now += 12000; g8.players[2].plan = { at: 0 }; g8.tick();        // 12 -> 9,6, jadi 10
+  ok(g8.remaining() === 10000, 'blitz potong: 12 detik jadi 10, tidak di bawah 10');
   ok(g8.players[0].gained > g8.players[1].gained && g8.players[1].gained > g8.players[2].gained, 'blitz potong: skor tetap turun sesuai waktu');
+  var t8b = bz(14, { seats: seats(4) }, true), g8b = t8b.g;
+  t8b.c.now = 37000; g8b.players[0].plan = { at: 0 }; g8b.tick();      // sisa 8: tidak dipotong
+  ok(g8b.remaining() === 8000, 'blitz potong: sisa di bawah 10 detik tidak dipotong');
+  var t8c = bz(15, { seats: seats(8) }, true), g8c = t8c.g;
+  t8c.c.now = 5000; g8c.players[0].plan = { at: 0 }; g8c.tick();       // 8 pemain: 40 -> 35,6
+  ok(g8c.remaining() === Math.round(40000 * 8 / 9), 'blitz potong: 8 pemain, potongan hanya sepersembilan (' + g8c.remaining() + ')');
+  var left8 = g8c.remaining(), cuts = 0;
+  for (var p8 = 1; p8 < 7; p8++) { t8c.c.now += 1000; g8c.players[p8].plan = { at: 0 }; g8c.tick(); cuts++; }
+  ok(g8c.phase === 'play' && g8c.remaining() >= 10000, 'blitz potong: 7 dari 8 benar, yang terakhir masih punya waktu (' + g8c.remaining() + ' ms)');
 
   // pilihan waktu: 30 detik, bot dan skor ikut skala
   var t9 = bz(13, { seats: seats(4), seconds: 30 }, true), g9 = t9.g;
