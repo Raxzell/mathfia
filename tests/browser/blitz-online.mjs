@@ -7,6 +7,9 @@ const URL = `http://127.0.0.1:${SP}/`;
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL:', m); } };
 const prep = (nick, lang) => `localStorage.clear();localStorage.setItem('g24_nick','${nick}');localStorage.setItem('g24_lang','${lang}');localStorage.setItem('g24_seenTut','1');localStorage.setItem('g24_seenProfile','1');localStorage.setItem('g24_mute','1');localStorage.setItem('g24_musicmute','1');location.reload()`;
+// Geser penggeser pengaturan room ke angka v (seperti pemain: input saat digeser, change saat dilepas).
+const SLIDE = (k, v) => `(function(){var e=document.querySelector('#sheet [data-range="${k}"]');e.value=${v};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`;
+const TYPE_NUM = (k, v) => `(function(){var e=document.querySelector('#sheet [data-num="${k}"]');e.value='${v}';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`;
 const fits = (t) => t.ev(`document.documentElement.scrollWidth<=window.innerWidth+1 && document.documentElement.scrollHeight<=window.innerHeight`);
 
 try {
@@ -77,11 +80,26 @@ try {
     // pengaturan: Blitz, 8 kursi, 6 bot, 15 ronde, waktu sendiri 50
     await A.ev(RS_SET('mode', 'blitz')); await sleep(500);
     ok(await A.ev(`document.querySelector('#sheet [data-set="mode"][data-val="blitz"]').getAttribute('aria-checked')==='true' && !document.querySelector('#sheet [data-set="leaveMode"]') && !!document.querySelector('#sheet [data-set="rounds"]')`), w + ': A: Blitz: pilihan ronde, tanpa pilihan keluar');
-    ok(await A.ev(`document.querySelectorAll('#sheet [data-set="seats"]').length===7 && document.querySelectorAll('#sheet [data-set="bots"]').length===8`), w + ': A: Blitz: kursi 2 sampai 8, bot 0 sampai 7');
+    ok(await A.ev(`(function(){var s=document.querySelector('#sheet [data-range="seats"]'),b=document.querySelector('#sheet [data-range="bots"]');return !document.querySelector('#sheet [data-set="seats"]')&&s&&s.min==='2'&&s.max==='8'&&b&&b.min==='0'&&b.max==='7'&&document.querySelectorAll('#sheet .rs-slide').length===2&&!!document.querySelector('#sheet [data-num="seats"]')})()`), w + ': A: Blitz: penggeser kursi 2-8 dan bot 0-7 dengan kotak angka');
+    ok(await A.ev(`document.querySelectorAll('#sheet .rs-slide')[0].querySelectorAll('.rs-ticks i').length===7`), w + ': A: penggeser kursi punya 7 tanda (tiap angka)');
     ok(await A.ev(`document.querySelector('#sheet [data-set="seconds"][data-val="45"]').getAttribute('aria-checked')==='true'`), w + ': A: Blitz: waktu bawaan 45');
-    await A.ev(RS_SET('seats', '8')); await sleep(300);
-    await A.ev(RS_SET('bots', '6')); await sleep(300);
-    await A.ev(RS_SET('rounds', '15')); await sleep(300);
+    await A.ev(SLIDE('seats', 8)); await sleep(400);
+    ok(await A.ev(`__session().view.settings.seats===8 && document.querySelector('#sheet [data-num="seats"]').value==='8'`), w + ': A: geser kursi ke 8');
+    // bot 7 ditolak di penggeser (1 manusia sudah di lobby, jadi paling banyak 7). Kotak angka diketik 9: dibatasi.
+    await A.ev(TYPE_NUM('bots', 9)); await sleep(400);
+    ok(await A.ev(`__session().view.settings.bots===7 && __session().view.settings.seats===8`), w + ': A: ketik 9 bot: dibatasi jadi 7');
+    await A.ev(TYPE_NUM('bots', 6)); await sleep(400);
+    ok(await A.ev(`__session().view.settings.bots===6`), w + ': A: ketik 6 bot');
+    await A.ev(SLIDE('seats', 4)); await sleep(400);
+    ok(await A.ev(`__session().view.settings.seats===4 && __session().view.settings.bots===3`), w + ': A: kursi dikurangi ke 4, bot ikut turun ke 3');
+    await A.ev(SLIDE('seats', 8)); await sleep(400); await A.ev(SLIDE('bots', 6)); await sleep(400);
+    await A.ev(`document.querySelector('#sheet [data-set="customRounds"]').click()`); await sleep(200);
+    ok(await A.ev(`(function(){var r=document.querySelector('#sheet [data-range="rounds"]');return r&&r.min==='5'&&r.max==='30'})()`), w + ': A: panjang sendiri: penggeser 5 sampai 30');
+    await A.ev(SLIDE('rounds', 27)); await sleep(400);
+    ok(await A.ev(`__session().view.settings.rounds===27 && !!document.querySelector('#sheet [data-range="rounds"]')`), w + ': A: panjang 27 ronde, penggeser tetap terbuka');
+    await A.ev(TYPE_NUM('rounds', 40)); await sleep(400);
+    ok(await A.ev(`__session().view.settings.rounds===30`), w + ': A: ketik 40 ronde: dibatasi jadi 30');
+    await A.ev(RS_SET('rounds', '15')); await sleep(400);
     await A.ev(`document.querySelector('#sheet [data-set="customTime"]').click()`); await sleep(200);
     await A.ev(`document.querySelector('#sheet [data-step="5"]').click()`); await sleep(300);
     ok(await A.ev(`(function(){var s=__session().view.settings;return s.mode==='blitz'&&s.seats===8&&s.bots===6&&s.rounds===15&&s.seconds===50})()`), w + ': A: server menyimpan Blitz, 8 kursi, 6 bot, 15 ronde, 50 detik');

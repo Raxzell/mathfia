@@ -14,7 +14,8 @@
   var T_RESULT = 5000;   // hasil ronde tampil sebelum ronde berikutnya
   var T_WRONG = 1500;    // jeda setelah kirim rumus yang bukan 24
   var MIN_SEATS = 2, MAX_SEATS = 8;
-  var ROUND_OPTIONS = [10, 15, 20];
+  var ROUND_OPTIONS = [10, 15, 20];      // pilihan siap pakai
+  var MIN_ROUNDS = 5, MAX_ROUNDS = 30;   // panjang sendiri
   var MIN_POINTS = 10, MAX_POINTS = 100, FIRST_BONUS = 0.2;
 
   // Bot per tingkat: peluang nemu dan rentang detik nemu (untuk ronde 45 detik, diskala kalau beda).
@@ -74,7 +75,7 @@
     var seats = cfg.seats;
     if (!Array.isArray(seats) || seats.length < MIN_SEATS || seats.length > MAX_SEATS) throw new Error('seats');
     var rounds = cfg.rounds === undefined ? ROUND_OPTIONS[0] : cfg.rounds;
-    if (ROUND_OPTIONS.indexOf(rounds) < 0) throw new Error('rounds');
+    if (!Number.isInteger(rounds) || rounds < MIN_ROUNDS || rounds > MAX_ROUNDS) throw new Error('rounds');
     this.totalRounds = rounds;
     if (cfg.seconds !== undefined && (!Number.isInteger(cfg.seconds) || cfg.seconds < MIN_SEC || cfg.seconds > MAX_SEC)) throw new Error('seconds');
     this.roundMs = cfg.roundMs || (cfg.seconds ? cfg.seconds * 1000 : T_ROUND);
@@ -319,6 +320,8 @@
   Blitz.RESULT_MS = T_RESULT;
   Blitz.WRONG_MS = T_WRONG;
   Blitz.ROUND_OPTIONS = ROUND_OPTIONS;
+  Blitz.MIN_ROUNDS = MIN_ROUNDS;
+  Blitz.MAX_ROUNDS = MAX_ROUNDS;
   Blitz.MIN_SEATS = MIN_SEATS;
   Blitz.MAX_SEATS = MAX_SEATS;
   Blitz.LEVELS = LEVELS;

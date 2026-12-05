@@ -464,8 +464,10 @@ function sink() { return logger(); }
   ok(st0.mode === 'classic' && st0.rounds === 10, 'blitz room: bawaan Classic, panjang Blitz 10 ronde');
   ok(room.setSettings('a', { seats: 5 }).error === 'bad', 'blitz room: Classic paling banyak 4 kursi');
   ok(room.setSettings('a', { mode: 'blitz' }).ok && room.settings.mode === 'blitz' && room.settings.seconds === 45 && room.game === room.blitz, 'blitz room: ganti ke Blitz, waktu jadi 45 detik');
-  ok(room.setSettings('a', { mode: 'turbo' }).error === 'bad' && room.setSettings('a', { rounds: 12 }).error === 'bad' && room.setSettings('a', { seats: 9 }).error === 'bad' && room.setSettings('a', { bots: 8 }).error === 'bad', 'blitz room: mode, ronde, kursi, bot salah ditolak');
+  ok(room.setSettings('a', { mode: 'turbo' }).error === 'bad' && room.setSettings('a', { rounds: 31 }).error === 'bad' && room.setSettings('a', { rounds: 4 }).error === 'bad' && room.setSettings('a', { seats: 9 }).error === 'bad' && room.setSettings('a', { bots: 8 }).error === 'bad', 'blitz room: mode, ronde, kursi, bot salah ditolak');
   ok(room.setSettings('a', { seats: 8, bots: 6, rounds: 15, seconds: 37 }).ok && room.settings.seats === 8 && room.settings.bots === 6 && room.settings.rounds === 15 && room.settings.seconds === 37, 'blitz room: 8 kursi, 6 bot, 15 ronde, 37 detik');
+  t.c.now += 1100; // batas laju: 10 pesan per detik
+  ok(room.setSettings('a', { rounds: 27 }).ok && room.settings.rounds === 27 && room.setSettings('a', { rounds: 15 }).ok, 'blitz room: panjang sendiri 27 ronde diterima');
   ok(room.settings.leaveMode === 'continue' && p.b.last('state').settings.mode === 'blitz' && p.b.last('state').bots === 6, 'blitz room: tamu melihat pengaturan Blitz');
   ok(room.info().mode === 'blitz', 'blitz room: daftar room menyebut mode');
   // kembali ke Classic: kursi dibatasi 4, bot ikut turun, waktu 90

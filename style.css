@@ -1395,3 +1395,32 @@ body.paused #phaseLabel { color: var(--lamp); }
 /* Cari room: pemisah antara saringan mode dan kecepatan */
 .on-sep { width: 2px; align-self: stretch; margin: 2px 2px; background: var(--line); border-radius: 2px; }
 @media (max-width: 520px) { #roomFilter .on-chip { padding: 5px 10px; font-size: .85rem; } #roomFilter { gap: 6px; } }
+
+/* ---------- penggeser di pengaturan room (Blitz): berhenti di tiap angka, kotak angka di kanan ---------- */
+.rs-slide { display: flex; align-items: flex-start; gap: 12px; }
+.rs-track { position: relative; flex: 1; min-width: 0; padding: 0 11px; }
+.rs-range { -webkit-appearance: none; appearance: none; display: block; width: calc(100% + 22px); margin: 8px -11px 0; height: 22px; background: transparent; cursor: pointer; }
+.rs-range:disabled { cursor: default; opacity: .6; }
+.rs-range::-webkit-slider-runnable-track { height: 10px; border-radius: 999px; border: 2px solid var(--edge);
+  background: linear-gradient(to right, var(--lamp) 0 var(--p, 0%), #0b0f26 var(--p, 0%) 100%); }
+.rs-range::-moz-range-track { height: 10px; border-radius: 999px; border: 2px solid var(--edge); background: #0b0f26; }
+.rs-range::-moz-range-progress { height: 10px; border-radius: 999px; background: var(--lamp); }
+.rs-range::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: #fff; border: 3px solid var(--edge); box-shadow: 0 2px 0 var(--edge); }
+.rs-range::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid var(--edge); box-shadow: 0 2px 0 var(--edge); }
+.rs-range:focus-visible { outline: 2px solid var(--lamp); outline-offset: 4px; border-radius: 999px; }
+/* Tanda tiap angka: garis kecil, angka di bawahnya. Yang tidak bisa dipilih sekarang diredupkan. */
+.rs-ticks { display: flex; justify-content: space-between; margin-top: 4px; }
+.rs-ticks i { position: relative; width: 0; display: flex; flex-direction: column; align-items: center; }
+.rs-ticks i::before { content: ""; width: 2px; height: 7px; background: var(--line); border-radius: 1px; }
+.rs-ticks i b { position: absolute; top: 9px; font: .78rem/1 var(--fD); color: var(--mute); opacity: 0; white-space: nowrap; }
+.rs-ticks i.lb b { opacity: 1; }
+.rs-ticks i.on::before { background: var(--lamp); height: 9px; }
+.rs-ticks i.on b { opacity: 1; color: var(--lamp); }
+.rs-ticks i.no b, .rs-ticks i.no::before { opacity: .3; }
+.rs-track { padding-bottom: 20px; }
+.rs-numbox { flex: none; width: 64px; height: 44px; text-align: center; font: 1.4rem/1 var(--fD); color: var(--lamp); background: #0b0f26;
+  border: 3px solid var(--edge); border-radius: 12px; padding: 0 4px; -moz-appearance: textfield; }
+.rs-numbox::-webkit-outer-spin-button, .rs-numbox::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.rs-numbox:disabled { opacity: .6; }
+.rs-group .rs-slide + .rs-hint { margin-top: 0; }
+.rs-cards + .rs-slide { margin-top: 12px; }

@@ -776,8 +776,14 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   var threw = 0;
   try { g6.newGame({ seats: [{ human: true }] }); } catch (e) { threw++; }
   try { g6.newGame({ seats: seats(9) }); } catch (e) { threw++; }
-  try { g6.newGame({ seats: seats(4), rounds: 12 }); } catch (e) { threw++; }
-  ok(threw === 3, 'blitz: kursi 1 atau 9 dan ronde 12 ditolak');
+  try { g6.newGame({ seats: seats(4), rounds: 31 }); } catch (e) { threw++; }
+  try { g6.newGame({ seats: seats(4), rounds: 4 }); } catch (e) { threw++; }
+  try { g6.newGame({ seats: seats(4), rounds: 12.5 }); } catch (e) { threw++; }
+  ok(threw === 5, 'blitz: kursi 1 atau 9, ronde 4, 31, dan 12,5 ditolak');
+  g6.newGame({ seats: seats(4), rounds: 12 });
+  ok(g6.totalRounds === 12, 'blitz: panjang sendiri 12 ronde diterima');
+  g6.newGame({ seats: seats(4), rounds: 30 });
+  ok(g6.totalRounds === 30, 'blitz: paling panjang 30 ronde');
   var t7 = bz(11, { seats: seats(8), rounds: 20 }), g7 = t7.g, allOk = true, n7 = 0;
   while (g7.phase !== 'end' && n7++ < 200000) { if (g7.phase === 'play' && !G.Solver.solve(g7.cards)) allOk = false; t7.c.now += 250; g7.tick(); }
   ok(g7.phase === 'end' && allOk && g7.round === 20, 'blitz: 8 kursi, 20 ronde, semua kartu bisa jadi 24');
