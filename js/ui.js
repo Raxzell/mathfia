@@ -326,7 +326,7 @@
   // ---------- kartu ----------
   function cardFace(c) {
     var s = Cards.SYMBOL[c.suit];
-    var val = c.rank === 'A' ? T('aceVal') : (c.rank === 'J' || c.rank === 'Q' || c.rank === 'K') ? '= 10' : '';
+    var val = c.rank === 'A' ? '= ' + T('aceVal') : (c.rank === 'J' || c.rank === 'Q' || c.rank === 'K') ? '= 10' : '';
     return '<div class="face front' + (Cards.isRed(c) ? ' red' : '') + '">' +
       '<div class="corner"><b>' + c.rank + '</b><span>' + s + '</span></div>' +
       '<div class="pip">' + s + '</div>' +
@@ -348,7 +348,7 @@
         return '<div class="card" id="card' + i + '" data-tap="' + i + '" style="--i:' + i + '" aria-label="' + c.rank + ' ' + c.suit + '">' +
           '<div class="inner"><div class="face back"></div>' + cardFace(c) + '</div></div>';
       }).join('');
-      S.deal();
+      if (ui.quietDeal) ui.quietDeal = false; else S.deal();
     }
     var u = usedCards(), proving = humanProving();
     game.cards.forEach(function (c, i) {
@@ -1653,7 +1653,13 @@
       return;
     }
     if (b.id === 'howtoOpts') { S.click(); closeOpts(); openSheet('howto'); return; }
-    if (b.hasAttribute('data-lang')) { I.setLang(b.getAttribute('data-lang')); applyStatic(); renderAll(); return; }
+    if (b.hasAttribute('data-lang')) {
+      I.setLang(b.getAttribute('data-lang')); applyStatic();
+      // Teks yang digambar sekali per ronde (kartu As, kursi, baris status) ikut diganti bahasanya, tanpa suara bagi kartu.
+      ui.seatKey = ''; ui.lastRound = -1; ui.quietDeal = true;
+      if (game.phase === 'observe') ui.log = T('log_start', { r: game.round });
+      renderAll(); return;
+    }
     if (b.id === 'sound') { S.toggle(); applyStatic(); return; }
     if (b.id === 'musicBtn') { S.toggleMusic(); S.click(); applyStatic(); return; }
     if (b.hasAttribute('data-level')) {
