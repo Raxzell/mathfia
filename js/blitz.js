@@ -201,9 +201,33 @@
     this.emit('change');
   };
 
+  // ---------- online: koneksi dan keluar ----------
+  /** Tandai putus / tersambung. Pemain yang putus tetap bisa sambung lagi; jawabannya tetap dihitung. */
+  P.setConnected = function (pid, val) {
+    var p = this.players[pid];
+    if (!p || !p.human) return false;
+    p.connected = !!val;
+    this.emit('connection', { pid: pid, connected: p.connected });
+    return true;
+  };
+  /**
+   * Pemain pergi (keluar sendiri, atau jendela sambung ulang habis). Di Blitz tidak ada kursi yang perlu diisi,
+   * jadi dia langsung keluar dari hitungan. Skornya tetap di papan. Kalau semua yang tersisa sudah benar, ronde selesai.
+   */
+  P.leave = function (pid) {
+    var p = this.players[pid];
+    if (!p || !p.human || p.out) return false;
+    p.out = true; p.connected = false; p.plan = null;
+    this.emit('out', { pid: pid });
+    if (this.phase === 'play' && this.active().length && this.active().every(function (q) { return q.solved; })) this.endRound();
+    else this.emit('change');
+    return true;
+  };
+
   P.next = function () {
     if (this.phase !== 'result' || this.paused) return;
-    if (this.round >= this.totalRounds) {
+    // Tinggal satu pemain (atau kurang): game selesai.
+    if (this.round >= this.totalRounds || this.active().length < MIN_SEATS) {
       this.phase = 'end';
       this.emit('end');
       this.emit('change');
@@ -245,12 +269,12 @@
     return true;
   };
 
-  /** Urutan akhir: skor tertinggi di atas. Skor sama = peringkat sama. */
+  /** Urutan akhir: skor tertinggi di atas. Skor sama = peringkat sama. Yang keluar tetap tampil dengan skornya. */
   P.standings = function () {
     var list = this.players.slice().sort(function (a, b) { return b.score - a.score || b.solves - a.solves || a.id - b.id; });
     return list.map(function (p) {
       var rank = 1 + list.filter(function (q) { return q.score > p.score; }).length;
-      return { id: p.id, score: p.score, solves: p.solves, rank: rank, tag: rank <= 3 ? 'r' + rank : '' };
+      return { id: p.id, score: p.score, solves: p.solves, rank: rank, tag: rank <= 3 ? 'r' + rank : '', out: p.out };
     });
   };
 

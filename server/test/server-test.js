@@ -27,7 +27,7 @@ function mk(opts) {
   opts = opts || {};
   var c = { now: 0 };
   var room = new Room({ G: G, code: 'TEST2', rng: mulberry32(opts.seed || 1), clock: function () { return c.now; },
-    graceMs: opts.graceMs, observeMs: opts.observeMs });
+    graceMs: opts.graceMs, observeMs: opts.observeMs, roundMs: opts.roundMs });
   return { room: room, c: c };
 }
 function logger() {
@@ -456,6 +456,71 @@ function sink() { return logger(); }
   ok(p.b.last('state').result.claims.some(function (c) { return c.pid === 0 && c.claim === 'impossible'; }), 'mustahil: setelah ronde, pilihan asli terlihat lawan');
 })();
 
+// Blitz lewat room: pengaturan, 8 kursi, rumus lawan tidak bocor, skor, pemain keluar.
+(function () {
+  var t = mk({ seed: 21 }), room = t.room;
+  var p = twoHumans(t);
+  var st0 = p.a.last('state').settings;
+  ok(st0.mode === 'classic' && st0.rounds === 10, 'blitz room: bawaan Classic, panjang Blitz 10 ronde');
+  ok(room.setSettings('a', { seats: 5 }).error === 'bad', 'blitz room: Classic paling banyak 4 kursi');
+  ok(room.setSettings('a', { mode: 'blitz' }).ok && room.settings.mode === 'blitz' && room.settings.seconds === 45 && room.game === room.blitz, 'blitz room: ganti ke Blitz, waktu jadi 45 detik');
+  ok(room.setSettings('a', { mode: 'turbo' }).error === 'bad' && room.setSettings('a', { rounds: 12 }).error === 'bad' && room.setSettings('a', { seats: 9 }).error === 'bad' && room.setSettings('a', { bots: 8 }).error === 'bad', 'blitz room: mode, ronde, kursi, bot salah ditolak');
+  ok(room.setSettings('a', { seats: 8, bots: 6, rounds: 15, seconds: 37 }).ok && room.settings.seats === 8 && room.settings.bots === 6 && room.settings.rounds === 15 && room.settings.seconds === 37, 'blitz room: 8 kursi, 6 bot, 15 ronde, 37 detik');
+  ok(room.settings.leaveMode === 'continue' && p.b.last('state').settings.mode === 'blitz' && p.b.last('state').bots === 6, 'blitz room: tamu melihat pengaturan Blitz');
+  ok(room.info().mode === 'blitz', 'blitz room: daftar room menyebut mode');
+  // kembali ke Classic: kursi dibatasi 4, bot ikut turun, waktu 90
+  ok(room.setSettings('a', { mode: 'classic' }).ok && room.settings.seats === 4 && room.settings.bots === 2 && room.settings.seconds === 90 && room.game === room.classic, 'blitz room: kembali ke Classic, kursi jadi 4, bot turun ke 2 supaya 2 manusia muat, waktu 90');
+  t.c.now += 1100; // batas laju: 10 pesan per detik
+  room.setSettings('a', { mode: 'blitz' }); room.setSettings('a', { seats: 8, bots: 6, rounds: 10 });
+  ok(room.startBy('a').ok && room.game.phase === 'play' && room.game.players.length === 8 && room.game.roundMs === 45000, 'blitz room: mulai, 8 kursi, 45 detik');
+  var sa = p.a.last('state');
+  ok(sa.mode === 'blitz' && sa.chars.length === 8 && new Set(sa.chars).size === 8, 'blitz room: snapshot Blitz dengan 8 tokoh berbeda');
+  ok(JSON.stringify(sa).indexOf('"solution"') < 0 && JSON.stringify(sa).indexOf('"plan"') < 0, 'blitz room: tanpa solusi dan rencana bot');
+  ok(room.action('a', 'toggle', true).error === 'phase' && room.action('a', 'pick', 1).error === 'phase' && room.action('a', 'impossible').error === 'phase', 'blitz room: aksi Classic ditolak');
+  // salah dulu, lalu benar
+  var g = room.game;
+  g.players.forEach(function (q) { q.plan = null; });
+  var vals = g.cards.map(function (c) { return G.Cards.values(c)[0]; });
+  var sum = [{ t: 'num', v: vals[0], card: 0 }, { t: 'op', v: '+' }, { t: 'num', v: vals[1], card: 1 }, { t: 'op', v: '+' }, { t: 'num', v: vals[2], card: 2 }, { t: 'op', v: '+' }, { t: 'num', v: vals[3], card: 3 }];
+  var wr = room.action('b', 'submit', sum);
+  if (!wr.is24) ok(wr.ok && wr.is24 === false && wr.wait === 1500, 'blitz room: bukan 24, server minta tunggu');
+  t.c.now += 2000;
+  var before = g.deadline - t.c.now;
+  var r = room.action('a', 'submit', solveTokens(g));
+  ok(r.ok && r.is24 && r.points > 0, 'blitz room: benar, dapat skor ' + r.points);
+  ok(g.deadline - t.c.now === Math.max(10000, Math.round(before * 8 / 9)), 'blitz room: 8 pemain, waktu dipotong sepersembilan');
+  var ev = p.b.events('solve').map(function (e) { return e.data; }).filter(function (e) { return e.data.pid === 0; });
+  ok(ev.length === 1 && ev[0].data.pid === 0 && JSON.stringify(ev[0].data).indexOf('"t"') < 0 && JSON.stringify(ev[0].data).indexOf('expr') < 0, 'blitz room: lawan hanya tahu siapa benar, bukan rumusnya');
+  ok(p.b.events('cut').length === 1, 'blitz room: lawan diberi tahu waktunya dipotong');
+  var sb = p.b.last('state');
+  ok(sb.players[0].solved === true && sb.players[0].score === r.points && !('wait' in sb.players[0]) && sb.first === 0, 'blitz room: lawan melihat centang dan skor, tidak melihat jeda orang lain');
+  // b keluar: dia keluar dari hitungan, ronde selesai karena semua yang tersisa (a dan bot) sudah benar
+  g.players.forEach(function (q) { if (!q.human) q.solved = true; });
+  room.leave('b');
+  ok(g.players[1].out === true && g.phase === 'result', 'blitz room: pemain keluar, yang tersisa sudah benar, ronde selesai');
+  t.c.now += 6000; room.tick();
+  ok(g.phase === 'play' && g.round === 2, 'blitz room: ronde 2 jalan tanpa dia');
+  // a keluar juga: room kosong dan berhenti
+  room.leave('a');
+  ok(room.humans.length === 0 && g.phase === 'idle', 'blitz room: semua manusia pergi, room berhenti');
+})();
+
+// Blitz sampai selesai dengan bot saja yang menjawab
+(function () {
+  var t = mk({ seed: 22, roundMs: 20000 }), room = t.room;
+  var p = twoHumans(t);
+  room.setSettings('a', { mode: 'blitz' }); room.setSettings('a', { seats: 4, bots: 2, rounds: 10 });
+  room.startBy('a');
+  ok(room.game.roundMs === 20000, 'blitz room: waktu tes 20 detik');
+  var guard = 0;
+  while (room.game.phase !== 'end' && guard++ < 100000) advance(t, 500);
+  var end = p.a.events('end');
+  ok(room.blitz.round === 10 && end.length === 1, 'blitz room: 10 ronde selesai');
+  var fin = p.a.log.filter(function (x) { return x.ev === 'state' && x.data.phase === 'end'; }).pop();
+  ok(fin && fin.data.standings.length === 4 && fin.data.standings[0].rank === 1, 'blitz room: layar akhir dengan peringkat');
+  ok(room.humans.length === 0 && room.finished, 'blitz room: kursi dikosongkan setelah selesai');
+})();
+
 // ---------------------------------------------------------------
 // 2. Lewat Socket.IO sungguhan (127.0.0.1, port acak)
 // ---------------------------------------------------------------
@@ -536,7 +601,7 @@ async function socketTest() {
     await waitFor(function () { return last(a) && last(a).phase === 'lobby'; });
     ok(last(a).code === ca.code && last(a).listed === true && last(a).need === 2 && last(a).canStart === false, 'socket: lobby memuat kode, public, belum bisa mulai');
     var listed = JSON.parse((await get('/api/rooms')).body).rooms;
-    ok(listed.length === 1 && listed[0].code === ca.code && Object.keys(listed[0]).sort().join() === 'code,count,host,hostChar,need,seconds,speed' && listed[0].speed === 'normal' && listed[0].seconds === 90 &&
+    ok(listed.length === 1 && listed[0].code === ca.code && Object.keys(listed[0]).sort().join() === 'code,count,host,hostChar,mode,need,seconds,speed' && listed[0].mode === 'classic' && listed[0].speed === 'normal' && listed[0].seconds === 90 &&
       Number.isInteger(listed[0].hostChar) && listed[0].hostChar >= 0, 'http: room public tampil, field terbatas (termasuk tokoh tuan rumah)');
     ok((await call(a, 'create', { nickname: 'Ana' })).error === 'joined', 'socket: sudah di room, buat lagi ditolak');
     var bad = await call(b, 'join', { code: 'abc', nickname: 'Budi' });
