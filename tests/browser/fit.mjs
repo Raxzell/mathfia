@@ -45,12 +45,22 @@ async function run(w, h) {
   await A.ev(`(function(){var g=__g24;g.totalRounds=1;var off=0;for(var i=0;i<8;i++){off+=1000000;g.clock=function(){return Date.now()+off};g.tick()}})()`); await sleep(800);
   await m('final');
   rec.shown = await A.ev(`!document.getElementById('final').classList.contains('hidden')`);
+  // Blitz: layar Main solo, ronde berjalan (kalkulator Gabung dengan dua As), hasil ronde, layar akhir
+  await A.ev(`document.getElementById('backMenu').click()`); await sleep(400);
+  await A.ev(`document.getElementById('start').click()`); await sleep(200);
+  await A.ev(`document.querySelector('[data-smode="blitz"]').click()`); await sleep(200); await m('bz-solo');
+  await A.ev(`document.getElementById('soloGo').click()`); await sleep(1500);
+  await A.ev(`(function(){var g=__blitz;g.players.forEach(function(p){p.plan=null});g.cards=[{rank:'A',suit:'S',id:'AS'},{rank:'10',suit:'H',id:'10H'},{rank:'K',suit:'D',id:'KD'},{rank:'A',suit:'C',id:'AC'}];g.emit('change');return true})()`);
+  await sleep(300); await m('bz-play');
+  await A.ev(`(function(){var g=__blitz;g.deadline=Date.now()-1;g.tick();return 1})()`); await sleep(400); await m('bz-result');
+  await A.ev(`(function(){var g=__blitz;g.totalRounds=g.round;g.players[0].score=150;g.players[1].score=90;g.players[3].score=40;g.deadline=Date.now()-1;g.tick();return 1})()`); await sleep(800); await m('bz-final');
+  await A.ev(`document.querySelector('[data-smode]') && localStorage.setItem('g24_smode','classic')`);
   A.close && A.close();
   rows.push([w + 'x' + h, rec]);
 }
 try {
   for (const [w, h] of VPS) await run(w, h);
-  const names = ['menu', 'solo', 'hub', 'code', 'lobby1', 'lobby4', 'observe', 'pick', 'prove-bot', 'prove', 'final'].filter((n) => !ONLY.length || ONLY.includes(n));
+  const names = ['menu', 'solo', 'hub', 'code', 'lobby1', 'lobby4', 'observe', 'pick', 'prove-bot', 'prove', 'final', 'bz-solo', 'bz-play', 'bz-result', 'bz-final'].filter((n) => !ONLY.length || ONLY.includes(n));
   console.log('viewport'.padEnd(10) + names.map((n) => n.padStart(10)).join(''));
   for (const [vp, r] of rows) console.log(vp.padEnd(10) + names.map((n) => String(r[n] === undefined ? '-' : r[n]).padStart(10)).join('') + (r.shown === false ? '   (layar akhir tidak tercapai)' : ''));
   // Tiap layar harus muat tanpa gulir. Hanya daftar room dan lembar yang boleh menggulir (bukan bagian dari halaman).

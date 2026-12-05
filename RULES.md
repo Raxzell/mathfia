@@ -169,6 +169,33 @@ Cards must still be tapped or clicked.
 
 ---
 
+## Building the formula: Combine or Type
+
+There are two ways to enter a formula. Both follow the same rules.
+
+- **Combine** (default): tap a number, a sign, then another number. The two become one new number. Repeat until one number is left. Brackets are never typed, so the order of operations cannot go wrong. An Ace shows two buttons, 1 and 11.
+- **Type**: tap cards, signs and brackets in order, like a normal calculator. Multiplication and division come before addition and subtraction.
+
+Switch with the small button in the formula line. The choice is remembered. In Classic with Combine, Submit only lights up when the result is 24.
+
+---
+
+## Blitz mode
+
+Blitz is a race. There is no switch, no accusation and no Impossible button.
+
+- Everyone gets the same four cards. They always make 24.
+- Each round lasts 30, 45 or 60 seconds (45 by default). Every correct answer cuts a part of the time left: one part in (players + 1). With 2 players that is a third, with 4 a fifth, with 8 a ninth. The time never drops below 10 seconds this way, and under 10 seconds there is no more cut.
+- Others only see that you are correct, never your formula.
+- Points: 100 at the very start, falling to 10 at the end of the round. The first correct answer gets 20% extra.
+- With Combine, a result of 24 is sent at once. With Type, a wrong formula makes you wait 1.5 seconds before the next try.
+- 10, 15 or 20 rounds. The highest score wins. Equal scores share a place. The top 3 stand on the podium.
+- Solo: against 3 bots. Easy, Normal and Hard change how often and how fast the bots solve. Pick 30, 45 or 60 seconds, or your own time from 20 to 180 seconds.
+- Online: the host picks Blitz in the room settings. 2 to 8 players, up to 7 bots (always Normal), 10, 15 or 20 rounds, and a time preset or a custom time from 20 to 180 seconds. A player who leaves is not replaced; their score stays on the board. If fewer than 2 players are left, the game ends.
+- A 5-step Blitz tutorial is in How to play.
+
+---
+
 ## Pause (solo only)
 
 In solo mode the game pauses while the settings sheet or another sheet is open, and while the browser tab is hidden. All timers and the bots stop. The cards and the calculator are covered while paused, so pausing does not give you extra thinking time. Online games cannot be paused, because the other players keep playing.

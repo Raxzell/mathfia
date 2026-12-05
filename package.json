@@ -1,6 +1,6 @@
 {
   "name": "mathfia",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Mathfia: make 24, trust no one. Browser card game with bluffing, solo and online.",
   "scripts": {

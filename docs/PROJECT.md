@@ -22,6 +22,9 @@ A local `promo/` folder (screenshots, character SVGs, a brief for an AI agent, p
 - The accused has 30 seconds to build a valid formula that equals 24. Success: the accuser is penalised. Failure (wrong value, timeout, or no formula): the accused is penalised.
 - 13 rounds per deck of 52 cards (1 to 3 decks online). Fewest penalty points wins.
 - Modes: solo against three bots (3 levels), or online with 2 to 4 seats (humans and bots mixed).
+- Second mode, **Blitz** (since 0.4.0, solo only): a race on the same four cards, points for speed, highest score wins. Engine in `js/blitz.js`, same no-DOM pattern as `js/game.js`, so the server can load it later.
+- Formulas can be built by **Combine** (`js/combine.js`: merge two numbers into one; the result is a normal token list, so the parser and server do not change) or by typing.
+- Version number: `js/version.js`, checked against `package.json` by the engine tests. History in `CHANGELOG.md`.
 - Languages: Indonesian and English.
 
 Target players: friends who like quick, noisy, social games, mostly on phones. Audience is Indonesian first.
@@ -111,6 +114,8 @@ CI (GitHub Actions) runs the first two plus `npm audit --omit=dev` on every pull
 | Cleanup 7 to 15 | Clearer feedback errors, polling only on the online screen, `/dev` off by default, Node engines, browser tests in the repo, `.gitattributes`, updated rules, security headers and CSP, health check, CI, Render Blueprint, Dependabot, English grammar fix ("You take" and "Bot A takes") |
 | Beta | Public beta on Render. Beta label, separate effects and music settings with mute and volume |
 | Polish after deploy | `RULES.md` in English with `RULES.id.md`, speech bubbles in the menu scene wrap on phones, "You accuse" grammar, two-mood background music, `docs/PLAN_NEXT.md` |
+| 0.3 | Impossible button, solo pause, louder sound, "= 1 or 11" on the Ace, site icon, menu title "Make 24, Trust No One" |
+| 0.4 | Blitz mode (solo against bots), Combine calculator for both modes, Classic mode picker on the solo screen, version number in settings, `CHANGELOG.md` |
 
 ## 6. Known limits
 

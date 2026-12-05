@@ -1180,3 +1180,214 @@ html { scrollbar-color: #2d3566 #0a0d1f; }
 /* Solo dijeda: kartu dan kalkulator ditutup (tempatnya tetap, supaya tidak ada yang bergeser), jadi tidak bisa menjeda untuk berpikir. */
 body.paused #cards, body.paused #me .sub, body.paused #deckInfo { visibility: hidden; }
 body.paused #phaseLabel { color: var(--lamp); }
+
+/* ---------- versi di lembar Pengaturan ---------- */
+.opts-ver { margin: 14px 0 0; text-align: center; font: .75rem var(--fT); color: var(--mute); letter-spacing: .04em; }
+
+/* ---------- Main solo: pilih mode Classic atau Blitz ---------- */
+.mode-tabs { display: grid; grid-template-columns: 1fr 1fr; border: 3px solid var(--edge); border-radius: 16px; overflow: hidden; background: var(--panel); box-shadow: 0 4px 0 var(--edge); }
+.mode-tab { border: 0; background: transparent; padding: 10px 12px; font: 1.15rem var(--fD); letter-spacing: .03em; color: var(--mute); }
+.mode-tab + .mode-tab { border-left: 3px solid var(--edge); }
+.mode-tab[aria-checked="true"] { background: var(--lamp); color: var(--paperInk); }
+.mode-desc { margin: 8px 2px 0; font: .85rem/1.35 var(--fT); color: var(--mute); }
+.bz-len { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.bz-len .box-label { margin: 0; }
+.bz-len .on-chips { margin: 0; }
+
+/* ---------- Blitz di layar game ---------- */
+#game.blitz .bots { display: none; }
+.bz-strip { display: flex; gap: 8px; margin-top: 12px; }
+.bz-chip { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel); border: 3px solid var(--edge);
+  border-radius: 14px; box-shadow: 0 3px 0 var(--edge); transition: border-color .2s; }
+.bz-chip .ava svg { width: 28px; height: 28px; }
+.bz-chip .bz-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: .85rem var(--fD); color: var(--mute); }
+.bz-chip .bz-sc { margin-left: auto; font: 1.25rem/1 var(--fD); }
+.bz-chip .bz-tick { flex: none; color: var(--lamp); display: grid; }
+.bz-chip .bz-tick svg { width: 18px; height: 18px; }
+.bz-chip.ok { border-color: var(--lamp); }
+.bz-chip.me { background: var(--panel2); }
+.bz-done { text-align: right; }
+.bz-done b { display: block; font: 1.35rem/1.1 var(--fD); color: var(--lamp); }
+.bz-done small { font: .8rem var(--fT); color: var(--mute); }
+@media (max-width: 520px) {
+  .bz-strip { gap: 5px; }
+  .bz-chip { padding: 4px 6px; gap: 4px; }
+  .bz-chip .bz-nm { display: none; }
+  .bz-chip .ava svg { width: 24px; height: 24px; }
+  .bz-chip .bz-sc { font-size: 1.05rem; }
+  .bz-chip .bz-tick svg { width: 15px; height: 15px; }
+}
+
+/* ---------- cara hitung Gabung ---------- */
+.calc-mode { flex: none; margin-left: auto; border: 2px solid var(--edge); border-radius: 999px; padding: 4px 10px; background: var(--panel2); color: var(--mute);
+  font: .75rem/1.1 var(--fT); letter-spacing: 0; box-shadow: 0 2px 0 var(--edge); }
+.expr .res + .calc-mode, .expr > span + .calc-mode { margin-left: 10px; }
+.expr .res.no { white-space: normal; font-size: .9rem; font-family: var(--fT); line-height: 1.25; }
+.cb-line { font-size: 1.6rem; }
+.key.tile { position: relative; padding: 2px; min-width: 0; }
+.key.tile small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; padding: 0 2px; }
+.key.tile.mix { background: #0b0f26; color: var(--ink); }
+.key.sel, .key.c.sel, .key.tile.mix.sel { background: var(--lamp); color: var(--paperInk); }
+.key.op.sel { background: var(--lamp); color: var(--paperInk); }
+.key.ace { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto; align-items: stretch; gap: 2px; padding: 3px; }
+.key.ace button { border: 0; border-radius: 9px; background: transparent; color: inherit; font: 1.25rem/1 var(--fD); padding: 0; }
+.key.ace button.on { background: rgba(4, 5, 12, .12); }
+.key.ace.sel button.on { background: var(--paper); color: var(--paperInk); }
+.key.ace small { grid-column: 1 / -1; text-align: center; }
+.act.n3 .pri { margin-left: auto; }
+@media (max-width: 680px) {
+  .act.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cb-line { font-size: 1.3rem; }
+  .calc-mode { padding: 3px 8px; font-size: .7rem; }
+}
+
+/* ---------- Blitz: hasil ronde dan akhir ---------- */
+.bz-rows { display: grid; gap: 6px; margin-top: 10px; text-align: left; }
+.bz-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; background: var(--panel); border: 2px solid var(--edge); }
+.bz-row.me { border-color: var(--lamp); }
+.bz-row .bz-pos { width: 1.2em; font: 1.1rem var(--fD); color: var(--mute); }
+.bz-row .ava svg { width: 30px; height: 30px; }
+.bz-row b { font: 1.05rem var(--fD); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bz-row small { font: .78rem var(--fT); color: var(--mute); }
+.bz-row .bz-pts { margin-left: auto; font: 1.3rem var(--fD); color: var(--lamp); }
+.champ-rk { font: .8rem var(--fT); color: var(--mute); }
+.champ.rk1 { margin-bottom: 22px; }
+.champ.rk2 .ava, .champ.rk3 .ava { width: 92px; height: 92px; }
+.champ.rk2 .ava svg, .champ.rk3 .ava svg { width: 72px; height: 72px; }
+.champ.rk2 .ava { background: #cfd6ea; }
+.champ.rk3 .ava { background: #e0a06a; }
+.board tr.me td .who { text-decoration: underline; text-decoration-color: var(--lamp); text-underline-offset: 4px; }
+@media (max-height: 740px) {
+  .champ.rk1 { margin-bottom: 12px; }
+  .champ.rk2 .ava, .champ.rk3 .ava { width: 66px; height: 66px; }
+  .champ.rk2 .ava svg, .champ.rk3 .ava svg { width: 52px; height: 52px; }
+  .mode-tab { padding: 7px 10px; font-size: 1.02rem; }
+  .mode-desc { margin-top: 5px; font-size: .8rem; }
+  .bz-len { margin-top: 8px; }
+}
+
+/* Gabung di HP: ubin satu baris (4), tanda satu baris (4, lebih pendek). Petunjuk boleh dua baris. */
+.cb-line .ph { white-space: normal; line-height: 1.25; }
+@media (max-width: 680px) {
+  .cb-keys { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .cb-keys .key.op { min-height: 38px; }
+  .cb-line { min-height: 44px; }
+}
+/* Layar sangat pendek: Main solo membuang teks penjelas supaya muat. */
+@media (max-height: 640px) {
+  .mode-desc { display: none; }
+  .bz-len { margin-top: 6px; }
+  .bz-len .box-label { display: none; }
+  .mode-tab { padding: 5px 8px; font-size: .95rem; }
+  .bz-len .on-chip { padding: 4px 10px; font-size: .85rem; }
+}
+/* Blitz di layar pendek: baris "Kamu" disembunyikan saat kalkulator terbuka (skormu sudah ada di papan skor). */
+.champ-rk { line-height: 1; }
+.champ.rk1 { margin-bottom: 14px; }
+@media (max-height: 700px) {
+  #me.bz-on .me-row { display: none; }
+  #me.bz-on .sub { margin-top: 0; padding-top: 0; border-top: 0; }
+  .bz-strip { margin-top: 8px; }
+  #game.blitz .cb-keys .key { min-height: 42px; }
+  #game.blitz .cb-keys .key.op { min-height: 34px; }
+}
+@media (max-height: 600px) {
+  .solo-box .box-label { margin: 6px 0 4px; }
+  .solo-box .level { padding: 5px 10px; }
+  .solo-box .levels { gap: 6px; }
+}
+@media (max-height: 600px) {
+  .cb-line { min-height: 34px; padding: 4px 10px; margin-top: 4px; font-size: 1.15rem; }
+  .cb-line .ph { font-size: .74rem; }
+  .cb-keys { gap: 5px; margin-top: 6px; }
+  .cb-keys .key.op { min-height: 30px; }
+}
+/* Gabung di layar lebar: ubin dan tanda mengisi satu baris penuh. */
+@media (min-width: 681px) { .cb-keys { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+/* HP sempit: empat tombol aksi tidak memotong kata di tengah. */
+@media (max-width: 400px) {
+  .act .btn { overflow-wrap: normal; word-break: normal; font-size: .72rem; letter-spacing: 0; padding-left: 1px; padding-right: 1px; }
+}
+
+/* Blitz di Main solo: dua baris pilihan (panjang game, waktu per ronde). */
+.bz-len { flex-direction: column; align-items: stretch; gap: 8px; }
+.bz-opt { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bz-opt .box-label { margin: 0; min-width: 7.5em; }
+@media (max-height: 740px) { .bz-len { gap: 5px; } }
+@media (max-height: 640px) {
+  .bz-len .bz-opt .box-label { display: block; min-width: 0; font-size: .78rem; }
+  .bz-opt { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .bz-opt .on-chips { flex-wrap: nowrap; gap: 6px; }
+  .bz-opt .on-chip { padding: 3px 9px; font-size: .8rem; }
+}
+/* Blitz: tiga tingkat dalam satu baris, tanpa teks penjelas (layar Main solo tetap muat). */
+.solo-box.bz .levels { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.solo-box.bz .level { flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; text-align: center; }
+.solo-box.bz .lv-txt { flex: none; align-items: center; }
+.solo-box.bz .lv-txt small { display: none; }
+.solo-box.bz .lv-txt b { font-size: 1.05rem; }
+.solo-box.bz .lv-dots i { width: 8px; height: 14px; }
+@media (max-height: 640px) {
+  .solo-box.bz .level { padding: 4px 2px; gap: 2px; }
+  .solo-box.bz .lv-txt b { font-size: .95rem; }
+  .solo-box.bz .lv-dots i { width: 7px; height: 10px; }
+  .solo-box.bz .levels { gap: 6px; }
+}
+
+/* ---------- Blitz online ---------- */
+/* Lobby 5 sampai 8 kursi: foto lebih kecil, dua baris. */
+.case-board.many .photo { width: 76px; padding: 5px 5px 6px; }
+.case-board.many .photo .ava { height: 44px; }
+.case-board.many .photo .ava svg { width: 40px; height: 40px; }
+.case-board.many .photo .name { font-size: .82rem; }
+.case-board.many .photo .tag-line { font-size: .55rem; letter-spacing: .04em; }
+.case-board.many .photo .pin { width: 12px; height: 12px; margin-left: -6px; top: -7px; }
+.case-board.many .case-note { font-size: .95rem; padding: 4px 10px; }
+@media (max-width: 420px) {
+  .case-board.many .photo { width: 60px; padding: 4px 4px 5px; }
+  .case-board.many .photo .ava { height: 36px; }
+  .case-board.many .photo .ava svg { width: 32px; height: 32px; }
+  .case-board.many .photo .name { font-size: .7rem; }
+  .case-board.many .photo .tag-line { display: none; }
+  .case-board.many .photo .chg { font-size: .6rem; padding: 1px 5px; right: -8px; }
+}
+/* Papan skor 5 sampai 8 pemain: dua baris empat. */
+.bz-strip.many { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.bz-strip.many .bz-chip { padding: 4px 6px; }
+.bz-strip.many .bz-chip .ava svg { width: 24px; height: 24px; }
+.bz-strip.many .bz-chip .bz-nm { display: none; }
+.bz-strip.many .bz-chip .bz-sc { font-size: 1.05rem; }
+.bz-chip.gone { opacity: .45; }
+/* Daftar room: tanda Blitz */
+.bz-tag { display: inline-block; padding: 0 7px; border-radius: 999px; background: var(--lamp); color: var(--paperInk); font: .72rem/1.5 var(--fD); letter-spacing: .03em; }
+/* Pengaturan room Blitz: angka kursi dan bot dalam kotak kecil */
+.rs-cards.nums { grid-template-columns: repeat(auto-fit, minmax(52px, 1fr)); }
+.rs-cards.nums .rs-card { min-height: 52px; }
+@media (max-width: 680px) { .rs-cards.nums { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ---------- Main solo: waktu sendiri ---------- */
+.on-chip.step { min-width: 34px; padding-left: 0; padding-right: 0; text-align: center; font-size: 1.05rem; }
+.on-chip.step:disabled { opacity: .4; }
+.on-chip svg { width: 16px; height: 16px; vertical-align: -3px; }
+.bz-tval { align-self: center; min-width: 4.2em; text-align: center; font: 1rem var(--fD); }
+.link-btn.inline { display: inline; padding: 0; margin: 0 0 0 4px; font-size: inherit; }
+
+/* ---------- tutorial Blitz ---------- */
+.tut-start.alt { margin-top: 8px; background: var(--panel2); color: var(--ink); }
+.tut-start.alt .prof-txt small { color: var(--mute); opacity: 1; }
+.tut-start.alt .prof-edit { background: var(--lamp); color: var(--paperInk); }
+.tut-start.alt .ava { color: var(--lamp); }
+.tut-start.alt .ava svg { width: 30px; height: 30px; }
+.tut-cb { gap: 8px; }
+.tut-tile { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 54px; min-height: 48px; font-size: 1.3rem; pointer-events: none; }
+.tut-tile small { font-size: .6rem; }
+.tut-op { font: 1.3rem var(--fD); color: var(--lamp); }
+.tut-bz-rows { width: 100%; max-width: 300px; margin-top: 0; }
+.tut-bz-rows .bz-row { padding: 4px 10px; }
+.tut-first { margin-left: 6px; }
+.tut-pod { align-items: flex-end; gap: 10px; }
+.tut-pod .champ .ava { width: 70px; height: 70px; }
+.tut-pod .champ .ava svg { width: 54px; height: 54px; }
+.tut-pod .champ.rk1 .ava { width: 86px; height: 86px; }
+.tut-pod .champ.rk1 .ava svg { width: 68px; height: 68px; }
+.tut-clock.warn { background: var(--red); color: #fff; }

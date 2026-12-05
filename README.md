@@ -1,4 +1,4 @@
-﻿# Mathfia
+# Mathfia
 
 > **Make 24. Trust no one.**
 
@@ -42,16 +42,18 @@ That makes the server reachable by every device on the network, so only do it on
 - 13 rounds per deck. Four cards per round.
 - A switch ("I can answer" / "Not yet") that can be flipped on and off, which is what makes bluffing possible.
 - Accusation and proof phases, with a built-in 24 solver to know whether a hand is solvable.
-- Safe formula calculator (no `eval`), with exact fractions.
+- Safe formula calculator (no `eval`), with exact fractions. Two ways to build a formula: **Combine** (tap a number, a sign, then another number; the two become one new number, so brackets are never typed) and **Type** (cards, signs and brackets in order). The choice is remembered.
+- An **Impossible** button for hands that cannot make 24 (Classic).
 - Indonesian and English.
 
 **Solo**
+- Two modes: **Classic** (bluff, accuse, prove) and **Blitz** (race: everyone solves the same four cards, faster correct answers score more, highest score wins; 10, 15 or 20 rounds). Blitz works solo against bots and online with 2 to 8 players.
 - Three bots with different personalities (honest, bluffer, wobbly).
 - Three levels: Easy (120 s to look, slower and less accurate bots), Normal (90 s), Hard (45 s, faster and sneakier bots).
 
 **Online**
 - Create a room, find an open room, or join with a 5-character code or an invite link (`/r/CODE`).
-- 2 to 4 seats. The host chooses look time, decks, seats, bots, what happens when a player leaves, and whether the room is listed.
+- Classic or Blitz, chosen by the host. Classic: 2 to 4 seats; Blitz: 2 to 8 seats and up to 7 bots. The host chooses look time, decks, seats, bots, what happens when a player leaves, and whether the room is listed.
 - Reconnect: a refreshed or dropped player keeps the seat for 45 seconds.
 - Four emotes with a 3-second cooldown.
 - The server is authoritative. Clients only send actions, and never receive the deck, the bots' plans, or the solution before the result.
@@ -89,13 +91,16 @@ That makes the server reachable by every device on the network, so only do it on
 |-- index.html               Page skeleton (all screens and sheets)
 |-- style.css                All styles
 |-- js/
+|   |-- version.js           Version number (must match package.json; a test checks it)
 |   |-- fraction.js          Exact fractions
 |   |-- cards.js             Card values and symbols (shared by client and server)
 |   |-- deck.js              52-card deck and shuffle (engine only)
 |   |-- solver.js            24 solver
 |   |-- parser.js            Formula parser (token list in, value out)
+|   |-- combine.js           "Combine" calculator: merge two numbers into one, output is a normal token list
 |   |-- bot.js               Bot brains: personalities, levels, target choice
 |   |-- game.js              Game engine: phases, timers, penalties, standings
+|   |-- blitz.js             Blitz engine: same hand for everyone, points for speed
 |   |-- i18n.js              Indonesian / English text
 |   |-- sound.js             Sound effects
 |   |-- net.js               Session layer: Session.solo() or Session.online()
@@ -119,6 +124,7 @@ That makes the server reachable by every device on the network, so only do it on
 |-- .github/                 CI workflow, Dependabot, pull request template
 |-- RULES.md                 Rules (English). Indonesian: RULES.id.md
 |-- docs/PLAN_NEXT.md        Planned features
+|-- CHANGELOG.md             What changed in each version
 `-- archive/                 Old files kept for history, not used by the game
     |-- ONLINE_PLAN.md       Original design decisions for online play (Indonesian)
     `-- game24-ui-swiss.html First design reference
@@ -127,7 +133,7 @@ That makes the server reachable by every device on the network, so only do it on
 Script order in `index.html` matters, because each file uses the ones before it:
 
 ```
-fraction, cards, deck, solver, parser, bot, game, i18n, sound, net, ui
+version, fraction, cards, deck, solver, parser, combine, bot, game, blitz, i18n, sound, net, ui
 ```
 
 ---
@@ -222,7 +228,7 @@ Client to server (all use acknowledgements):
 | `resume` | `{ code, token }` |
 | `leave` | none (leave now, no grace period) |
 | `char` | character number 0 to 8 (lobby only) |
-| `settings` | host only, lobby only: `speed`, `decks`, `seats`, `bots`, `leaveMode`, `listed` |
+| `settings` | host only, lobby only: `mode` (`classic` or `blitz`), `speed`, `seconds` (20 to 180), `decks` (Classic), `rounds` (Blitz: 10, 15, 20), `seats` (Classic 2 to 4, Blitz 2 to 8), `bots`, `leaveMode` (Classic), `listed`. Changing `mode` resets the time to that mode's default and trims seats and bots to fit. |
 | `start` | host only |
 | `toggle` | `true` or `false`, or `'answer'`, `'impossible'`, `'off'`. Impossible lights the lamp like answer; other players never see which one. |
 | `pick` | player id to accuse |
@@ -230,7 +236,9 @@ Client to server (all use acknowledgements):
 | `impossible` | accused only, proof phase: say the hand cannot make 24 instead of sending a formula |
 | `emote` | emote number 0 to 3 |
 
-Server to client: `state` (a snapshot), `event` (small notices such as `emote`, `toggle`, `round`), `fail`.
+Server to client: `state` (a snapshot), `event` (small notices such as `emote`, `toggle`, `round`; in Blitz also `solve` with who and how many points, never the formula, and `cut` when the clock is shortened), `fail`.
+
+In Blitz rooms (`settings.mode = 'blitz'`) only `submit` and `emote` are game actions. `submit` answers `{ ok, is24, value, wait }`; `wait` (ms) means the formula was not 24 and the player must wait before the next try.
 
 ### Limits
 
@@ -287,7 +295,11 @@ After changing server code, restart the server. A server started before the feed
 | `g24_mute` | localStorage | `1` when sound effects are off |
 | `g24_sfxvol` | localStorage | Sound effect volume, 0 to 100 (default 100) |
 | `g24_musicmute` | localStorage | `1` when music is off |
-| `g24_musicvol` | localStorage | Music volume, 0 to 100 (default 60). There is no music track yet; the settings are ready for it (`Sound.musicGain()`). |
+| `g24_musicvol` | localStorage | Music volume, 0 to 100 (default 60) |
+| `g24_smode` | localStorage | Solo mode: `classic` or `blitz` |
+| `g24_bzrounds` | localStorage | Blitz game length: 10, 15 or 20 |
+| `g24_bztime` | localStorage | Blitz seconds per round: 20 to 180 (presets 30, 45, 60) |
+| `g24_calc` | localStorage | Calculator: `combine` (default) or `expr` (type the formula) |
 | `g24_level` | localStorage | `easy`, `normal` or `hard` (solo) |
 | `g24_speed` | localStorage | Old look-time setting, migrated to `g24_level` |
 | `g24_nick` | localStorage | Player name |
@@ -313,8 +325,8 @@ The browser tests need Chrome or Edge installed (set `CHROME_PATH` if it is not 
 
 | Suite | Checks |
 |---|---|
-| Browser | Room flow and settings, characters, solo levels, tutorial, online hub, feedback form, screen fit, CSP and XSS |
-| Engine | Deck, parser (including hostile input), solver, accusation rules, 2 to 4 seats, 1 to 3 decks, bot replacement, snapshot whitelist, bot levels |
+| Browser | Room flow and settings, characters, solo levels, tutorial, online hub, feedback form, Impossible button, pause, Blitz and the Combine calculator, screen fit, CSP and XSS |
+| Engine | Deck, parser (including hostile input), solver, accusation rules, 2 to 4 seats, 1 to 3 decks, bot replacement, snapshot whitelist, bot levels, Impossible, pause, Combine, Blitz scoring and bots, version number |
 | Server | Rooms and settings, host rules, reconnect and leave, characters, emotes, rate limits, player address behind a proxy, static file whitelist, room list, feedback validation and storage, real Socket.IO round trips |
 
 Test names are written in Indonesian. Both suites print `N lulus, M gagal` (N passed, M failed) and exit with an error code on any failure.
@@ -359,7 +371,10 @@ Notes:
 - [x] Character selection, space theme, menu scene, case-board lobby
 - [x] Feedback form with Discord webhook
 - [x] Deploy preparation (CI, Render Blueprint, security headers, health check)
-- [ ] First public deploy
+- [x] First public deploy (beta)
+- [x] Impossible button, solo pause, background music
+- [x] Blitz mode (solo) and the Combine calculator
+- [x] Blitz online (2 to 8 players) and the Blitz tutorial
 - [ ] New logo
 - [ ] Optional: start the countdown only after someone flips their switch
 - [ ] Accounts, ranked play, leaderboard (see `docs/PLAN_NEXT.md`)

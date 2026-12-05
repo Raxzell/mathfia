@@ -3,6 +3,7 @@
   'use strict';
   var I = G.I18n, T = I.t, S = G.Sound, Cards = G.Cards, Parser = G.Parser;
   var soloNet = G.Session.solo();
+  var blitzNet = G.Session.blitz(); // mode Blitz (adu cepat) melawan bot
   var net = soloNet;      // sesi yang sedang dipakai
   var game = net.view;    // data layar dari sesi itu
   var $ = function (id) { return document.getElementById(id); };
@@ -42,6 +43,7 @@
     menu: icon('<path d="M4 7h16M4 12h16M4 17h16"/>'),
     bulb: icon('<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>'),
     noentry: icon('<circle cx="12" cy="12" r="9"/><path d="M5.6 18.4L18.4 5.6"/>'),
+    check: icon('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
     smile: icon('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5q3.5 3 7 0"/><path d="M9 9.5v.5M15 9.5v.5"/>'),
     share: icon('<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1"/>'),
     copy: icon('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
@@ -234,9 +236,11 @@
     document.querySelectorAll('.howtoHtml').forEach(function (el) { el.innerHTML = T('howtoHtml'); });
     // Masukan dikirim ke server. Dibuka langsung dari file (tanpa server), tombolnya disembunyikan.
     ['fbMenu', 'fbFinal'].forEach(function (id) { var el = $(id); if (el) el.classList.toggle('hidden', !served); });
+    $('appVer').textContent = T('versionLabel', { v: G.VERSION });
     renderLineup();
     renderProfile();
     renderTutBadge();
+    renderModeTabs();
     renderSpeed();
     renderMenuMsg();
     renderRooms();
@@ -340,6 +344,14 @@
     return u;
   }
   function humanProving() { return game.phase === 'prove' && game.accused === game.you; }
+  /** Mode Blitz: solo (sesi blitzNet) atau online (server mengirim mode 'blitz'). */
+  function isBlitz() { return net === blitzNet || game.mode === 'blitz'; }
+  function blitzPlaying() { return isBlitz() && game.phase === 'play'; }
+  function meP() { return game.players[game.you] || {}; }
+  /** Kalkulator boleh dipakai: kamu yang dituding (Classic), atau ronde Blitz yang belum kamu jawab. */
+  function calcActive() { return humanProving() || (blitzPlaying() && !meP().solved); }
+  /** Jeda setelah kirim rumus yang bukan 24 (Blitz, mode Rumus). */
+  function waiting() { return isBlitz() && Date.now() < (ui.bzWaitUntil || 0); }
 
   function renderCards() {
     if (game.round !== ui.lastRound) {
@@ -350,14 +362,14 @@
       }).join('');
       if (ui.quietDeal) ui.quietDeal = false; else S.deal();
     }
-    var u = usedCards(), proving = humanProving();
+    var u = usedCards(), proving = calcActive() && ui.calcMode === 'expr';
     game.cards.forEach(function (c, i) {
       var el = $('card' + i);
       if (!el) return;
       el.classList.toggle('used', proving && !!u[i]);
       el.classList.toggle('tap', proving && !u[i] && c.rank !== 'A');
     });
-    $('deckInfo').textContent = T('deckLeft', { k: game.deckLeft });
+    $('deckInfo').textContent = isBlitz() ? '' : T('deckLeft', { k: game.deckLeft });
   }
 
   // ---------- panel kamu ----------
@@ -367,7 +379,14 @@
     return t.t;
   }
 
-  function renderCalc() {
+  // Tombol kecil di kolom rumus untuk pindah cara hitung: Gabung (ketuk dua angka) atau Rumus (ketik dengan kurung).
+  function calcModeBtn() {
+    return '<button class="calc-mode" id="calcMode">' + T(ui.calcMode === 'combine' ? 'calcToExpr' : 'calcToCombine') + '</button>';
+  }
+  /** Kalkulator: Gabung atau Rumus, sesuai pilihan pemain. withImp = tombol Mustahil (hanya Classic). */
+  function renderCalcAny(withImp) { return ui.calcMode === 'combine' ? renderCombine(withImp) : renderCalc(withImp); }
+
+  function renderCalc(withImp) {
     var u = usedCards(), full = Object.keys(u).length === 4;
     var pv = Parser.evaluate(ui.calc), h = '';
     var res = '';
@@ -377,7 +396,7 @@
     }
     h += '<div class="expr" aria-live="polite">' +
       (ui.calc.length ? '<span>' + ui.calc.map(tokLabel).join(' ') + '</span>' : '<span class="ph">' + T('placeholder') + '</span>') +
-      res + '</div><div class="keys">';
+      res + calcModeBtn() + '</div><div class="keys">';
     game.cards.forEach(function (c, i) {
       var s = Cards.SYMBOL[c.suit], red = Cards.isRed(c) ? ' red' : '', dis = u[i] ? ' disabled' : '';
       if (c.rank === 'A') {
@@ -391,13 +410,108 @@
     [['+', '+'], ['-', '−'], ['*', '×'], ['/', '÷'], ['(', '('], [')', ')']].forEach(function (o) {
       h += '<button class="key op" data-op="' + o[0] + '" aria-label="' + o[1] + '">' + o[1] + '</button>';
     });
-    h += '</div><div class="act">' +
+    h += '</div><div class="act' + (withImp ? '' : ' n3') + '">' +
       '<button class="btn" id="undo">' + T('undo') + '</button>' +
       '<button class="btn" id="clr">' + T('clear') + '</button>' +
-      '<button class="btn imp' + (game.players[game.you].claim === 'impossible' ? ' hot' : '') + '" id="declImp">' + T('declImp') + '</button>' +
-      '<button class="btn pri" id="sub"' + (full && pv.ok ? '' : ' disabled') + '>' + T('submit') + '</button></div>' +
+      (withImp ? '<button class="btn imp' + (game.players[game.you].claim === 'impossible' ? ' hot' : '') + '" id="declImp">' + T('declImp') + '</button>' : '') +
+      '<button class="btn pri" id="sub"' + (full && pv.ok && !waiting() ? '' : ' disabled') + '>' + T('submit') + '</button></div>' +
       '<div class="err">' + (ui.err ? esc(T('err_' + ui.err)) : '') + '</div>';
     return h;
+  }
+
+  // ---------- cara hitung Gabung: ketuk angka, tanda, lalu angka lain ----------
+  var Comb = G.Combine, Fr = G.Frac;
+  var OP_SHOW = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+  ui.calcMode = (store && store.getItem('g24_calc')) === 'expr' ? 'expr' : 'combine';
+  /** Keadaan Gabung untuk kartu yang sedang tampil. Dibuat ulang tiap kartu baru. */
+  function cbState() {
+    var key = game.round + '|' + game.cards.map(function (c) { return c.id || c.rank + c.suit; }).join(',');
+    if (!ui.cb || ui.cbKey !== key) { ui.cb = Comb.init(game.cards); ui.cbKey = key; ui.cbSel = null; ui.cbOp = null; }
+    return ui.cb;
+  }
+  function cbReset() { ui.cb = null; ui.cbSel = null; ui.cbOp = null; }
+
+  function renderCombine(withImp) {
+    var st = cbState(), tiles = st.tiles, sel = ui.cbSel, op = ui.cbOp, done = Comb.done(st), ok24 = Comb.is24(st);
+    var line;
+    if (done) line = ok24 ? '<span class="res ok">= 24</span>' : '<span class="res no">' + esc(T('cbNot24', { v: Fr.toString(tiles[0].v) })) + '</span>';
+    else if (sel === null || !tiles[sel]) line = '<span class="ph">' + T('cbHint') + '</span>';
+    else line = '<span>' + Fr.toString(tiles[sel].v) + (op ? ' ' + OP_SHOW[op] : '') + ' <span class="ph">' + T(op ? 'cbPickB' : 'cbPickOp') + '</span></span>';
+    var h = '<div class="expr cb-line" aria-live="polite">' + line + calcModeBtn() + '</div><div class="keys cb-keys">';
+    tiles.forEach(function (t, i) {
+      var on = sel === i ? ' sel' : '';
+      if (t.leaf) {
+        var c = game.cards[t.card], red = Cards.isRed(c) ? ' red' : '', s = Cards.SYMBOL[c.suit];
+        if (t.ace) {
+          // As: dua tombol kecil, 1 dan 11. Menekan salah satunya juga memilih ubin ini.
+          h += '<div class="key c tile ace' + red + on + '" role="group" aria-label="' + T('aceTip') + '">' +
+            [1, 11].map(function (v) { return '<button data-ct="' + i + '" data-av="' + v + '" class="' + (Fr.isInt(t.v, v) ? 'on' : '') + '" aria-pressed="' + Fr.isInt(t.v, v) + '">' + v + '</button>'; }).join('') +
+            '<small>A' + s + '</small></div>';
+        } else {
+          h += '<button class="key c tile' + red + on + '" data-ct="' + i + '" aria-pressed="' + (sel === i) + '">' + Fr.toString(t.v) + '<small>' + c.rank + s + '</small></button>';
+        }
+      } else {
+        h += '<button class="key tile mix' + on + '" data-ct="' + i + '" aria-pressed="' + (sel === i) + '">' + Fr.toString(t.v) + '<small>' + esc(Parser.toText(t.toks)) + '</small></button>';
+      }
+    });
+    [['+', '+'], ['-', '−'], ['*', '×'], ['/', '÷']].forEach(function (o) {
+      h += '<button class="key op' + (op === o[0] ? ' sel' : '') + '" data-cop="' + o[0] + '" aria-label="' + o[1] + '" aria-pressed="' + (op === o[0]) + '"' + (sel === null || done ? ' disabled' : '') + '>' + o[1] + '</button>';
+    });
+    h += '</div><div class="act' + (withImp ? '' : ' n3') + '">' +
+      '<button class="btn" id="undo"' + (st.hist.length ? '' : ' disabled') + '>' + T('undo') + '</button>' +
+      '<button class="btn" id="clr"' + (st.hist.length || sel !== null ? '' : ' disabled') + '>' + T('clear') + '</button>' +
+      (withImp ? '<button class="btn imp' + (game.players[game.you].claim === 'impossible' ? ' hot' : '') + '" id="declImp">' + T('declImp') + '</button>' : '') +
+      '<button class="btn pri" id="sub"' + (ok24 && !waiting() ? '' : ' disabled') + '>' + T('submit') + '</button></div>' +
+      '<div class="err">' + (ui.err ? esc(T('err_' + ui.err)) : '') + '</div>';
+    return h;
+  }
+
+  /** Ketuk ubin i (av = nilai As yang dipilih). Ubin, tanda, ubin: keduanya digabung jadi satu. */
+  function cbTap(i, av) {
+    var st = cbState();
+    if (!st.tiles[i]) return;
+    if (av) Comb.setAce(st, i, av);
+    if (ui.cbSel !== null && ui.cbOp && ui.cbSel !== i) {
+      var r = Comb.combine(st, ui.cbSel, ui.cbOp, i);
+      if (!r.ok) { ui.err = r.error; S.off(); renderAll(); return; }
+      ui.err = null; S.click();
+      ui.cbOp = null;
+      ui.cbSel = Comb.done(st) ? null : r.index; // hasil gabungan langsung terpilih, supaya bisa lanjut
+      cbAfter();
+      return;
+    }
+    ui.cbSel = (ui.cbSel === i && !av) ? null : i;
+    if (ui.cbSel === null) ui.cbOp = null;
+    ui.err = null; S.click(); renderAll();
+  }
+  function cbOpTap(op) {
+    if (ui.cbSel === null) return;
+    ui.cbOp = ui.cbOp === op ? null : op;
+    ui.err = null; S.click(); renderAll();
+  }
+  /** Setelah gabung: di Blitz, hasil 24 langsung dikirim. Di Classic, tombol Kirim menyala. */
+  function cbAfter() {
+    var st = cbState();
+    if (isBlitz() && Comb.is24(st)) { sendCalc(); return; }
+    if (Comb.done(st) && !Comb.is24(st)) S.off();
+    renderAll();
+  }
+  function cbUndo() { if (Comb.undo(cbState())) { ui.cbSel = null; ui.cbOp = null; ui.err = null; S.click(); } renderAll(); }
+  function cbClear() { cbReset(); ui.err = null; S.click(); renderAll(); }
+
+  /** Kirim jawaban dari cara hitung yang sedang dipakai. */
+  function sendCalc() {
+    var toks = ui.calcMode === 'combine' ? Comb.tokens(cbState()) : ui.calc;
+    if (!toks || waiting()) return;
+    net.submit(toks, function (r) {
+      if (!r.ok) { ui.err = r.error; renderAll(); return; }
+      if (isBlitz() && r.is24 === false) {
+        // Blitz: bukan 24, coba lagi setelah jeda singkat.
+        ui.err = 'wait'; ui.bzWaitUntil = Date.now() + (r.wait || 1500);
+        renderAll();
+        setTimeout(function () { if (ui.err === 'wait') ui.err = null; renderAll(); }, (r.wait || 1500) + 30);
+      }
+    });
   }
 
   function renderMe() {
@@ -428,7 +542,7 @@
       '<button class="claim-btn' + (imp ? ' is-on' : '') + '" id="impBtn" aria-pressed="' + imp + '" title="' + T('impBtnTip') + '"' + (canToggle ? '' : ' disabled') + '>' +
       ICON.noentry + '<span>' + T('impBtn') + '</span></button></div></div>' +
       '<div class="me-hint">' + T(!canToggle ? 'meLocked' : me.on ? 'meImpHint' : 'meHint') + '</div>';
-    if (humanProving()) h += '<div class="sub">' + renderCalc() + '</div>';
+    if (humanProving()) h += '<div class="sub">' + renderCalcAny(true) + '</div>';
     var el = $('me');
     el.innerHTML = h;
     el.className = 'panel' + (me.on ? ' on' : '') + (humanProving() ? ' hot' : '');
@@ -507,8 +621,82 @@
     box.classList.remove('hidden');
   }
 
+  // ---------- Blitz: papan skor, panel kamu, pengumuman, hasil ronde ----------
+  function renderStrip() {
+    var el = $('bzStrip');
+    el.classList.toggle('many', game.players.length > 4); // 5 sampai 8 pemain: dua baris
+    el.innerHTML = game.players.map(function (p) {
+      var me = p.id === game.you;
+      return '<div class="bz-chip' + (p.solved ? ' ok' : '') + (me ? ' me' : '') + (p.out || (p.human && p.connected === false) ? ' gone' : '') + '"' + (p.solved ? ' aria-label="' + esc(T('log_bzSolve', { n: nm(p.id) })) + '"' : '') + '>' +
+        '<span class="ava">' + avatar(p.id) + '</span><span class="bz-nm">' + esc(nm(p.id)) + '</span>' +
+        '<b class="bz-sc">' + p.score + '</b>' + (p.solved ? '<span class="bz-tick">' + ICON.check + '</span>' : '') + '</div>';
+    }).join('');
+  }
+
+  function renderMeBlitz() {
+    var me = meP(), h;
+    var status = me.solved
+      ? '<div class="bz-done"><b>' + T('bzDone', { p: me.gained }) + '</b><small>' + T('bzDoneSub') + '</small></div>' : '';
+    h = '<div class="me-row"><div class="me-id"><div class="ava">' + avatar(game.you) + '</div><div>' +
+      '<div class="name">' + T('you') + '</div>' +
+      '<div class="pen"><b>' + (me.score || 0) + '</b><em>' + T('pts') + '</em></div></div></div>' + status + '</div>';
+    if (calcActive()) h += '<div class="sub">' + renderCalcAny(false) + '</div>';
+    var el = $('me');
+    el.innerHTML = h;
+    el.className = 'panel' + (me.solved ? ' on' : '') + (calcActive() ? ' bz-on' : '');
+  }
+
+  function renderBannerBlitz() {
+    var b = $('banner'), h = '';
+    if (game.phase === 'play' && game.first !== null && game.first !== undefined) {
+      h = '<b>' + (game.first === game.you ? T('bzFirstYou') : T('bzFirst', { n: esc(nm(game.first)) })) + '</b>';
+    }
+    b.className = 'banner info' + (h ? '' : ' hidden');
+    b.innerHTML = h;
+    $('log').classList.toggle('hidden', !!h);
+  }
+
+  function renderResultBlitz() {
+    var box = $('result'), r = game.result;
+    if (game.phase !== 'result' || !r) { box.classList.add('hidden'); box.innerHTML = ''; ui.resultKey = ''; return; }
+    var rkey = 'bz|' + game.round + '|' + I.lang;
+    if (rkey === ui.resultKey && !box.classList.contains('hidden')) return;
+    ui.resultKey = rkey;
+    var mine = r.solvers.filter(function (s) { return s.pid === game.you; })[0];
+    var stamp = mine ? 'st_bzYou' : r.solvers.length ? 'st_bzOther' : 'st_bzNone';
+    var scls = mine ? ' proven' : ' neutral';
+    var rows = r.solvers.map(function (s, i) {
+      return '<div class="bz-row' + (s.pid === game.you ? ' me' : '') + '"><span class="bz-pos">' + (i + 1) + '</span>' +
+        '<span class="ava">' + avatar(s.pid) + '</span><b>' + esc(nm(s.pid)) + '</b>' +
+        '<small>' + (s.ms / 1000).toFixed(1) + ' ' + T('sec') + '</small><span class="bz-pts">+' + s.points + '</span></div>';
+    }).join('');
+    var sol = !mine && r.solution ? '<div class="sol">' + esc(T('solution', { e: Parser.pretty(r.solution.expr) })) + '</div>' : '';
+    var last = game.round >= game.totalRounds;
+    var nextBtn = net.mode === 'solo' ? '<button class="btn" id="next">' + T(last ? 'finish' : 'next') + '</button>' : '';
+    box.innerHTML = '<div class="file bz-file"><div class="stamp' + scls + '">' + T(stamp) + '</div>' +
+      '<p>' + T(r.solvers.length ? 'resBz' : 'resBzNone') + '</p>' +
+      (rows ? '<div class="bz-rows">' + rows + '</div>' : '') + sol +
+      '<div class="row">' + nextBtn + '<small id="autoNext"></small></div></div>';
+    box.classList.remove('hidden');
+  }
+
   // ---------- akhir ----------
+  function renderEndBlitz() {
+    var h = '<tr><th>' + T('player') + '</th><th>' + T('rank') + '</th><th style="text-align:right">' + T('score') + '</th></tr>';
+    game.standings.forEach(function (s, i) {
+      var p = game.players[s.id];
+      h += '<tr class="' + (s.rank === 1 ? 'winner' : '') + (s.id === game.you ? ' me' : '') + '" style="animation-delay:' + (i * 0.12) + 's"><td><span class="who">' + esc(nm(s.id)) + '</span>' +
+        (p && p.persona ? '<small>' + T('persona_' + p.persona) + '</small>' : '') + '</td>' +
+        '<td>' + (s.rank <= 3 ? T('rank_' + s.rank) : s.rank) + '</td><td class="n">' + s.score + '</td></tr>';
+    });
+    $('board').innerHTML = h;
+    renderPodium();
+  }
+
   function renderEnd() {
+    var sub = document.querySelector('#final [data-i18n="endSub"]');
+    if (sub) sub.textContent = T(isBlitz() ? 'endSubBlitz' : 'endSub');
+    if (isBlitz()) { renderEndBlitz(); return; }
     var h = '<tr><th>' + T('player') + '</th><th>' + T('status') + '</th><th style="text-align:right">' + T('pens') + '</th></tr>';
     game.standings.forEach(function (s, i) {
       var p = game.players[s.id];
@@ -523,9 +711,13 @@
   // Pemenang berdiri di atas, konfeti jatuh sekali. Digambar sekali per akhir game.
   var CONFETTI = ['#ffd23f', '#ff4d4d', '#3f6ff0', '#33b85c', '#f28a2e', '#9fe3f5'];
   function renderPodium() {
-    var el = $('podium');
-    var wins = game.standings.filter(function (s) { return s.tag === 'winner'; });
-    var key = wins.map(function (s) { return s.id; }).join(',') + '|' + game.standings.length + '|' + I.lang;
+    var el = $('podium'), bz = isBlitz();
+    // Blitz: tiga teratas (juara 2, 1, 3 dari kiri). Classic: semua yang menang.
+    var wins = bz
+      ? game.standings.filter(function (s) { return s.rank <= 3 && s.score > 0; }).slice(0, 3)
+      : game.standings.filter(function (s) { return s.tag === 'winner'; });
+    if (bz && wins.length >= 2) wins = [wins[1], wins[0]].concat(wins.slice(2));
+    var key = (bz ? 'bz:' : '') + wins.map(function (s) { return s.id; }).join(',') + '|' + game.standings.length + '|' + I.lang;
     if (key === ui.podiumKey) return;
     ui.podiumKey = key;
     if (!wins.length) { el.innerHTML = ''; return; }
@@ -534,7 +726,9 @@
       h += '<i style="left:' + ((i * 37) % 100) + '%;--d:' + ((i % 7) * 0.18).toFixed(2) + 's;--r:' + ((i % 2) ? 1 : -1) * (300 + i * 20) + 'deg;background:' + CONFETTI[i % CONFETTI.length] + '"></i>';
     }
     h += '</div>' + wins.map(function (s) {
-      return '<div class="champ"><div class="ava">' + avatar(s.id) + '</div><b>' + esc(nm(s.id)) + '</b></div>';
+      var rk = bz ? ' rk' + s.rank : '';
+      return '<div class="champ' + rk + '"><div class="ava">' + avatar(s.id) + '</div><b>' + esc(nm(s.id)) + '</b>' +
+        (bz ? '<small class="champ-rk">' + T('rank_' + s.rank) + '</small>' : '') + '</div>';
     }).join('');
     el.innerHTML = h;
   }
@@ -559,19 +753,24 @@
     refreshRoomSheet();
   }
 
-  var BOT_NAMES = ['Bot A', 'Bot B', 'Bot C'];
+  var BOT_NAMES = ['Bot A', 'Bot B', 'Bot C', 'Bot D', 'Bot E', 'Bot F', 'Bot G']; // sama dengan server/room.js
 
   // ---------- lobby: papan kasus ----------
   // Tiap kursi = foto tersangka yang ditempel di papan, disambung benang merah ke catatan "SIAPA?" di tengah.
   // Urutan: manusia (sesuai pid), kursi kosong, lalu bot. Posisi tetap per jumlah kursi (persen dari papan).
+  // 5 sampai 8 kursi (Blitz): dua baris foto yang lebih kecil, catatan di tengah.
   var BOARD_POS = {
     1: [[50, 24]],
     2: [[24, 40], [76, 40]],
     3: [[19, 28], [81, 28], [50, 76]],
-    4: [[20, 28], [80, 28], [23, 75], [77, 75]]
+    4: [[20, 28], [80, 28], [23, 75], [77, 75]],
+    5: [[16, 26], [50, 22], [84, 26], [30, 76], [70, 76]],
+    6: [[16, 26], [50, 22], [84, 26], [16, 76], [50, 80], [84, 76]],
+    7: [[13, 26], [38, 22], [62, 22], [87, 26], [22, 77], [50, 80], [78, 77]],
+    8: [[13, 26], [38, 22], [62, 22], [87, 26], [13, 76], [38, 80], [62, 80], [87, 76]]
   };
-  var BOARD_TILT = [-6, 5, 4, -4];
-  var NOTE_POS = { 1: [50, 72], 2: [50, 74], 3: [50, 44], 4: [50, 52] };
+  var BOARD_TILT = [-6, 5, 4, -4, 3, -5, 6, -3];
+  var NOTE_POS = { 1: [50, 72], 2: [50, 74], 3: [50, 44], 4: [50, 52], 5: [50, 51], 6: [50, 51], 7: [50, 51], 8: [50, 51] };
   ui.pinned = {}; // nama yang sudah pernah ditempel: hanya foto baru yang dianimasikan
   function renderBoard() {
     var pl = game.lobbyPlayers || [], slots = [], i;
@@ -580,9 +779,9 @@
     }
     for (i = pl.length; i < game.need; i++) slots.push({ kind: 'empty' });
     for (i = 0; i < game.bots; i++) slots.push({ kind: 'bot', name: BOT_NAMES[i], char: game.botChars[i] != null ? game.botChars[i] : i });
-    var n = Math.max(1, Math.min(4, slots.length)), pos = BOARD_POS[n], note = NOTE_POS[n];
+    var n = Math.max(1, Math.min(8, slots.length)), pos = BOARD_POS[n], note = NOTE_POS[n];
     var lines = '', photos = '', seen = {};
-    slots.slice(0, 4).forEach(function (s, k) {
+    slots.slice(0, 8).forEach(function (s, k) {
       var p = pos[k], key = s.kind === 'empty' ? '' : s.kind + ':' + s.name;
       var fresh = key && !ui.pinned[key];
       if (key) seen[key] = true;
@@ -604,13 +803,14 @@
     $('lobbyNames').innerHTML =
       '<svg class="strings" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + lines + '</svg>' + photos +
       '<div class="case-note' + (full ? ' ready' : '') + '" style="left:' + note[0] + '%;top:' + note[1] + '%" aria-hidden="true">' + T(full ? 'boardReady' : 'boardWho') + '</div>';
-    $('lobbyNames').className = 'case-board n' + n;
+    $('lobbyNames').className = 'case-board n' + n + (n > 4 ? ' many' : '');
   }
 
   // ---------- pengaturan room: lembar berisi kartu pilihan ----------
   // Tuan rumah mengubah, pemain lain hanya melihat (kartu mati). Perubahan langsung dikirim ke server
   // dan dikembalikan lewat state lobby, jadi semua pemain melihat nilai yang sama.
   var PRESET_SEC = [120, 90, 45];       // sama dengan tingkat solo: Santai, Normal, Cepat
+  var BZ_PRESET_SEC = G.Blitz.TIME_OPTIONS; // Blitz: 30, 45, 60
   var SEC_MIN = 20, SEC_MAX = 180;      // harus sama dengan server/room.js
   ui.customTime = false;
 
@@ -622,11 +822,13 @@
     var st = game.settings, el = $('roomSum');
     if (!el) return;
     if (!st) { el.innerHTML = ''; return; }
+    var bz = st.mode === 'blitz';
     var chips = [
+      bz ? T('modeBlitz') : '',
       st.seconds + ' ' + T('sec'),
       T(st.seats === 2 ? 'rs_1v1' : 'rs_nPlayers', { n: st.seats }),
       st.bots ? botsText(st.bots) : '',
-      T('rs_rounds', { n: st.decks * 13 }),
+      T('rs_rounds', { n: bz ? st.rounds : st.decks * 13 }),
       T(game.listed ? 'kindPublic' : 'kindPrivate')
     ].filter(Boolean);
     el.innerHTML = chips.map(function (c) { return '<span class="rs-chip">' + esc(c) + '</span>'; }).join('');
@@ -637,7 +839,7 @@
     if (!st) return '';
     var isHost = game.host === game.you, dis = isHost ? '' : ' disabled';
     var humans = (game.lobbyPlayers || []).length;
-    var custom = ui.customTime || PRESET_SEC.indexOf(st.seconds) < 0;
+    var custom;
     function card(key, val, big, small, on, off) {
       return '<button class="rs-card" data-set="' + key + '" data-val="' + val + '" role="radio" aria-checked="' + !!on + '"' + (isHost && !off ? '' : ' disabled') + '>' +
         '<b>' + big + '</b><small>' + small + '</small></button>';
@@ -645,32 +847,44 @@
     function group(label, cards, extra) {
       return '<div class="rs-group"><div class="rs-label">' + label + '</div><div class="rs-cards" role="radiogroup" aria-label="' + esc(label) + '">' + cards + '</div>' + (extra || '') + '</div>';
     }
-    var h = '';
-    // Waktu mengamati: tiga pilihan siap pakai + waktu sendiri
-    var t = ['speed_relax', 'speed_normal', 'speed_fast'];
-    var tc = PRESET_SEC.map(function (s, i) { return card('seconds', s, s + '<i>' + T('sec') + '</i>', T(t[i]), !custom && st.seconds === s); }).join('');
+    var h = '', bz = st.mode === 'blitz';
+    // Mode: Classic (bluff dan tuding) atau Blitz (adu cepat). Ganti mode = waktu kembali ke bawaan mode itu.
+    h += group(T('pickMode'), card('mode', 'classic', T('modeClassic'), T('rs_classicDesc'), !bz) + card('mode', 'blitz', T('modeBlitz'), T('rs_blitzDesc'), bz));
+    // Waktu: tiga pilihan siap pakai + waktu sendiri. Classic: waktu mengamati. Blitz: waktu satu ronde.
+    var t = ['speed_relax', 'speed_normal', 'speed_fast'], presets = bz ? BZ_PRESET_SEC : PRESET_SEC;
+    custom = ui.customTime || presets.indexOf(st.seconds) < 0;
+    var tc = presets.map(function (s, i) { return card('seconds', s, s + '<i>' + T('sec') + '</i>', bz ? '' : T(t[i]), !custom && st.seconds === s); }).join('');
     tc += card('customTime', 1, ICON.pencil, T('rs_custom'), custom);
     var step = custom ? '<div class="rs-step"><button class="icon-btn" data-step="-5" aria-label="-5"' + dis + '>&minus;</button>' +
       '<label class="rs-num"><input id="secInput" type="number" inputmode="numeric" min="' + SEC_MIN + '" max="' + SEC_MAX + '" value="' + st.seconds + '"' + dis + ' aria-label="' + T('rs_time') + '"><span>' + T('sec') + '</span></label>' +
       '<button class="icon-btn" data-step="5" aria-label="+5"' + dis + '>+</button></div><div class="rs-hint">' + T('rs_range', { a: SEC_MIN, b: SEC_MAX }) + '</div>' : '';
-    h += group(T('rs_time'), tc, step);
-    // Jumlah pemain (total, manusia + bot). 2 = satu lawan satu.
+    h += group(T(bz ? 'bzTimeLabel' : 'rs_time'), tc, step);
+    // Jumlah pemain (total, manusia + bot). 2 = satu lawan satu. Classic sampai 4, Blitz sampai 8.
     // Kartu yang bikin manusia di lobby tidak muat dimatikan dulu (bot ikut turun kalau kursi dikurangi).
-    var pc = [2, 3, 4].map(function (n) {
+    var maxSeats = bz ? 8 : 4, seatList = [], botList = [], i;
+    for (i = 2; i <= maxSeats; i++) seatList.push(i);
+    for (i = 0; i < maxSeats; i++) botList.push(i);
+    var pc = seatList.map(function (n) {
       var cap = n - Math.min(st.bots, n - 1);
-      return card('seats', n, n, n === 2 ? T('rs_1v1') : T('rs_nPlayers', { n: n }), st.seats === n, cap < humans);
+      return card('seats', n, n, n === 2 ? T('rs_1v1') : bz ? '' : T('rs_nPlayers', { n: n }), st.seats === n, cap < humans);
     }).join('');
-    h += group(T('rs_players'), pc);
-    var bc = [0, 1, 2, 3].map(function (b) {
+    h += group(T('rs_players'), pc).replace('class="rs-cards"', 'class="rs-cards' + (bz ? ' nums' : '') + '"');
+    var bc = botList.map(function (b) {
       var seats = Math.max(st.seats, b + 1), cap = seats - b;
-      return card('bots', b, b, b === 0 ? T('rs_noBots') : botsText(b), st.bots === b, cap < humans);
+      return card('bots', b, b, b === 0 ? T('rs_noBots') : bz ? '' : botsText(b), st.bots === b, cap < humans);
     }).join('');
-    h += group(T('setBots'), bc, '<div class="rs-hint">' + T('rs_split', { h: st.seats - st.bots, b: st.bots }) + '</div>');
-    var dc = [1, 2, 3].map(function (d) { return card('decks', d, d * 13, (d === 1 ? T('rs_oneDeck') : T('rs_decks', { n: d })), st.decks === d); }).join('');
-    h += group(T('rs_length'), dc, '<div class="rs-hint">' + T('rs_lengthHint') + '</div>');
-    // "Diganti bot" hanya masuk akal kalau ada bot. Tanpa bot server memaksa "lanjut tanpa dia".
-    h += group(T('setLeave'), card('leaveMode', 'bot', T('leave_bot'), st.bots === 0 ? T('rs_needBot') : '', st.leaveMode === 'bot', st.bots === 0) +
-      card('leaveMode', 'continue', T('leave_continue'), '', st.leaveMode === 'continue'));
+    h += group(T('setBots'), bc, '<div class="rs-hint">' + T('rs_split', { h: st.seats - st.bots, b: st.bots }) + '</div>').replace('class="rs-cards"', 'class="rs-cards' + (bz ? ' nums' : '') + '"');
+    if (bz) {
+      var rc = G.Blitz.ROUND_OPTIONS.map(function (r) { return card('rounds', r, r, T('bzRoundsN', { n: r }), st.rounds === r); }).join('');
+      h += group(T('bzRounds'), rc, '<div class="rs-hint">' + T('rs_bzHint') + '</div>');
+    } else {
+      var dc = [1, 2, 3].map(function (d) { return card('decks', d, d * 13, (d === 1 ? T('rs_oneDeck') : T('rs_decks', { n: d })), st.decks === d); }).join('');
+      h += group(T('rs_length'), dc, '<div class="rs-hint">' + T('rs_lengthHint') + '</div>');
+      // "Diganti bot" hanya masuk akal kalau ada bot. Tanpa bot server memaksa "lanjut tanpa dia".
+      // Blitz tidak punya pilihan ini: yang keluar tidak diganti, skornya tetap di papan.
+      h += group(T('setLeave'), card('leaveMode', 'bot', T('leave_bot'), st.bots === 0 ? T('rs_needBot') : '', st.leaveMode === 'bot', st.bots === 0) +
+        card('leaveMode', 'continue', T('leave_continue'), '', st.leaveMode === 'continue'));
+    }
     h += group(T('setVisible'), card('listed', 'false', T('kindPrivate'), T('rs_privateDesc'), !st.listed) + card('listed', 'true', T('kindPublic'), T('rs_publicDesc'), !!st.listed));
     h += '<p class="fb-err" id="roomSetMsg" role="alert">' + (ui.roomMsg ? T(ui.roomMsg) : '') + '</p>';
     if (!isHost) h += '<p class="rs-hint center">' + T('hostOnly') + '</p>';
@@ -713,7 +927,8 @@
     var st = game.settings, patch = {}, v;
     if (key === 'customTime') { ui.customTime = true; refreshRoomSheet(); return; }
     if (key === 'seconds') ui.customTime = !!keepCustom;
-    if (key === 'leaveMode') v = raw;
+    if (key === 'mode') ui.customTime = false; // waktu kembali ke bawaan mode baru
+    if (key === 'leaveMode' || key === 'mode') v = raw;
     else if (key === 'listed') v = raw === 'true';
     else v = parseInt(raw, 10);
     patch[key] = v;
@@ -732,9 +947,9 @@
     var sec = Math.ceil(rem / 1000);
     var accP = game.players[game.accuser];
     var botPicking = ph === 'pick' && !(accP && accP.human);
-    var timed = ph === 'observe' || ph === 'prove' || (ph === 'pick' && !botPicking);
+    var timed = ph === 'observe' || ph === 'prove' || ph === 'play' || (ph === 'pick' && !botPicking);
     $('bar').firstElementChild.style.width = (timed ? (rem / total) * 100 : 0) + '%';
-    var warn = (ph === 'observe' || ph === 'prove') && sec <= 10;
+    var warn = (ph === 'observe' || ph === 'prove' || ph === 'play') && sec <= 10;
     $('bar').className = 'bar' + (warn ? ' warn' : '');
     $('clock').className = 'clock' + (warn ? ' warn' : '');
     $('sec').textContent = timed ? sec : '—';
@@ -748,7 +963,7 @@
   function syncMood() {
     if (!S.setMood) return;
     var inGame = !$('game').classList.contains('hidden');
-    S.setMood(inGame && (game.phase === 'pick' || game.phase === 'prove') ? 'tense' : 'calm');
+    S.setMood(inGame && (game.phase === 'pick' || game.phase === 'prove' || game.phase === 'play') ? 'tense' : 'calm');
   }
 
   /**
@@ -791,15 +1006,56 @@
   if (!LEVELS[level]) level = 'normal';
   var speed = LEVELS[level];
   function renderSpeed() {
-    var el = $('levels');
+    var el = $('levels'), bz = ui.smode === 'blitz';
     if (el) {
       el.innerHTML = LEVEL_KEYS.map(function (k) {
         return '<button class="level lv-' + k + '" data-level="' + k + '" role="radio" aria-checked="' + (k === level) + '">' +
           '<span class="lv-dots" aria-hidden="true">' + [0, 1, 2].map(function (i) { return '<i' + (i <= LEVEL_KEYS.indexOf(k) ? ' class="on"' : '') + '></i>'; }).join('') + '</span>' +
-          '<span class="lv-txt"><b>' + T('lvl_' + k) + '</b><small>' + T('lvlDesc_' + k) + '</small></span>' +
-          '<span class="lv-time">' + (SPEEDS[LEVELS[k]] / 1000) + '<small>' + T('sec') + '</small></span></button>';
+          '<span class="lv-txt"><b>' + T('lvl_' + k) + '</b><small>' + T((bz ? 'bzLvlDesc_' : 'lvlDesc_') + k) + '</small></span>' +
+          // Blitz: waktu ronde selalu 45 detik, jadi angka waktu tidak ditampilkan.
+          (bz ? '' : '<span class="lv-time">' + (SPEEDS[LEVELS[k]] / 1000) + '<small>' + T('sec') + '</small></span>') + '</button>';
       }).join('');
     }
+  }
+
+  // ---------- mode solo: Classic atau Blitz ----------
+  ui.smode = (store && store.getItem('g24_smode')) === 'blitz' ? 'blitz' : 'classic';
+  ui.bzRounds = (function () { var n = store ? parseInt(store.getItem('g24_bzrounds'), 10) : NaN; return G.Blitz.ROUND_OPTIONS.indexOf(n) >= 0 ? n : 10; })();
+  ui.bzTime = (function () { var n = store ? parseInt(store.getItem('g24_bztime'), 10) : NaN; return n >= G.Blitz.MIN_SEC && n <= G.Blitz.MAX_SEC ? n : 45; })();
+  ui.bzEdit = false;
+  function renderModeTabs() {
+    var tabs = $('modeTabs');
+    if (!tabs) return;
+    tabs.innerHTML = ['classic', 'blitz'].map(function (k) {
+      return '<button class="mode-tab" data-smode="' + k + '" role="radio" aria-checked="' + (ui.smode === k) + '">' + T(k === 'classic' ? 'modeClassic' : 'modeBlitz') + '</button>';
+    }).join('');
+    // Blitz: tautan kecil ke tutorialnya, langsung dari layar Main solo.
+    $('modeDesc').innerHTML = esc(T('modeDesc_' + ui.smode)) + (ui.smode === 'blitz' ? ' <button class="link-btn inline" id="bzHow">' + T('bzHowLink') + '</button>' : '');
+    $('bzLen').classList.toggle('hidden', ui.smode !== 'blitz');
+    $('soloBox').classList.toggle('bz', ui.smode === 'blitz'); // Blitz: tingkat jadi satu baris supaya pilihan waktu muat
+    $('bzRounds').innerHTML = G.Blitz.ROUND_OPTIONS.map(function (n) {
+      return '<button class="on-chip" data-bzr="' + n + '" aria-pressed="' + (ui.bzRounds === n) + '">' + T('bzRoundsN', { n: n }) + '</button>';
+    }).join('');
+    // Waktu: 30 / 45 / 60 atau waktu sendiri. Waktu sendiri diubah lewat tombol - dan + (5 detik, 20 sampai 180),
+    // di baris yang sama supaya layar tidak bertambah tinggi.
+    var custom = G.Blitz.TIME_OPTIONS.indexOf(ui.bzTime) < 0;
+    $('bzTime').innerHTML = ui.bzEdit
+      ? '<button class="on-chip step" data-bzstep="-5" aria-label="-5"' + (ui.bzTime <= G.Blitz.MIN_SEC ? ' disabled' : '') + '>&minus;</button>' +
+        '<span class="bz-tval" aria-live="polite">' + ui.bzTime + ' ' + T('sec') + '</span>' +
+        '<button class="on-chip step" data-bzstep="5" aria-label="+5"' + (ui.bzTime >= G.Blitz.MAX_SEC ? ' disabled' : '') + '>+</button>' +
+        '<button class="on-chip" id="bzTimeOk" aria-pressed="true">' + T('ok') + '</button>'
+      : G.Blitz.TIME_OPTIONS.map(function (n) {
+        return '<button class="on-chip" data-bzt="' + n + '" aria-pressed="' + (ui.bzTime === n) + '">' + n + ' ' + T('sec') + '</button>';
+      }).join('') +
+        '<button class="on-chip" id="bzTimeEdit" aria-pressed="' + custom + '" aria-label="' + T('rs_custom') + '">' + (custom ? ui.bzTime + ' ' + T('sec') : ICON.pencil) + '</button>';
+  }
+  function setSoloMode(k) {
+    if (k !== 'classic' && k !== 'blitz') return;
+    ui.smode = k;
+    if (store) store.setItem('g24_smode', k);
+    renderModeTabs(); renderSpeed();
+    var b = $('modeTabs').querySelector('[data-smode="' + k + '"]');
+    if (b) b.focus();
   }
   function setLevel(k) {
     if (!LEVELS[k]) return;
@@ -852,7 +1108,7 @@
       for (var i = 0; i < need; i++) seats += '<i' + (i < +r.count ? ' class="on"' : '') + '></i>';
       h += '<div class="room-row"><span class="ava room-ava">' + charSvg(hc) + '</span>' +
         '<span class="room-txt"><b class="room-host">' + esc(r.host) + '</b>' +
-        '<small><span class="room-code">' + esc(r.code) + '</span> · ' + (r.seconds ? (+r.seconds) + ' ' + T('sec') + ' · ' : '') +
+        '<small>' + (r.mode === 'blitz' ? '<span class="bz-tag">' + T('modeBlitz') + '</span> ' : '') + '<span class="room-code">' + esc(r.code) + '</span> · ' + (r.seconds ? (+r.seconds) + ' ' + T('sec') + ' · ' : '') +
         '<span class="room-count">' + (+r.count) + '/' + need + '</span> ' + T('roomsPlayers') + '</small></span>' +
         '<span class="room-seats" aria-hidden="true">' + seats + '</span>' +
         '<button class="btn pri" data-room="' + esc(r.code) + '" aria-label="' + esc(T('joinRoom') + ' ' + r.host + ' ' + r.code) + '">' + T('joinRoom') + '</button></div>';
@@ -900,7 +1156,7 @@
   function setSoloOpen(on) {
     ui.soloOpen = on; ui.onlineOpen = false;
     showScreen('menu');
-    if (on) { renderLineup(); renderSpeed(); var b = $('levels').querySelector('[aria-checked="true"]'); if (b) b.focus(); }
+    if (on) { renderModeTabs(); renderLineup(); renderSpeed(); var b = $('levels').querySelector('[aria-checked="true"]'); if (b) b.focus(); }
     else $('start').focus();
   }
   function setOnlineOpen(on, view) {
@@ -993,8 +1249,18 @@
     if (ph === 'lobby') { showScreen('lobby'); renderLobby(); syncCharSheet(); return; }
     if (ui.sheet === 'profile' && net.mode === 'online' && ph !== 'idle') closeSheet(); // game mulai: tokoh tidak bisa diganti lagi
     if (ph === 'end') { showScreen('final'); renderEnd(); }
-    else {
+    else if (isBlitz()) {
       showScreen('game');
+      // Blitz memakai layar game yang sama: kursi diganti papan skor satu baris, kalkulator selalu terbuka.
+      $('game').classList.add('blitz');
+      $('game').classList.toggle('proving', ph === 'play');
+      $('bzStrip').classList.remove('hidden');
+      renderMeta(); renderStrip(); renderCards(); renderMeBlitz(); renderBannerBlitz(); renderResultBlitz(); renderTimer();
+      renderPop();
+    } else {
+      showScreen('game');
+      $('game').classList.remove('blitz');
+      $('bzStrip').classList.add('hidden');
       $('game').classList.toggle('proving', humanProving()); // layar pendek: kalkulator butuh ruang, bagian lain mengecil
       renderMeta(); renderSeats(); renderCards(); renderMe(); renderBanner(); renderResult(); renderTimer();
       renderPop();
@@ -1027,7 +1293,12 @@
   // ---------- kejadian dari sesi ----------
   function onNet(type, d) {
     if (type === 'newgame') { ui.lastMode = net.mode; ui.podiumKey = ''; ui.resultKey = ''; ui.lastRound = -1; ui.prevPen = [0, 0, 0, 0]; ui.seatKey = ''; ui.menuMsg = ''; }
-    if (type === 'round') { ui.calc = []; ui.err = null; ui.log = T('log_start', { r: game.round }); }
+    if (type === 'round') { ui.calc = []; ui.err = null; ui.bzWaitUntil = 0; cbReset(); ui.log = T(isBlitz() ? 'log_bzStart' : 'log_start', { r: game.round }); }
+    if (type === 'solve') {
+      ui.log = T('log_bzSolve', { n: nm(d.pid) });
+      if (d.pid === game.you) S.good(); else S.on();
+    }
+    if (type === 'cut' && d.pid !== game.you) S.alarm();
     if (type === 'toggle') {
       ui.log = T(d.on ? 'log_on' : 'log_off', { n: nm(d.pid) });
       if (d.pid !== game.you) { bubble(d.pid, I.pick(d.on ? 'quip_on' : 'quip_off')); S[d.on ? 'on' : 'off'](); }
@@ -1035,7 +1306,7 @@
     if (type === 'pick') { S.alarm(); if (game.accuser !== game.you) bubble(game.accuser, I.pick('quip_think')); else showMe(); }
     if (type === 'prove' && game.accused === game.you) showMe();
     if (type === 'prove') {
-      ui.calc = []; ui.err = null;
+      ui.calc = []; ui.err = null; cbReset();
       ui.log = T('botAccused', { a: nm(game.accuser), t: nm(game.accused), v: T(game.accuser === game.you ? 'verbAccuse' : 'verbAccuses') });
       bubble(game.accuser, I.pick('quip_accuse'));
       setTimeout(function () { bubble(game.accused, I.pick('quip_accused')); }, 500);
@@ -1045,7 +1316,7 @@
     if (type === 'result') {
       var r = game.result;
       S.stamp();
-      if (r && r.kind !== 'pass' && r.gains.length) setTimeout(S.whoosh, 450);
+      if (r && r.kind !== 'pass' && r.kind !== 'blitz' && r.gains.length) setTimeout(S.whoosh, 450);
       if (r && r.kind === 'proof') {
         bubble(r.accused, I.pick(r.success ? 'quip_ok' : 'quip_fail'));
         var humanLost = r.gains.some(function (g) { return g.pid === game.you; });
@@ -1055,7 +1326,8 @@
     if (type === 'end') {
       clearSession(); // kursi dikosongkan server, token lama tidak berlaku lagi
       var st = game.standings.filter(function (s) { return s.id === game.you; })[0];
-      setTimeout(st && st.tag === 'loser' ? S.lose : S.win, 300);
+      var lost = isBlitz() ? !(st && st.rank <= 3 && st.score > 0) : (st && st.tag === 'loser');
+      setTimeout(lost ? S.lose : S.win, 300);
     }
     if (type === 'connection') {
       if (d.pid !== game.you) ui.log = T(d.connected ? 'log_back' : 'log_offline', { n: nm(d.pid) });
@@ -1114,6 +1386,7 @@
     ui.seatKey = ''; ui.lastRound = -1;
   }
   soloNet.on(onNet);
+  blitzNet.on(onNet);
 
   // ---------- mulai solo / online ----------
   function startSolo() {
@@ -1122,6 +1395,15 @@
     soloNet.start(SPEEDS[speed], level);
     window.scrollTo(0, 0);
   }
+  /** Blitz melawan 3 bot, dengan tingkat dan panjang game dari layar Main solo. */
+  function startBlitz() {
+    useSession(blitzNet);
+    ui.menuMsg = ''; ui.bzWaitUntil = 0; cbReset();
+    blitzNet.start(ui.bzRounds, level, ui.bzTime);
+    window.scrollTo(0, 0);
+  }
+  /** Main lagi atau Mulai ulang dengan mode yang sedang dipakai. */
+  function restartSolo() { if (isBlitz()) startBlitz(); else startSolo(); }
 
   var ONLINE_BTNS = ['create', 'joinCode'];
   function lockOnline(on) {
@@ -1234,6 +1516,8 @@
       h = sheetHead('howto') +
         '<button class="tut-start" id="tutStart"><span class="ava">' + charSvg(curChar()) + '</span><span class="prof-txt"><b>' + T('tutStart') + '</b><small>' + T('tutStartSub') + '</small></span>' +
         '<span class="prof-edit">' + ICON.book + '<span>' + T('tutGo') + '</span></span></button>' +
+        '<button class="tut-start alt" id="tutStartBz"><span class="ava">' + ICON.check + '</span><span class="prof-txt"><b>' + T('tutStartBz') + '</b><small>' + T('tutStartBzSub') + '</small></span>' +
+        '<span class="prof-edit">' + ICON.book + '<span>' + T('tutGo') + '</span></span></button>' +
         '<div class="box-label">' + T('rulesShort') + '</div>' +
         '<div class="howto howto-sheet">' + T('howtoHtml') + '</div>';
     } else if (ui.sheet === 'tutorial') {
@@ -1309,29 +1593,66 @@
     }
     return '<div class="tut-row"><span class="champ"><span class="ava">' + charSvg(me) + '</span></span></div><div class="tut-note">' + T('tut_5_note') + '</div>';
   }
+  // ---------- tutorial Blitz: 5 slide ----------
+  var TUT_BZ_STEPS = 5;
+  function tutTile(v, small, cls) { return '<span class="key tile tut-tile' + (cls || '') + '">' + v + (small ? '<small>' + small + '</small>' : '') + '</span>'; }
+  function tutVisualBz(i) {
+    var me = curChar(), o = soloChars(4, 3);
+    if (i === 0) {
+      return '<div class="tut-cards">' + tutCard('8', 'H') + tutCard('3', 'S') + tutCard('8', 'D') + tutCard('3', 'C') + '</div>' +
+        '<div class="tut-row">' + [o[0], o[1], o[2], me].map(function (k) { return tutChar(k); }).join('') + '</div>' +
+        '<div class="tut-note">' + T('tutb_0_note') + '</div>';
+    }
+    if (i === 1) {
+      // Gabung: 6 x 2 = 12, lalu 12 + 12 = 24
+      return '<div class="tut-row tut-cb">' + tutTile('6', '6♥', ' c red') + '<b class="tut-op">×</b>' + tutTile('2', '2♠', ' c') + '<b class="tut-op">=</b>' + tutTile('12', '6 × 2', ' mix') + '</div>' +
+        '<div class="tut-row tut-cb">' + tutTile('12', '', ' mix') + '<b class="tut-op">+</b>' + tutTile('12', '', ' mix') + '<b class="tut-op">=</b>' + tutTile('24', '', ' sel') + '</div>' +
+        '<div class="tut-note">' + T('tutb_1_note') + '</div>';
+    }
+    if (i === 2) {
+      var rows = [[me, 120, true], [o[1], 74], [o[0], 31]];
+      return '<div class="bz-rows tut-bz-rows">' + rows.map(function (r, k) {
+        return '<div class="bz-row' + (k === 0 ? ' me' : '') + '"><span class="bz-pos">' + (k + 1) + '</span><span class="ava">' + charSvg(r[0]) + '</span>' +
+          (r[2] ? '<span class="tut-plus tut-first">+20%</span>' : '') + '<span class="bz-pts">+' + r[1] + '</span></div>';
+      }).join('') + '</div><div class="tut-note">' + T('tutb_2_note') + '</div>';
+    }
+    if (i === 3) {
+      return '<div class="tut-row"><span class="clock tut-clock"><b>45</b></span><span class="tut-arrow">→</span>' +
+        '<span class="clock tut-clock"><b>36</b></span><span class="tut-arrow">→</span><span class="clock tut-clock warn"><b>10</b></span></div>' +
+        '<div class="tut-note">' + T('tutb_3_note') + '</div>';
+    }
+    return '<div class="tut-row tut-pod"><span class="champ rk2"><span class="ava">' + charSvg(o[1]) + '</span></span>' +
+      '<span class="champ rk1"><span class="ava">' + charSvg(me) + '</span></span><span class="champ rk3"><span class="ava">' + charSvg(o[0]) + '</span></span></div>' +
+      '<div class="tut-note">' + T('tutb_4_note') + '</div>';
+  }
+  function tutCount() { return ui.tutKind === 'blitz' ? TUT_BZ_STEPS : TUT_STEPS; }
+
   function tutorialSlide() {
-    var i = ui.tutStep, last = i === TUT_STEPS - 1;
+    var bz = ui.tutKind === 'blitz', n = tutCount(), pre = bz ? 'tutb_' : 'tut_';
+    var i = ui.tutStep, last = i === n - 1;
     var dots = '';
-    for (var d = 0; d < TUT_STEPS; d++) dots += '<button class="tut-dot' + (d === i ? ' on' : '') + '" data-tut="' + d + '" aria-label="' + T('tutStep', { n: d + 1, t: TUT_STEPS }) + '"' + (d === i ? ' aria-current="step"' : '') + '></button>';
-    return '<div class="tut" aria-live="polite">' +
-      '<div class="tut-vis" aria-hidden="true">' + tutVisual(i) + '</div>' +
-      '<div class="tut-count">' + T('tutStep', { n: i + 1, t: TUT_STEPS }) + '</div>' +
-      '<h4 class="tut-title">' + T('tut_' + i + '_t') + '</h4>' +
-      '<p class="tut-body">' + T('tut_' + i + '_b') + '</p>' +
+    for (var d = 0; d < n; d++) dots += '<button class="tut-dot' + (d === i ? ' on' : '') + '" data-tut="' + d + '" aria-label="' + T('tutStep', { n: d + 1, t: n }) + '"' + (d === i ? ' aria-current="step"' : '') + '></button>';
+    return '<div class="tut' + (bz ? ' tut-bz' : '') + '" aria-live="polite">' +
+      '<div class="tut-vis" aria-hidden="true">' + (bz ? tutVisualBz(i) : tutVisual(i)) + '</div>' +
+      '<div class="tut-count">' + T('tutStep', { n: i + 1, t: n }) + '</div>' +
+      '<h4 class="tut-title">' + T(pre + i + '_t') + '</h4>' +
+      '<p class="tut-body">' + T(pre + i + '_b') + '</p>' +
       '<div class="tut-dots">' + dots + '</div>' +
       '<div class="tut-nav">' +
       '<button class="btn" data-tut="prev"' + (i === 0 ? ' disabled' : '') + '>' + T('back') + '</button>' +
-      (last ? '<button class="btn pri" id="tutPlay">' + T('tutPlay') + '</button>' : '<button class="btn pri" data-tut="next">' + T('tutNext') + '</button>') +
+      (last ? '<button class="btn pri" id="tutPlay">' + T(bz ? 'tutPlayBz' : 'tutPlay') + '</button>' : '<button class="btn pri" data-tut="next">' + T('tutNext') + '</button>') +
       '</div></div>';
   }
   function tutGo(n) {
-    ui.tutStep = Math.max(0, Math.min(TUT_STEPS - 1, n));
+    ui.tutStep = Math.max(0, Math.min(tutCount() - 1, n));
     renderSheet();
     var b = $('tutPlay') || $('sheet').querySelector('[data-tut="next"]');
     if (b) b.focus();
   }
-  function startTutorial() {
+  /** kind: 'classic' (bawaan) atau 'blitz'. */
+  function startTutorial(kind) {
     if (store) store.setItem('g24_seenTut', '1');
+    ui.tutKind = kind === 'blitz' ? 'blitz' : 'classic';
     ui.tutStep = 0;
     ui.sheet = 'tutorial';
     renderSheet();
@@ -1354,7 +1675,7 @@
     balance: ['impossible', 'rounds_ok', 'rounds_long'], wish: ['emotes', 'chat', 'ranked', 'account', 'chars', 'other'],
     sync: ['race', 'reconnect', 'drift', 'none']
   };
-  var APP_VERSION = '0.3.0';
+  var APP_VERSION = G.VERSION; // satu sumber: js/version.js
   var STAR = '<svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
   function fbQ(key, inner, extra) {
     return '<fieldset class="fb-q' + (extra || '') + '"><legend>' + T('fbq_' + key) + '</legend>' + inner + '</fieldset>';
@@ -1404,7 +1725,7 @@
     return {
       mode: online ? 'online' : (ui.lastMode || 'solo'), phase: game.phase, round: game.round || 0, totalRounds: game.totalRounds || 0,
       players: pl.length, bots: bots, room: online ? (net.code || game.code || '') : '',
-      speed: online ? (game.settings ? game.settings.speed : '') : speed,
+      speed: online ? (game.settings ? game.settings.speed : '') : (isBlitz() ? 'blitz' : speed),
       conn: online ? (net.reconnecting ? 'reconnecting' : net.joined ? 'connected' : 'none') : 'none',
       device: coarse || window.innerWidth <= 680 ? 'mobile' : 'desktop',
       vw: window.innerWidth, vh: window.innerHeight, dpr: window.devicePixelRatio || 1,
@@ -1610,9 +1931,13 @@
     var pk = e.target.closest('[data-pick]');
     if (pk) { S.click(); net.pick(+pk.getAttribute('data-pick')); return; }
     var tap = e.target.closest('[data-tap]');
-    if (tap && humanProving()) {
+    if (tap && calcActive()) {
       var ci = +tap.getAttribute('data-tap'), c = game.cards[ci];
-      if (c.rank !== 'A') pushCard(ci, Cards.values(c)[0]);
+      if (ui.calcMode === 'combine') {
+        // Gabung: kartu di meja yang belum digabung sama dengan ubinnya.
+        var ti = cbState().tiles.findIndex(function (t) { return t.leaf && t.card === ci; });
+        if (ti >= 0) cbTap(ti, 0);
+      } else if (c.rank !== 'A') pushCard(ci, Cards.values(c)[0]);
       return;
     }
     var b = e.target.closest('button');
@@ -1639,7 +1964,8 @@
       return;
     }
     if (b.id === 'profSave') { S.click(); saveProfile(); return; }
-    if (b.id === 'tutStart') { S.click(); startTutorial(); return; }
+    if (b.id === 'tutStart') { S.click(); startTutorial('classic'); return; }
+    if (b.id === 'tutStartBz' || b.id === 'bzHow') { S.click(); if (b.id === 'bzHow') openSheet('howto'); startTutorial('blitz'); return; }
     if (b.hasAttribute('data-tut')) {
       S.click();
       var tv = b.getAttribute('data-tut');
@@ -1649,7 +1975,7 @@
     if (b.id === 'tutPlay') {
       // Dari menu: langsung ke layar solo dengan tingkat Mudah. Dari tengah game: cukup tutup.
       S.click(); closeSheet();
-      if (game.phase === 'idle') { setLevel('easy'); setSoloOpen(true); }
+      if (game.phase === 'idle') { setLevel('easy'); setSoloMode(ui.tutKind === 'blitz' ? 'blitz' : 'classic'); setSoloOpen(true); }
       return;
     }
     if (b.id === 'howtoOpts') { S.click(); closeOpts(); openSheet('howto'); return; }
@@ -1666,7 +1992,36 @@
       S.click(); setLevel(b.getAttribute('data-level')); return;
     }
     if (b.id === 'start') { S.click(); setSoloOpen(true); return; }
-    if (b.id === 'soloGo') { S.click(); ui.soloOpen = false; startSolo(); return; }
+    if (b.id === 'soloGo') { S.click(); ui.soloOpen = false; if (ui.smode === 'blitz') startBlitz(); else startSolo(); return; }
+    if (b.hasAttribute('data-smode')) { S.click(); setSoloMode(b.getAttribute('data-smode')); return; }
+    if (b.hasAttribute('data-bzr')) {
+      S.click(); ui.bzRounds = +b.getAttribute('data-bzr');
+      if (store) store.setItem('g24_bzrounds', String(ui.bzRounds));
+      renderModeTabs(); return;
+    }
+    if (b.hasAttribute('data-bzt')) {
+      S.click(); ui.bzTime = +b.getAttribute('data-bzt');
+      if (store) store.setItem('g24_bztime', String(ui.bzTime));
+      renderModeTabs(); return;
+    }
+    if (b.id === 'bzTimeEdit') { S.click(); ui.bzEdit = true; renderModeTabs(); var sp = $('bzTime').querySelector('[data-bzstep="5"]'); if (sp) sp.focus(); return; }
+    if (b.id === 'bzTimeOk') { S.click(); ui.bzEdit = false; renderModeTabs(); var ed = $('bzTimeEdit'); if (ed) ed.focus(); return; }
+    if (b.hasAttribute('data-bzstep')) {
+      S.click();
+      ui.bzTime = Math.max(G.Blitz.MIN_SEC, Math.min(G.Blitz.MAX_SEC, ui.bzTime + parseInt(b.getAttribute('data-bzstep'), 10)));
+      if (store) store.setItem('g24_bztime', String(ui.bzTime));
+      var stepKey = b.getAttribute('data-bzstep');
+      renderModeTabs();
+      var again = $('bzTime').querySelector('[data-bzstep="' + stepKey + '"]:not(:disabled)') || $('bzTimeOk');
+      if (again) again.focus();
+      return;
+    }
+    if (b.id === 'calcMode') {
+      // Pindah cara hitung. Pilihan disimpan, dan yang sudah diketik dimulai dari awal.
+      S.click(); ui.calcMode = ui.calcMode === 'combine' ? 'expr' : 'combine';
+      if (store) store.setItem('g24_calc', ui.calcMode);
+      ui.calc = []; ui.err = null; cbReset(); renderAll(); return;
+    }
     if (b.id === 'soloBack') { S.click(); setSoloOpen(false); return; }
     if (b.hasAttribute('data-set')) { S.click(); sendSetting(b.getAttribute('data-set'), b.getAttribute('data-val')); return; }
     if (b.hasAttribute('data-step')) { S.click(); sendSeconds((game.settings ? game.settings.seconds : 90) + parseInt(b.getAttribute('data-step'), 10)); return; }
@@ -1682,10 +2037,10 @@
     if (b.hasAttribute('data-room')) { S.click(); startOnline('join', b.getAttribute('data-room')); return; }
     if (b.id === 'share') { S.click(); shareRoom(); return; }
     if (b.id === 'copyCode') { S.click(); copyText(game.code, 'copiedCode'); return; }
-    if (b.id === 'restart') { S.click(); closeOpts(); if (net.mode === 'solo') startSolo(); return; }
+    if (b.id === 'restart') { S.click(); closeOpts(); if (net.mode === 'solo') restartSolo(); return; }
     if (b.id === 'again') {
       S.click();
-      if (net.mode === 'solo') startSolo();
+      if (net.mode === 'solo') restartSolo();
       else net.again(function (err) {
         if (err) {
           clearSession(); setRoomUrl('');
@@ -1708,25 +2063,23 @@
     if (b.id === 'impBtn') { var mi = game.players[game.you], wasImp = mi.claim === 'impossible'; S[wasImp ? 'off' : 'on'](); net.toggle(wasImp ? 'off' : 'impossible'); return; }
     if (b.id === 'next') { S.click(); net.next(); return; }
     if (b.hasAttribute('data-pick')) { S.click(); net.pick(+b.getAttribute('data-pick')); return; }
-    if (!humanProving()) return;
+    if (!calcActive()) return;
+    if (b.hasAttribute('data-ct')) { cbTap(+b.getAttribute('data-ct'), b.hasAttribute('data-av') ? +b.getAttribute('data-av') : 0); return; }
+    if (b.hasAttribute('data-cop')) { cbOpTap(b.getAttribute('data-cop')); return; }
     if (b.hasAttribute('data-card')) { pushCard(+b.getAttribute('data-card'), +b.getAttribute('data-v')); return; }
     if (b.hasAttribute('data-op')) {
       var o = b.getAttribute('data-op');
       ui.calc.push(o === '(' || o === ')' ? { t: o } : { t: 'op', v: o });
       ui.err = null; S.click(); renderAll(); return;
     }
-    if (b.id === 'undo') { ui.calc.pop(); ui.err = null; renderAll(); return; }
-    if (b.id === 'clr') { ui.calc = []; ui.err = null; renderAll(); return; }
+    if (b.id === 'undo') { if (ui.calcMode === 'combine') cbUndo(); else { ui.calc.pop(); ui.err = null; renderAll(); } return; }
+    if (b.id === 'clr') { if (ui.calcMode === 'combine') cbClear(); else { ui.calc = []; ui.err = null; renderAll(); } return; }
     if (b.id === 'declImp') {
       S.click();
       net.impossible(function (r) { if (r && !r.ok) { ui.err = r.error === 'phase' ? null : 'server'; renderAll(); } });
       return;
     }
-    if (b.id === 'sub') {
-      net.submit(ui.calc, function (r) {
-        if (!r.ok) { ui.err = r.error; renderAll(); }
-      });
-    }
+    if (b.id === 'sub') { sendCalc(); }
   });
 
   // Keyboard: angka/operator saat pembuktian, spasi = saklar
@@ -1750,7 +2103,15 @@
     // Kartu pemain yang bisa dituding bisa dipilih lewat keyboard
     if ((e.key === 'Enter' || e.key === ' ') && e.target.hasAttribute && e.target.hasAttribute('data-pick')) { e.preventDefault(); e.target.click(); return; }
     if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (humanProving()) {
+    if (calcActive() && ui.calcMode === 'combine') {
+      // Gabung: 1 sampai 4 memilih ubin dari kiri, tanda memilih operasi, Backspace = Hapus, Esc = batal pilih.
+      var ck = e.key, cmap = { '+': '+', '-': '-', '*': '*', 'x': '*', '/': '/' };
+      if (/^[1-4]$/.test(ck)) { e.preventDefault(); cbTap(+ck - 1, 0); }
+      else if (cmap[ck]) { e.preventDefault(); cbOpTap(cmap[ck]); }
+      else if (ck === 'Backspace') { e.preventDefault(); cbUndo(); }
+      else if (ck === 'Escape') { e.preventDefault(); ui.cbSel = null; ui.cbOp = null; renderAll(); }
+      else if (ck === 'Enter') { e.preventDefault(); var cs = $('sub'); if (cs && !cs.disabled) cs.click(); }
+    } else if (calcActive()) {
       var k = e.key;
       var map = { '+': '+', '-': '-', '*': '*', 'x': '*', '/': '/', '(': '(', ')': ')' };
       if (map[k]) { e.preventDefault(); var o = map[k]; ui.calc.push(o === '(' || o === ')' ? { t: o } : { t: 'op', v: o }); ui.err = null; renderAll(); }
@@ -1791,5 +2152,6 @@
 
   // untuk uji di konsol: mesin solo, dan sesi yang sedang dipakai
   window.__g24 = soloNet.game;
+  window.__blitz = blitzNet.game;
   window.__session = function () { return net; };
 })(globalThis.G24 = globalThis.G24 || {});

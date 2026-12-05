@@ -20,10 +20,17 @@ var SEC_MIN = 20, SEC_MAX = 180;         // waktu mengamati yang boleh dipilih h
 /** Kelompok kecepatan untuk daftar room dan saringan: dari detik ke 'relax' / 'normal' / 'fast'. */
 function speedOf(sec) { return sec >= 105 ? 'relax' : sec <= 60 ? 'fast' : 'normal'; }
 var LEAVE_MODES = ['bot', 'continue'];
+// Classic: 2 sampai 4 kursi, paling banyak 3 bot. Blitz: 2 sampai 8 kursi, paling banyak 7 bot.
+var MODES = { classic: { seats: 4, seconds: 90 }, blitz: { seats: 8, seconds: 45 } };
+var BZ_ROUNDS = [10, 15, 20];
 var BOTS = [
   { name: 'Bot A', persona: 'honest' },
   { name: 'Bot B', persona: 'bluffer' },
-  { name: 'Bot C', persona: 'medium' }
+  { name: 'Bot C', persona: 'medium' },
+  { name: 'Bot D', persona: 'honest' },
+  { name: 'Bot E', persona: 'bluffer' },
+  { name: 'Bot F', persona: 'medium' },
+  { name: 'Bot G', persona: 'honest' }
 ];
 
 function cleanName(name, pid) {
@@ -66,10 +73,16 @@ function Room(opts) {
   this.forceObserveMs = opts.observeMs || 0; // dipakai tes. Kosong = ikut pengaturan host.
   this.humans = [];  // { name, token, connId, send, hits, graceUntil, gone, lastEmote }
   this.members = {}; // id koneksi -> human
-  // seconds = waktu mengamati. speed = kelompoknya, selalu dihitung dari seconds.
-  this.settings = { seconds: 90, speed: 'normal', decks: 1, seats: 2, bots: 0, leaveMode: 'continue' };
-  this.game = new this.G.Game({ rng: opts.rng, clock: this.clock, observeMs: this.forceObserveMs || undefined });
-  this.game.on(this.onGame.bind(this));
+  // mode = 'classic' atau 'blitz'. seconds = waktu mengamati (Classic) atau waktu satu ronde (Blitz).
+  // speed = kelompok waktu, selalu dihitung dari seconds. decks = panjang Classic, rounds = panjang Blitz.
+  this.settings = { mode: 'classic', seconds: 90, speed: 'normal', decks: 1, rounds: 10, seats: 2, bots: 0, leaveMode: 'continue' };
+  this.forceRoundMs = opts.roundMs || 0; // dipakai tes untuk Blitz
+  // Dua mesin, satu dipakai sesuai mode. this.game selalu menunjuk mesin mode yang sedang dipilih.
+  this.classic = new this.G.Game({ rng: opts.rng, clock: this.clock, observeMs: this.forceObserveMs || undefined });
+  this.blitz = new this.G.Blitz({ rng: opts.rng, clock: this.clock });
+  this.classic.on(this.onGame.bind(this));
+  this.blitz.on(this.onGame.bind(this));
+  this.game = this.classic;
   this.endHandled = false;
   this.finished = false;   // sudah pernah main sampai selesai
   this.idleSince = null;   // dipakai RoomManager untuk menyapu room kosong
@@ -94,7 +107,7 @@ R.joinable = function () { return !this.running() && this.humans.length > 0 && t
 R.info = function () {
   var h = this.host() || this.humans[0];
   var hc = h ? this.seatChars()[this.pidOf(h)] : -1; // tokoh tuan rumah, untuk kartu room di daftar
-  return { code: this.code, host: h ? h.name : '', hostChar: hc, count: this.humans.length, need: this.cap(), speed: this.settings.speed, seconds: this.settings.seconds };
+  return { code: this.code, host: h ? h.name : '', hostChar: hc, count: this.humans.length, need: this.cap(), speed: this.settings.speed, seconds: this.settings.seconds, mode: this.settings.mode };
 };
 
 R.nameTaken = function (n) {
@@ -224,20 +237,36 @@ R.setSettings = function (id, p) {
   if (c.err) return { ok: false, error: c.err };
   if (!p || typeof p !== 'object') return { ok: false, error: 'bad' };
   var s = Object.assign({}, this.settings), listed = this.listed;
+  // Ganti mode: waktu kembali ke bawaan mode itu, dan kursi Classic dibatasi 4.
+  if (p.mode !== undefined) {
+    if (typeof p.mode !== 'string' || !MODES.hasOwnProperty(p.mode)) return { ok: false, error: 'bad' };
+    if (p.mode !== s.mode) {
+      s.mode = p.mode;
+      s.seconds = MODES[s.mode].seconds;
+      if (s.seats > MODES[s.mode].seats) s.seats = MODES[s.mode].seats;
+      // Bot dikurangi dulu supaya manusia yang sudah di lobby tetap kebagian kursi.
+      var keep = Math.max(1, this.humans.length);
+      if (s.bots > s.seats - keep) s.bots = Math.max(0, s.seats - keep);
+    }
+  }
+  var maxSeats = MODES[s.mode].seats;
   // `speed` (pilihan siap pakai) dan `seconds` (detik sendiri). Kalau keduanya dikirim, `seconds` yang dipakai.
   if (p.speed !== undefined) { if (typeof p.speed !== 'string' || !SPEEDS.hasOwnProperty(p.speed)) return { ok: false, error: 'bad' }; s.seconds = SPEEDS[p.speed] / 1000; }
   if (p.seconds !== undefined) { if (!inRange(p.seconds, SEC_MIN, SEC_MAX)) return { ok: false, error: 'bad' }; s.seconds = p.seconds; }
   s.speed = speedOf(s.seconds);
   if (p.decks !== undefined) { if (!inRange(p.decks, 1, 3)) return { ok: false, error: 'bad' }; s.decks = p.decks; }
-  if (p.seats !== undefined) { if (!inRange(p.seats, 2, 4)) return { ok: false, error: 'bad' }; s.seats = p.seats; }
-  if (p.bots !== undefined) { if (!inRange(p.bots, 0, 3)) return { ok: false, error: 'bad' }; s.bots = p.bots; }
+  if (p.rounds !== undefined) { if (BZ_ROUNDS.indexOf(p.rounds) < 0) return { ok: false, error: 'bad' }; s.rounds = p.rounds; }
+  if (p.seats !== undefined) { if (!inRange(p.seats, 2, maxSeats)) return { ok: false, error: 'bad' }; s.seats = p.seats; }
+  if (p.bots !== undefined) { if (!inRange(p.bots, 0, maxSeats - 1)) return { ok: false, error: 'bad' }; s.bots = p.bots; }
   if (p.leaveMode !== undefined) { if (LEAVE_MODES.indexOf(p.leaveMode) < 0) return { ok: false, error: 'bad' }; s.leaveMode = p.leaveMode; }
   if (p.listed !== undefined) { if (typeof p.listed !== 'boolean') return { ok: false, error: 'bad' }; listed = p.listed; }
   if (s.bots > s.seats - 1) return { ok: false, error: 'bad' };
   if (s.bots === 0) s.leaveMode = 'continue'; // tanpa bot tidak ada yang bisa mengganti
+  if (s.mode === 'blitz') s.leaveMode = 'continue'; // Blitz: yang keluar tidak diganti bot
   if (this.humans.length > s.seats - s.bots) return { ok: false, error: 'toomany' };
   this.settings = s;
   this.listed = listed;
+  this.game = s.mode === 'blitz' ? this.blitz : this.classic;
   this.broadcastLobby();
   return { ok: true };
 };
@@ -294,10 +323,16 @@ R.start = function () {
   var self = this, st = this.settings;
   var seats = this.humans.map(function (h) { return { human: true, name: h.name }; });
   for (var i = 0; i < st.bots; i++) seats.push({ human: false, name: BOTS[i].name, persona: BOTS[i].persona });
-  this.game.observeMs = this.forceObserveMs || st.seconds * 1000;
   this.endHandled = false;
   this.chars = this.seatChars(); // tetap selama game, bot pengganti memakai tokoh kursinya
-  this.game.newGame({ seats: seats, decks: st.decks, leaveMode: st.leaveMode });
+  this.game = st.mode === 'blitz' ? this.blitz : this.classic;
+  if (st.mode === 'blitz') {
+    // Bot online selalu tingkat Normal, sama seperti Classic.
+    this.game.newGame({ seats: seats, rounds: st.rounds, seconds: st.seconds, roundMs: this.forceRoundMs || undefined, botLevel: 'normal' });
+  } else {
+    this.game.observeMs = this.forceObserveMs || st.seconds * 1000;
+    this.game.newGame({ seats: seats, decks: st.decks, leaveMode: st.leaveMode });
+  }
   this.humans.forEach(function (h, pid) { if (h.connId === null) self.game.setConnected(pid, false); });
   this.broadcastState();
 };
@@ -312,6 +347,8 @@ R.action = function (id, type, payload) {
   if (!this.running()) return { ok: false, error: 'phase' };
   var g = this.game, pid = this.pidOf(h);
   try {
+    // Blitz tidak punya saklar, tudingan, atau Mustahil.
+    if (g === this.blitz && (type === 'toggle' || type === 'pick' || type === 'impossible')) return { ok: false, error: 'phase' };
     if (type === 'toggle') {
       // true / false (cara lama), atau 'answer' | 'impossible' | 'off'.
       if (typeof payload !== 'boolean' && payload !== 'answer' && payload !== 'impossible' && payload !== 'off') return { ok: false, error: 'bad' };
@@ -330,8 +367,12 @@ R.action = function (id, type, payload) {
       if (!toks) return { ok: false, error: 'syntax' };
       var r = g.submit(pid, toks);
       if (!r.ok) return { ok: false, error: r.error };
-      return { ok: true, is24: !!r.is24, value: this.G.Frac.toString(r.value) };
+      var out = { ok: true, is24: !!r.is24, value: this.G.Frac.toString(r.value) };
+      if (r.wait) out.wait = r.wait;        // Blitz: bukan 24, tunggu sebelum kirim lagi
+      if (r.points) out.points = r.points;  // Blitz: skor yang didapat
+      return out;
     }
+
     if (type === 'emote') return this.emote(h, pid, payload);
     return { ok: false, error: 'bad' };
   } catch (e) {
@@ -361,7 +402,7 @@ R.lobbyState = function (h) {
     players: this.humans.map(function (x, i) { return { name: x.name, connected: x.connId !== null, char: chars[i] }; }),
     botChars: chars.slice(nh),
     taken: this.humans.filter(function (x) { return x !== h && x.char >= 0; }).map(function (x) { return x.char; }),
-    settings: { speed: st.speed, seconds: st.seconds, decks: st.decks, seats: st.seats, bots: st.bots, leaveMode: st.leaveMode, listed: this.listed },
+    settings: { mode: st.mode, speed: st.speed, seconds: st.seconds, decks: st.decks, rounds: st.rounds, seats: st.seats, bots: st.bots, leaveMode: st.leaveMode, listed: this.listed },
     canStart: this.humans.length >= 1 && this.humans.length + st.bots >= 2,
     serverNow: this.clock(), code: this.code, listed: this.listed
   };
@@ -401,11 +442,13 @@ R.onGame = function (type, d, g) {
   else if (type === 'result' || type === 'end') data = {};
   else if (type === 'connection') data = { pid: d.pid, connected: d.connected };
   else if (type === 'replaced' || type === 'out') data = { pid: d.pid };
+  else if (type === 'solve') data = { pid: d.pid, points: d.points, first: !!d.first }; // Blitz: rumusnya tidak dikirim
+  else if (type === 'cut') data = { pid: d.pid, left: d.left };
   if (data) this.sendAll('event', { type: type, data: data });
 };
 
 module.exports = {
   Room: Room, cleanTokens: cleanTokens, cleanName: cleanName,
   SEC_MIN: SEC_MIN, SEC_MAX: SEC_MAX, speedOf: speedOf,
-  SPEEDS: SPEEDS, BOTS: BOTS, GRACE_MS: GRACE_MS, EMOTE_COOLDOWN: EMOTE_COOLDOWN, CHAR_COUNT: CHAR_COUNT
+  SPEEDS: SPEEDS, BOTS: BOTS, MODES: MODES, BZ_ROUNDS: BZ_ROUNDS, GRACE_MS: GRACE_MS, EMOTE_COOLDOWN: EMOTE_COOLDOWN, CHAR_COUNT: CHAR_COUNT
 };
