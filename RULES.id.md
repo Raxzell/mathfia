@@ -169,6 +169,31 @@ Kartu tetap harus diketuk atau diklik.
 
 ---
 
+## Menyusun rumus: Gabung atau Ketik
+
+Ada dua cara memasukkan rumus. Aturannya sama.
+
+- **Gabung** (bawaan): ketuk angka, tanda, lalu angka lain. Keduanya jadi satu angka baru. Ulangi sampai tinggal satu angka. Kurung tidak pernah diketik, jadi urutan hitung tidak bisa salah. Kartu As punya dua tombol, 1 dan 11.
+- **Ketik**: ketuk kartu, tanda, dan kurung berurutan, seperti kalkulator biasa. Kali dan bagi dihitung lebih dulu daripada tambah dan kurang.
+
+Pindah lewat tombol kecil di kolom rumus. Pilihannya disimpan. Di Classic dengan Gabung, tombol Kirim baru menyala kalau hasilnya 24.
+
+---
+
+## Mode Blitz
+
+Blitz adalah adu cepat. Tidak ada saklar, tudingan, atau tombol Mustahil.
+
+- Semua orang mendapat empat kartu yang sama. Kartunya selalu bisa jadi 24.
+- Satu ronde 45 detik. Begitu ada yang benar, yang lain tinggal punya 15 detik.
+- Pemain lain hanya melihat kamu sudah benar, tidak pernah rumusmu.
+- Skor: 100 di awal ronde, turun sampai 10 di akhir. Yang pertama benar dapat tambahan 20%.
+- Dengan Gabung, hasil 24 langsung terkirim. Dengan Ketik, rumus yang salah membuatmu menunggu 1,5 detik.
+- 10, 15, atau 20 ronde. Skor tertinggi menang. Skor sama berarti peringkat sama. Tiga teratas naik podium.
+- Untuk sekarang Blitz hanya solo melawan 3 bot. Mudah, Normal, dan Sulit mengatur seberapa sering dan seberapa cepat bot menemukan jawaban.
+
+---
+
 ## Jeda (hanya solo)
 
 Di mode solo, game berhenti selama lembar Pengaturan atau lembar lain terbuka, dan selama tab browser tidak dilihat. Semua jam dan bot ikut berhenti. Kartu dan kalkulator ditutup saat dijeda, jadi menjeda tidak memberi waktu berpikir tambahan. Game online tidak bisa dijeda, karena pemain lain terus main.

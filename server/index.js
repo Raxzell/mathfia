@@ -48,7 +48,7 @@ var STATIC = {};
 STATIC['/'] = STATIC['/index.html'];
 // Ikon situs: tab browser, layar utama HP.
 ['favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'].forEach(function (f) { STATIC['/' + f] = path.join(ROOT, f); });
-['fraction', 'cards', 'deck', 'solver', 'parser', 'bot', 'game', 'i18n', 'sound', 'net', 'ui'].forEach(function (f) {
+['version', 'fraction', 'cards', 'deck', 'solver', 'parser', 'combine', 'bot', 'game', 'blitz', 'i18n', 'sound', 'net', 'ui'].forEach(function (f) {
   STATIC['/js/' + f + '.js'] = path.join(ROOT, 'js', f + '.js');
 });
 // Halaman uji polos. Hanya disajikan kalau DEV_PAGE=1 (atau opsi devPage), bukan di server publik.

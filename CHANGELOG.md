@@ -1,0 +1,23 @@
+# Changelog
+
+Mathfia is in beta. Versions follow `MAJOR.MINOR.PATCH`. The number lives in `js/version.js` and `package.json`, is shown at the bottom of the settings sheet, and is sent with every feedback message.
+
+## 0.4.0
+
+- **Blitz mode** (solo against 3 bots). Everyone gets the same four cards, which always make 24. The faster you are, the more points you get (100 down to 10, +20% for the first correct answer). After the first correct answer, 15 seconds remain. 10, 15 or 20 rounds. Highest score wins, top 3 on the podium.
+- **Combine calculator** for Classic and Blitz: tap a number, a sign, then another number. The two become one new number, so brackets are never typed. The old way (type the formula) is one tap away and the choice is remembered.
+- In Classic with Combine, Submit only lights up when the result is 24.
+- Solo screen: choose Classic or Blitz.
+- Version number in the settings sheet.
+
+## 0.3.0
+
+- Impossible button, with its own timeout and accusation rules.
+- Solo pause while a sheet is open or the tab is hidden.
+- Background music (calm and tense), louder sound, fixes for crackling on phones.
+- Rules in English (`RULES.md`) and Indonesian (`RULES.id.md`).
+- Ace shows "= 1 or 11", site icon, menu title "Make 24, Trust No One".
+
+## 0.1.0
+
+- First public beta on Render: solo with bots, online rooms, characters, tutorial, feedback form.

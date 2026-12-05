@@ -97,6 +97,49 @@
   S.tick = function () { if (this.game.phase !== 'idle') this.game.tick(); };
   S.leave = function () { this.game.stop(); };
 
+  // ================= Blitz solo =================
+  // Mode adu cepat melawan bot di browser. Antarmukanya sama dengan Solo, plus kind = 'blitz'.
+  var BZ_YOU = 3;
+  var BZ_SEATS = [
+    { name: 'Bot A', persona: 'honest', human: false },
+    { name: 'Bot B', persona: 'bluffer', human: false },
+    { name: 'Bot C', persona: 'medium', human: false },
+    { name: null, human: true }
+  ];
+  function BlitzSolo() {
+    Base.call(this);
+    var self = this;
+    this.mode = 'solo';
+    this.kind = 'blitz';
+    this.game = new G.Blitz();
+    this.game.on(function (type, d) {
+      if (type === 'change') self.push(self.game.snapshotFor(BZ_YOU));
+      else self.queue.push({ type: type, data: d });
+    });
+    this.view.remaining = function () {
+      return self.game.paused ? self.game.remaining() : Math.max(0, this.deadline - (Date.now() + self.offset));
+    };
+  }
+  BlitzSolo.prototype = Object.create(B);
+  var Z = BlitzSolo.prototype;
+  /** rounds: 10 | 15 | 20, botLevel: 'easy' | 'normal' | 'hard'. Disimpan untuk "Main lagi". */
+  Z.start = function (rounds, botLevel) {
+    this.rounds = rounds || 10;
+    this.botLevel = botLevel || 'normal';
+    this.game.newGame({ seats: BZ_SEATS, rounds: this.rounds, botLevel: this.botLevel });
+  };
+  Z.again = function () { this.start(this.rounds, this.botLevel); };
+  Z.pause = S.pause;
+  Z.resume = function () { if (this.game.resume()) { this.push(this.game.snapshotFor(BZ_YOU)); return true; } return false; };
+  Z.submit = function (tokens, cb) { var r = this.game.submit(BZ_YOU, tokens); if (cb) cb(r); };
+  Z.next = function () { this.game.next(); };
+  Z.stop = function () { this.game.stop(); };
+  Z.leave = function () { this.game.stop(); };
+  Z.tick = function () { if (this.game.phase !== 'idle') this.game.tick(); };
+  Z.toggle = function () {};
+  Z.pick = function () {};
+  Z.impossible = function (cb) { if (cb) cb({ ok: false, error: 'phase' }); };
+
   // ================= online =================
   var RECONNECT_TRIES = 15;
 
@@ -293,5 +336,9 @@
     this.fire('change');
   };
 
-  G.Session = { solo: function () { return new Solo(); }, online: function () { return new Online(); } };
+  G.Session = {
+    solo: function () { return new Solo(); },
+    blitz: function () { return new BlitzSolo(); },
+    online: function () { return new Online(); }
+  };
 })(globalThis.G24 = globalThis.G24 || {});

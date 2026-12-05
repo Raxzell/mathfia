@@ -1,6 +1,6 @@
 # Mathfia: plan for the next features
 
-Status: item 1 (Impossible button) is built, on branch `impossible-button`. The rest is planning only. Written 2026-12-04 after the beta went live.
+Status: item 1 (Impossible button) is built and merged. Item 2 (Blitz) is built for solo play against bots in version 0.4.0, together with the Combine calculator; Blitz online is next. The rest is planning only. Written 2026-12-04 after the beta went live.
 Language: English, like the other docs. Names marked "working name" are not final.
 
 ## Order of work
@@ -8,7 +8,7 @@ Language: English, like the other docs. Names marked "working name" are not fina
 | # | Item | Needs accounts | Size |
 |---|---|---|---|
 | 1 | Impossible button in Classic mode (built) | No | Medium |
-| 2 | Second mode (race, working name "Blitz") | No | Large |
+| 2 | Second mode, Blitz (solo built in 0.4.0; online 2 to 8 players still to do) | No | Large |
 | 3 | Casual vs Ranked split, local statistics | No | Small |
 | 4 | Accounts | Yes (database + login) | Large |
 | 5 | Ranked ladder and seasons | Yes | Medium |

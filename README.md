@@ -42,10 +42,12 @@ That makes the server reachable by every device on the network, so only do it on
 - 13 rounds per deck. Four cards per round.
 - A switch ("I can answer" / "Not yet") that can be flipped on and off, which is what makes bluffing possible.
 - Accusation and proof phases, with a built-in 24 solver to know whether a hand is solvable.
-- Safe formula calculator (no `eval`), with exact fractions.
+- Safe formula calculator (no `eval`), with exact fractions. Two ways to build a formula: **Combine** (tap a number, a sign, then another number; the two become one new number, so brackets are never typed) and **Type** (cards, signs and brackets in order). The choice is remembered.
+- An **Impossible** button for hands that cannot make 24 (Classic).
 - Indonesian and English.
 
 **Solo**
+- Two modes: **Classic** (bluff, accuse, prove) and **Blitz** (race: everyone solves the same four cards, faster correct answers score more, highest score wins; 10, 15 or 20 rounds). Blitz is solo against bots for now.
 - Three bots with different personalities (honest, bluffer, wobbly).
 - Three levels: Easy (120 s to look, slower and less accurate bots), Normal (90 s), Hard (45 s, faster and sneakier bots).
 
@@ -89,13 +91,16 @@ That makes the server reachable by every device on the network, so only do it on
 |-- index.html               Page skeleton (all screens and sheets)
 |-- style.css                All styles
 |-- js/
+|   |-- version.js           Version number (must match package.json; a test checks it)
 |   |-- fraction.js          Exact fractions
 |   |-- cards.js             Card values and symbols (shared by client and server)
 |   |-- deck.js              52-card deck and shuffle (engine only)
 |   |-- solver.js            24 solver
 |   |-- parser.js            Formula parser (token list in, value out)
+|   |-- combine.js           "Combine" calculator: merge two numbers into one, output is a normal token list
 |   |-- bot.js               Bot brains: personalities, levels, target choice
 |   |-- game.js              Game engine: phases, timers, penalties, standings
+|   |-- blitz.js             Blitz engine: same hand for everyone, points for speed
 |   |-- i18n.js              Indonesian / English text
 |   |-- sound.js             Sound effects
 |   |-- net.js               Session layer: Session.solo() or Session.online()
@@ -119,6 +124,7 @@ That makes the server reachable by every device on the network, so only do it on
 |-- .github/                 CI workflow, Dependabot, pull request template
 |-- RULES.md                 Rules (English). Indonesian: RULES.id.md
 |-- docs/PLAN_NEXT.md        Planned features
+|-- CHANGELOG.md             What changed in each version
 `-- archive/                 Old files kept for history, not used by the game
     |-- ONLINE_PLAN.md       Original design decisions for online play (Indonesian)
     `-- game24-ui-swiss.html First design reference
@@ -127,7 +133,7 @@ That makes the server reachable by every device on the network, so only do it on
 Script order in `index.html` matters, because each file uses the ones before it:
 
 ```
-fraction, cards, deck, solver, parser, bot, game, i18n, sound, net, ui
+version, fraction, cards, deck, solver, parser, combine, bot, game, blitz, i18n, sound, net, ui
 ```
 
 ---
@@ -287,7 +293,10 @@ After changing server code, restart the server. A server started before the feed
 | `g24_mute` | localStorage | `1` when sound effects are off |
 | `g24_sfxvol` | localStorage | Sound effect volume, 0 to 100 (default 100) |
 | `g24_musicmute` | localStorage | `1` when music is off |
-| `g24_musicvol` | localStorage | Music volume, 0 to 100 (default 60). There is no music track yet; the settings are ready for it (`Sound.musicGain()`). |
+| `g24_musicvol` | localStorage | Music volume, 0 to 100 (default 60) |
+| `g24_smode` | localStorage | Solo mode: `classic` or `blitz` |
+| `g24_bzrounds` | localStorage | Blitz game length: 10, 15 or 20 |
+| `g24_calc` | localStorage | Calculator: `combine` (default) or `expr` (type the formula) |
 | `g24_level` | localStorage | `easy`, `normal` or `hard` (solo) |
 | `g24_speed` | localStorage | Old look-time setting, migrated to `g24_level` |
 | `g24_nick` | localStorage | Player name |
@@ -313,8 +322,8 @@ The browser tests need Chrome or Edge installed (set `CHROME_PATH` if it is not 
 
 | Suite | Checks |
 |---|---|
-| Browser | Room flow and settings, characters, solo levels, tutorial, online hub, feedback form, screen fit, CSP and XSS |
-| Engine | Deck, parser (including hostile input), solver, accusation rules, 2 to 4 seats, 1 to 3 decks, bot replacement, snapshot whitelist, bot levels |
+| Browser | Room flow and settings, characters, solo levels, tutorial, online hub, feedback form, Impossible button, pause, Blitz and the Combine calculator, screen fit, CSP and XSS |
+| Engine | Deck, parser (including hostile input), solver, accusation rules, 2 to 4 seats, 1 to 3 decks, bot replacement, snapshot whitelist, bot levels, Impossible, pause, Combine, Blitz scoring and bots, version number |
 | Server | Rooms and settings, host rules, reconnect and leave, characters, emotes, rate limits, player address behind a proxy, static file whitelist, room list, feedback validation and storage, real Socket.IO round trips |
 
 Test names are written in Indonesian. Both suites print `N lulus, M gagal` (N passed, M failed) and exit with an error code on any failure.
@@ -359,7 +368,10 @@ Notes:
 - [x] Character selection, space theme, menu scene, case-board lobby
 - [x] Feedback form with Discord webhook
 - [x] Deploy preparation (CI, Render Blueprint, security headers, health check)
-- [ ] First public deploy
+- [x] First public deploy (beta)
+- [x] Impossible button, solo pause, background music
+- [x] Blitz mode (solo) and the Combine calculator
+- [ ] Blitz online (2 to 8 players)
 - [ ] New logo
 - [ ] Optional: start the countdown only after someone flips their switch
 - [ ] Accounts, ranked play, leaderboard (see `docs/PLAN_NEXT.md`)

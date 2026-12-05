@@ -169,6 +169,31 @@ Cards must still be tapped or clicked.
 
 ---
 
+## Building the formula: Combine or Type
+
+There are two ways to enter a formula. Both follow the same rules.
+
+- **Combine** (default): tap a number, a sign, then another number. The two become one new number. Repeat until one number is left. Brackets are never typed, so the order of operations cannot go wrong. An Ace shows two buttons, 1 and 11.
+- **Type**: tap cards, signs and brackets in order, like a normal calculator. Multiplication and division come before addition and subtraction.
+
+Switch with the small button in the formula line. The choice is remembered. In Classic with Combine, Submit only lights up when the result is 24.
+
+---
+
+## Blitz mode
+
+Blitz is a race. There is no switch, no accusation and no Impossible button.
+
+- Everyone gets the same four cards. They always make 24.
+- Each round lasts 45 seconds. As soon as someone is correct, 15 seconds remain for the others.
+- Others only see that you are correct, never your formula.
+- Points: 100 at the very start, falling to 10 at the end of the round. The first correct answer gets 20% extra.
+- With Combine, a result of 24 is sent at once. With Type, a wrong formula makes you wait 1.5 seconds before the next try.
+- 10, 15 or 20 rounds. The highest score wins. Equal scores share a place. The top 3 stand on the podium.
+- Blitz is solo against 3 bots for now. Easy, Normal and Hard change how often and how fast the bots solve.
+
+---
+
 ## Pause (solo only)
 
 In solo mode the game pauses while the settings sheet or another sheet is open, and while the browser tab is hidden. All timers and the bots stop. The cards and the calculator are covered while paused, so pausing does not give you extra thinking time. Online games cannot be paused, because the other players keep playing.

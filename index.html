@@ -53,6 +53,7 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       <button class="btn hidden" id="howtoOpts" data-i18n="howto"></button>
       <button class="btn hidden" id="fbOpts" data-i18n="fb_open"></button>
     </div>
+    <p class="opts-ver" id="appVer"></p>
   </div>
 </div>
 <div class="wrap">
@@ -93,10 +94,17 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
         <button class="icon-btn" id="soloBack" data-icon="back" data-i18n-aria="back"></button>
         <b data-i18n="playSolo"></b>
       </div>
+      <!-- Mode: Classic (bluff dan tuding) atau Blitz (adu cepat) -->
+      <div class="mode-tabs" id="modeTabs" role="radiogroup" data-i18n-aria="pickMode"></div>
+      <p class="mode-desc" id="modeDesc"></p>
       <div class="box-label" data-i18n="yourRivals"></div>
       <div class="lineup solo-lineup" id="lineup"></div>
       <div class="box-label" id="levelLabel" data-i18n="pickLevel"></div>
       <div class="levels" id="levels" role="radiogroup" aria-labelledby="levelLabel"></div>
+      <div class="bz-len hidden" id="bzLen">
+        <span class="box-label" id="bzLenLabel" data-i18n="bzRounds"></span>
+        <div class="on-chips" id="bzRounds" role="radiogroup" aria-labelledby="bzLenLabel"></div>
+      </div>
       <button class="btn pri start wide" id="soloGo" data-i18n="startGame"></button>
     </div>
 
@@ -181,6 +189,8 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
 
     <div id="banner" class="banner hidden" aria-live="assertive"></div>
     <div class="bots" id="bots"></div>
+    <!-- Blitz: papan skor ringkas, satu baris. Menggantikan kursi lawan. -->
+    <div class="bz-strip hidden" id="bzStrip"></div>
 
     <div class="table-wrap">
       <div class="table" id="cards"></div>
@@ -207,13 +217,16 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
   </section>
 </div>
 
+<script src="js/version.js"></script>
 <script src="js/fraction.js"></script>
 <script src="js/cards.js"></script>
 <script src="js/deck.js"></script>
 <script src="js/solver.js"></script>
 <script src="js/parser.js"></script>
+<script src="js/combine.js"></script>
 <script src="js/bot.js"></script>
 <script src="js/game.js"></script>
+<script src="js/blitz.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/sound.js"></script>
 <script src="js/net.js"></script>

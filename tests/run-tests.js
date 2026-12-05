@@ -1,7 +1,7 @@
 /* Jalankan: node tests/run-tests.js */
 'use strict';
 var path = require('path');
-['fraction', 'cards', 'deck', 'solver', 'parser', 'bot', 'game'].forEach(function (f) {
+['version', 'fraction', 'cards', 'deck', 'solver', 'parser', 'combine', 'bot', 'game', 'blitz'].forEach(function (f) {
   require(path.join(__dirname, '..', 'js', f + '.js'));
 });
 var G = globalThis.G24;
@@ -596,6 +596,161 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   ok(t6.g.paused === false, 'jeda: game baru mereset jeda');
   t6.g.pause(); t6.g.stop();
   ok(t6.g.paused === false && t6.g.pause() === false, 'jeda: berhenti mereset jeda, dan tidak bisa dijeda saat idle');
+})();
+
+// --- Versi: satu nomor di js/version.js, package.json, dan server/package.json
+(function () {
+  var root = require(path.join(__dirname, '..', 'package.json')), srv = require(path.join(__dirname, '..', 'server', 'package.json'));
+  ok(/^\d+\.\d+\.\d+$/.test(G.VERSION) && G.VERSION === root.version && G.VERSION === srv.version,
+    'versi sama di js/version.js (' + G.VERSION + '), package.json (' + root.version + ') dan server/package.json (' + srv.version + ')');
+})();
+
+// --- Gabung dua kartu
+(function () {
+  var C = G.Combine, Fr = G.Frac;
+  var cards = [card('6', 'H'), card('2', 'S'), card('6', 'D'), card('2', 'C')];
+  var st = C.init(cards);
+  ok(st.tiles.length === 4 && !C.done(st) && C.tokens(st) === null, 'gabung: 4 ubin awal, belum selesai');
+  ok(C.combine(st, 0, '*', 1).ok && Fr.isInt(st.tiles[0].v, 12) && st.tiles.length === 3, 'gabung: 6 x 2 = 12, sisa 3 ubin');
+  ok(C.combine(st, 1, '*', 2).ok && Fr.isInt(st.tiles[1].v, 12), 'gabung: 6 x 2 = 12 lagi');
+  ok(C.combine(st, 0, '+', 1).ok && C.done(st) && C.is24(st), 'gabung: 12 + 12 = 24, selesai');
+  var r = G.Parser.check(C.tokens(st), cards);
+  ok(r.ok && r.is24, 'gabung: token akhir lolos parser dan = 24 (' + G.Parser.toText(C.tokens(st)) + ')');
+  ok(C.undo(st) && st.tiles.length === 2 && C.undo(st) && C.undo(st) && st.tiles.length === 4 && !C.undo(st), 'gabung: undo kembali sampai awal');
+
+  // urutan hitung tidak bisa salah: (6 + 2) x ... dihitung sesuai urutan gabung
+  var c3388 = [card('3'), card('3', 'H'), card('8'), card('8', 'H')];
+  st = C.init(c3388);
+  C.combine(st, 2, '/', 0);        // ubin baru di tempat ubin pertama, ubin kedua hilang: [3, 8/3, 8]
+  ok(Fr.toString(st.tiles[1].v) === '8/3' && st.tiles.length === 3, 'gabung: 8 / 3 = 8/3 (pecahan boleh)');
+  C.combine(st, 0, '-', 1);        // 3 - 8/3 = 1/3: [1/3, 8]
+  ok(Fr.toString(st.tiles[0].v) === '1/3', 'gabung: pecahan di tengah (3 - 8/3 = 1/3)');
+  C.combine(st, 1, '/', 0);        // 8 / (1/3) = 24
+  ok(C.is24(st) && G.Parser.check(C.tokens(st), c3388).is24, 'gabung: 8 / (3 - 8/3) = 24 lewat parser (' + G.Parser.toText(C.tokens(st)) + ')');
+
+  // bagi nol ditolak, As 1 atau 11
+  st = C.init([card('5'), card('5', 'H'), card('A'), card('K')]);
+  C.combine(st, 0, '-', 1);        // 0
+  ok(C.combine(st, 1, '/', 0).error === 'div0', 'gabung: bagi nol ditolak');
+  st = C.init([card('A'), card('2'), card('K'), card('Q')]);
+  ok(Fr.isInt(st.tiles[0].v, 1) && C.setAce(st, 0, 11) && Fr.isInt(st.tiles[0].v, 11) && st.tiles[0].toks[0].v === 11, 'gabung: As bisa jadi 11');
+  ok(C.setAce(st, 1, 11) === false && C.setAce(st, 0, 5) === false, 'gabung: hanya As, hanya 1 atau 11');
+  C.combine(st, 0, '+', 1);        // 13
+  ok(C.setAce(st, 0, 1) === false, 'gabung: As yang sudah digabung tidak bisa diganti');
+  ok(C.combine(st, 0, '?', 1).ok === false && C.combine(st, 0, '+', 0).ok === false && C.combine(st, 0, '+', 9).ok === false, 'gabung: tanda atau ubin salah ditolak');
+})();
+
+// --- Blitz
+(function () {
+  var Bz = G.Blitz;
+  function seats(n) { var s = []; for (var i = 0; i < n - 1; i++) s.push(B2('Bot ' + 'ABCDEFG'[i], ['honest', 'bluffer', 'medium'][i % 3])); s.push({ name: null, human: true }); return s; }
+  function B2(name, persona) { return { name: name, human: false, persona: persona }; }
+  function bz(seed, cfg, quiet) {
+    var clock = { now: 0 };
+    var g = new Bz({ rng: mulberry32(seed), clock: function () { return clock.now; } });
+    if (quiet) g.on(function (type, d, gg) { if (type === 'round') gg.players.forEach(function (p) { p.plan = null; }); });
+    g.newGame(cfg);
+    return { g: g, c: clock };
+  }
+  function solveTokens(g) {
+    var used = {};
+    return G.Parser.tokenize(g.solution.expr).map(function (x) {
+      if (x.t !== 'num') return x;
+      for (var c = 0; c < 4; c++) if (!used[c] && G.Cards.values(g.cards[c]).indexOf(x.v) >= 0) { used[c] = 1; return { t: 'num', v: x.v, card: c }; }
+      return x;
+    });
+  }
+  var YOU = 3;
+
+  ok(Bz.pointsFor(0, 45000, false) === 100 && Bz.pointsFor(0, 45000, true) === 120 && Bz.pointsFor(45000, 45000, false) === 10 && Bz.pointsFor(22500, 45000, false) === 50, 'blitz: skor 100 sampai 10, pertama +20%');
+
+  var t = bz(1, { seats: seats(4), rounds: 10 }, true), g = t.g;
+  ok(g.phase === 'play' && g.round === 1 && g.cards.length === 4 && g.solution !== null && g.totalRounds === 10, 'blitz: ronde 1 mulai, kartu pasti bisa');
+  var snap = g.snapshotFor(YOU), js = JSON.stringify(snap);
+  ok(snap.mode === 'blitz' && js.indexOf('"solution"') < 0 && js.indexOf('"plan"') < 0 && js.indexOf('"deck"') < 0, 'blitz: snapshot tanpa solusi, rencana bot, dan dek');
+  ok(snap.players[YOU].wait === 0 && !('wait' in snap.players[0]), 'blitz: jeda salah hanya terlihat oleh pemiliknya');
+
+  // salah: jeda 1,5 detik
+  var wrong = [{ t: 'num', v: G.Cards.values(g.cards[0])[0], card: 0 }, { t: 'op', v: '+' }, { t: 'num', v: G.Cards.values(g.cards[1])[0], card: 1 }, { t: 'op', v: '+' }, { t: 'num', v: G.Cards.values(g.cards[2])[0], card: 2 }, { t: 'op', v: '+' }, { t: 'num', v: G.Cards.values(g.cards[3])[0], card: 3 }];
+  var wr = g.submit(YOU, wrong);
+  if (wr.is24) { ok(true, 'blitz: (jumlah biasa kebetulan 24, lewati uji salah)'); }
+  else {
+    ok(wr.ok && wr.is24 === false && wr.wait === 1500, 'blitz: rumus bukan 24 diterima tapi jeda 1,5 detik');
+    ok(g.submit(YOU, solveTokens(g)).error === 'wait', 'blitz: kirim lagi saat jeda ditolak');
+    t.c.now += 1600;
+  }
+  ok(g.submit(YOU, [{ t: 'num', v: 1, card: 0 }]).ok === false, 'blitz: rumus belum lengkap ditolak');
+  t.c.now += 4000;
+  var res = g.submit(YOU, solveTokens(g));
+  ok(res.ok && res.is24 && res.points > 100 && g.players[YOU].solved && g.firstPid === YOU, 'blitz: benar pertama dapat skor dengan tambahan (' + res.points + ')');
+  ok(g.remaining() === 15000 && g.cut === true, 'blitz: setelah yang pertama benar, sisa waktu 15 detik');
+  ok(g.submit(YOU, solveTokens(g)).error === 'done', 'blitz: tidak bisa benar dua kali');
+  ok(g.submit(0, solveTokens(g)).error === 'phase', 'blitz: bot tidak lewat submit');
+  t.c.now += 15001; g.tick();
+  ok(g.phase === 'result' && g.result.solvers.length === 1 && g.result.solvers[0].pid === YOU && g.result.gains[0].k === res.points, 'blitz: waktu habis, hasil ronde mencatat yang benar');
+  ok(g.snapshotFor(YOU).result.solution !== null, 'blitz: solusi boleh terlihat setelah ronde');
+  t.c.now += 5001; g.tick();
+  ok(g.phase === 'play' && g.round === 2 && !g.players[YOU].solved && g.players[YOU].score === res.points, 'blitz: ronde 2 mulai, skor tetap');
+
+  // semua benar: ronde langsung selesai. Waktu belum dipotong kalau sisanya sudah di bawah 15 detik.
+  var t2 = bz(2, { seats: [B2('Bot A', 'honest'), { human: true }] }, true), g2 = t2.g;
+  t2.c.now += 35000;
+  g2.submit(1, solveTokens(g2));
+  ok(g2.phase === 'play' && g2.cut === false && g2.remaining() === 10000, 'blitz: benar saat sisa 10 detik, waktu tidak diperpanjang');
+  g2.players[0].plan = { at: 0 }; t2.c.now += 100; g2.tick();
+  ok(g2.phase === 'result' && g2.result.solvers.length === 2 && g2.result.solvers[0].pid === 1, 'blitz: semua benar, ronde selesai; urutan sesuai waktu');
+  ok(g2.players[0].gained < g2.players[1].gained, 'blitz: yang lebih lambat dapat lebih sedikit');
+
+  // bot: tingkat sulit lebih sering dan lebih cepat dari mudah
+  function botStats(level) {
+    var solved = 0, ms = 0;
+    for (var s = 0; s < 40; s++) {
+      var tt = bz(100 + s, { seats: seats(4), botLevel: level, rounds: 10 }), gg = tt.g;
+      for (var step = 0; step < 460 && gg.phase === 'play'; step++) { tt.c.now += 100; gg.tick(); }
+      gg.players.forEach(function (p) { if (!p.human && p.solved) { solved++; ms += p.solvedMs; } });
+    }
+    return { solved: solved, avg: solved ? ms / solved : 0 };
+  }
+  var easy = botStats('easy'), hard = botStats('hard');
+  ok(hard.solved > easy.solved && hard.avg < easy.avg, 'blitz: bot sulit lebih sering dan lebih cepat (' + hard.solved + ' vs ' + easy.solved + ', ' + Math.round(hard.avg) + ' vs ' + Math.round(easy.avg) + ' ms)');
+
+  // game penuh: selesai, standings urut skor
+  var t3 = bz(7, { seats: seats(4), rounds: 15, botLevel: 'hard' }), g3 = t3.g, guard = 0;
+  while (g3.phase !== 'end' && guard++ < 100000) { t3.c.now += 200; g3.tick(); }
+  var stn = g3.standings();
+  ok(g3.phase === 'end' && g3.round === 15 && stn.length === 4, 'blitz: 15 ronde selesai');
+  ok(stn.every(function (s, i) { return i === 0 || stn[i - 1].score >= s.score; }) && stn[0].rank === 1 && stn[0].tag === 'r1', 'blitz: urutan akhir skor tertinggi di atas');
+  ok(g3.snapshotFor(YOU).standings.length === 4 && g3.snapshotFor(YOU).players[0].persona, 'blitz: akhir: standings dan sifat bot terlihat');
+
+  // skor sama = peringkat sama
+  var t4 = bz(8, { seats: seats(3) }, true), g4 = t4.g;
+  g4.players[0].score = 50; g4.players[1].score = 50; g4.players[2].score = 10;
+  var s4 = g4.standings();
+  ok(s4[0].rank === 1 && s4[1].rank === 1 && s4[2].rank === 3, 'blitz: skor sama, peringkat sama');
+
+  // jeda: waktu dan bot berhenti
+  var t5 = bz(9, { seats: seats(4) }, true), g5 = t5.g;
+  g5.players[0].plan = { at: 5000 };
+  t5.c.now += 3000; g5.tick();
+  var rem = g5.remaining();
+  ok(g5.pause() && g5.submit(YOU, solveTokens(g5)).error === 'phase', 'blitz jeda: kirim ditolak saat dijeda');
+  t5.c.now += 600000; g5.tick();
+  ok(g5.phase === 'play' && !g5.players[0].solved && g5.remaining() === rem, 'blitz jeda: tidak ada yang berubah selama jeda');
+  g5.resume(); t5.c.now += 1900; g5.tick();
+  ok(!g5.players[0].solved, 'blitz jeda: bot belum benar pada detik 4,9 waktu main');
+  t5.c.now += 200; g5.tick();
+  ok(g5.players[0].solved && Math.abs(g5.players[0].solvedMs - 5100) < 1, 'blitz jeda: bot benar tepat setelah detik ke-5 waktu main');
+
+  // pengaturan salah ditolak; kartu sangat banyak ronde tetap bisa
+  var g6 = new Bz({ rng: mulberry32(10) });
+  var threw = 0;
+  try { g6.newGame({ seats: [{ human: true }] }); } catch (e) { threw++; }
+  try { g6.newGame({ seats: seats(9) }); } catch (e) { threw++; }
+  try { g6.newGame({ seats: seats(4), rounds: 12 }); } catch (e) { threw++; }
+  ok(threw === 3, 'blitz: kursi 1 atau 9 dan ronde 12 ditolak');
+  var t7 = bz(11, { seats: seats(8), rounds: 20 }), g7 = t7.g, allOk = true, n7 = 0;
+  while (g7.phase !== 'end' && n7++ < 200000) { if (g7.phase === 'play' && !G.Solver.solve(g7.cards)) allOk = false; t7.c.now += 250; g7.tick(); }
+  ok(g7.phase === 'end' && allOk && g7.round === 20, 'blitz: 8 kursi, 20 ronde, semua kartu bisa jadi 24');
 })();
 
 console.log(pass + ' lulus, ' + failN + ' gagal');
