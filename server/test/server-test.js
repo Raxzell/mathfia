@@ -602,6 +602,65 @@ var CA = 'a'.repeat(32), CB = 'b'.repeat(32), CC = 'c'.repeat(32);
   ok(!n.last('state').lateWait && n.last('state').you === 1, 'gabung saat main: layar Nia sekarang pemain biasa');
   ok(r2.action('n', 'emote', 0).ok, 'gabung saat main: Nia bisa beraksi');
 })();
+// Datang lagi ke kursi sendiri (lewat kode, tanpa token), bukan ke kursi bot
+(function () {
+  // Blitz: Tes keluar, lalu masuk lagi lewat kode. Harus kembali ke kursinya dengan skornya, bukan ke Bot.
+  var t = mk({ seed: 9, roundMs: 30000 }), room = t.room, a = logger(), b = logger(), c = logger(), d = logger();
+  room.join('a', 'Ana', a, { cid: CA, ip: '1.1.1.1' });
+  room.setSettings('a', { mode: 'blitz' });
+  room.setSettings('a', { seats: 5, bots: 2, lateJoin: true });
+  room.join('b', 'Tes', b, { cid: CB, ip: '2.2.2.2' });
+  room.join('c', 'Cici', c, { cid: CC, ip: '3.3.3.3' });
+  room.startBy('a');
+  room.blitz.players[1].score = 50;
+  room.leave('b');
+  ok(room.blitz.players[1].out === true, 'kembali (Blitz): Tes keluar, kursinya keluar dari hitungan');
+  var r = room.join('b2', 'Tes', logger(), { cid: CB, ip: '2.2.2.2' });
+  ok(r.ok && r.pid === 1 && r.back && r.late, 'kembali (Blitz): masuk lewat kode ke kursi 1 sendiri, bukan kursi bot');
+  ok(room.blitz.freeBotSeat() === 3, 'kembali (Blitz): kursi bot tetap bebas untuk orang baru');
+  var r0 = room.blitz.round;
+  runUntil(t, function () { return room.blitz.round > r0 || room.blitz.phase === 'end'; });
+  ok(room.blitz.players[1].out === false && room.blitz.players[1].human && room.blitz.players[1].score === 50, 'kembali (Blitz): main lagi di ronde berikutnya dengan skornya');
+  ok(room.humans.filter(function (h) { return h.name.indexOf('Tes') === 0; }).length === 1, 'kembali (Blitz): tidak ada nama kembar "Tes 2"');
+  var rn = room.join('d', 'Dodi', d, { cid: 'd'.repeat(32), ip: '4.4.4.4' });
+  ok(rn.ok && rn.pid === 3 && !rn.back, 'orang baru tetap mengambil kursi bot');
+  // IP sama, nama sama, browser lain (misalnya HP yang sama pakai tab penyamaran)
+  room.leave('c');
+  var rc = room.join('c2', 'cici', logger(), { cid: '', ip: '3.3.3.3' });
+  ok(rc.ok && rc.pid === 2 && rc.back, 'kembali: IP dan nama sama juga dikenali');
+})();
+(function () {
+  // Classic: keluar lalu kembali di ronde yang sama = tetap di kursinya, tanpa menunggu.
+  var t = mk({ seed: 10, observeMs: 20000 }), room = t.room;
+  room.join('a', 'Ana', logger(), { cid: CA, ip: '1.1.1.1' });
+  room.setSettings('a', { seats: 4, bots: 2, leaveMode: 'bot', lateJoin: true });
+  room.join('b', 'Tes', logger(), { cid: CB, ip: '2.2.2.2' });
+  room.startBy('a');
+  room.leave('b');
+  var r = room.join('b2', 'Tes', logger(), { cid: CB });
+  ok(r.ok && r.pid === 1 && !r.late && room.game.players[1].leaving === false && room.game.players[1].human, 'kembali (Classic): ronde yang sama, langsung main di kursinya');
+  // Keluar lagi, lalu kursinya dipegang bot pengganti di batas ronde. Kembali = ambil lagi kursi itu.
+  room.leave('b2');
+  var r0 = room.game.round;
+  runUntil(t, function () { return room.game.round > r0 || room.game.phase === 'end'; });
+  ok(room.game.players[1].human === false, 'kembali (Classic): kursi Tes dipegang bot pengganti');
+  var pen = room.game.players[1].penalty;
+  var r2 = room.join('b3', 'Tes', logger(), { cid: CB });
+  ok(r2.ok && r2.pid === 1 && r2.late, 'kembali (Classic): memesan kursinya lagi dari bot pengganti');
+  var r1 = room.game.round;
+  runUntil(t, function () { return room.game.round > r1 || room.game.phase === 'end'; });
+  ok(room.game.phase === 'end' || (room.game.players[1].human && room.game.players[1].penalty >= pen), 'kembali (Classic): duduk lagi di ronde berikutnya, kartunya ikut');
+})();
+(function () {
+  var t = mk({ seed: 11, observeMs: 20000 }), room = t.room;
+  room.join('a', 'Ana', logger(), { cid: CA });
+  room.setSettings('a', { seats: 3, bots: 1 });
+  room.join('b', 'Tes', logger(), { cid: CB });
+  room.startBy('a');
+  room.leave('b');
+  ok(room.join('b2', 'Tes', logger(), { cid: CB }).ok, 'kembali: boleh walau "gabung saat main" mati');
+  ok(room.join('x', 'Asing', logger(), { cid: 'e'.repeat(32) }).error === 'started', 'orang baru tetap ditolak kalau "gabung saat main" mati');
+})();
 (function () {
   var mg = new Manager({ G: G, clock: function () { return 0; } });
   var ra = mg.create('a', '1.1.1.1', 'Ana', true, logger(), CA);

@@ -115,8 +115,31 @@ R.cap = function () { return this.settings.seats - this.settings.bots; };
  */
 R.pidOf = function (h) { return h && h.seat >= 0 ? h.seat : this.humans.indexOf(h); };
 R.byPid = function (pid) {
-  for (var i = 0; i < this.humans.length; i++) if (this.pidOf(this.humans[i]) === pid) return this.humans[i];
-  return null;
+  // Satu kursi bisa punya dua catatan: pemain lama yang pergi, dan orang baru di kursi itu. Yang masih ada didahulukan.
+  var old = null;
+  for (var i = 0; i < this.humans.length; i++) {
+    var h = this.humans[i];
+    if (this.pidOf(h) !== pid) continue;
+    if (!h.gone) return h;
+    old = old || h;
+  }
+  return old;
+};
+/**
+ * Pemain yang pernah duduk di room ini dan datang lagi lewat kode atau daftar (bukan token):
+ * ID browser sama, atau IP sama dengan nama sama. Hanya kursi yang sudah ditinggal (pergi atau putus).
+ */
+R.findReturning = function (cid, ip, low) {
+  var self = this, best = null;
+  this.humans.forEach(function (h) {
+    if (h.connId !== null || h.pending) return;
+    if (!((cid && h.cid === cid) || (ip && h.ip === ip && low && h.reqName === low))) return;
+    // Kursi yang sudah dipakai orang baru tidak bisa diambil lagi.
+    var now = self.byPid(self.pidOf(h));
+    if (now !== h && !now.gone) return;
+    if (!best || (best.gone && !h.gone)) best = h;
+  });
+  return best;
 };
 /** Masih bisa gabung saat main: tuan rumah mengizinkan dan ada kursi bot. */
 R.lateOpen = function () { return this.running() && this.settings.lateJoin && this.game.freeBotSeat() >= 0; };
@@ -171,6 +194,9 @@ R.join = function (id, name, send, meta) {
   var ip = typeof meta.ip === 'string' ? meta.ip : '';
   if (this.members[id]) return { ok: false, error: 'joined' };
   if (this.isBlocked({ cid: cid, ip: ip }, cleanName(name, 0))) return { ok: false, error: 'blocked' };
+  // Datang lagi ke kursi sendiri: selalu boleh, juga kalau gabung saat main mati.
+  var back = this.findReturning(cid, ip, cleanName(name, 0).toLowerCase());
+  if (back) return this.rejoin(back, id, send);
   var seat = -1;
   if (this.running()) {
     // Gabung saat main: hanya kalau tuan rumah mengizinkan, dan hanya ke kursi bot.
@@ -190,6 +216,24 @@ R.join = function (id, name, send, meta) {
   this.idleSince = null;
   if (seat >= 0) this.broadcastState(); else this.broadcastLobby();
   return { ok: true, pid: pid, code: this.code, token: h.token, late: seat >= 0 };
+};
+
+/** Pasang koneksi baru ke kursi lama pemain yang datang lagi (lihat findReturning). Token baru. */
+R.rejoin = function (h, id, send) {
+  var pid = this.pidOf(h), late = false;
+  if (this.running() && h.gone) {
+    // Kursi ditinggal: Classic bisa langsung (belum batas ronde) atau di ronde berikutnya, Blitz di ronde berikutnya.
+    var r = this.game.rejoinSeat(pid, h.name);
+    if (!r) return { ok: false, error: 'full' };
+    late = r === 'next';
+  }
+  h.gone = false; h.graceUntil = null; h.pending = late; h.back = true;
+  h.connId = id; h.send = send; h.token = crypto.randomBytes(16).toString('hex');
+  this.members[id] = h;
+  this.idleSince = null;
+  if (this.running()) { if (!late) this.game.setConnected(pid, true); this.broadcastState(); }
+  else this.broadcastLobby();
+  return { ok: true, pid: pid, code: this.code, token: h.token, late: late, back: true };
 };
 
 /**
@@ -268,9 +312,12 @@ R.drop = function (id) {
 /** Pemain pergi untuk selamanya. Di lobby kursinya dihapus. Di tengah game dia diganti di batas ronde. */
 R.remove = function (h) {
   if (this.running() && h.pending) {
-    // Belum sempat duduk (gabung saat main): kursi bot dilepas lagi, tidak ada yang berubah di meja.
+    // Belum sempat duduk (gabung saat main): kursi dilepas lagi, tidak ada yang berubah di meja.
+    // Pemain lama yang batal kembali tetap tercatat (pergi), supaya kursinya masih bisa diambil lagi nanti.
     this.game.cancelSeat(h.seat);
-    this.humans.splice(this.humans.indexOf(h), 1);
+    h.pending = false;
+    if (h.back) h.gone = true;
+    else this.humans.splice(this.humans.indexOf(h), 1);
     if (!this.humans.some(this.alive)) this.reset();
     else this.broadcastState();
   } else if (this.running()) {

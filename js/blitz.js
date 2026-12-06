@@ -237,9 +237,16 @@
   };
   P.cancelSeat = function (pid) {
     var p = this.players && this.players[pid];
-    if (!p || !p.joinAs) return false;
-    p.joinAs = null;
+    if (!p || (!p.joinAs && !p.rejoin)) return false;
+    p.joinAs = null; p.rejoin = false;
     return true;
+  };
+  /** Pemain yang pergi datang lagi ke kursinya sendiri, dengan skornya. Masuk lagi di ronde berikutnya. */
+  P.rejoinSeat = function (pid) {
+    var p = this.players && this.players[pid];
+    if (!p || !p.human || !p.out || p.rejoin) return false;
+    p.rejoin = true;
+    return 'next';
   };
   P.freeBotSeat = function () {
     var ps = this.players || [];
@@ -249,6 +256,11 @@
   P.applyJoins = function () {
     var self = this;
     (this.players || []).forEach(function (p) {
+      if (p.rejoin) {
+        p.rejoin = false; p.out = false; p.connected = true; p.plan = null;
+        self.emit('joined', { pid: p.id });
+        return;
+      }
       if (!p.joinAs) return;
       p.human = true; p.name = p.joinAs; p.joinAs = null;
       p.persona = null; p.plan = null; p.connected = true;
@@ -259,7 +271,7 @@
   P.next = function () {
     if (this.phase !== 'result' || this.paused) return;
     // Tinggal satu pemain (atau kurang): game selesai.
-    if (this.round < this.totalRounds && this.active().length >= MIN_SEATS) this.applyJoins();
+    if (this.round < this.totalRounds) this.applyJoins(); // yang kembali ikut dihitung sebelum cek jumlah pemain
     if (this.round >= this.totalRounds || this.active().length < MIN_SEATS) {
       this.phase = 'end';
       this.emit('end');
