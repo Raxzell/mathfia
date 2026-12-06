@@ -217,3 +217,69 @@ Notes on the build: the seat copy in localStorage never connects by itself, so t
 | Skins, skills per character | Need an owner to save them |
 
 Note: item 3 above ("local statistics") is moved to the accounts group. Casual vs Ranked stays tied to accounts too.
+
+---
+
+## 7. Publishing on itch.io and as an app (planned, no accounts)
+
+Written 2026-12-06. Planning only, no code yet.
+
+### What works today
+
+| Target | How | Solo | Online |
+|---|---|---|---|
+| itch.io browser game | Upload a `.zip` with `index.html` at the top | Works as is | Needs the changes below |
+| Windows app | Wrap the game with Electron or Tauri, upload the `.exe` or installer | Works | Needs the same changes |
+| Android app | Wrap the game with Capacitor, upload the `.apk` | Works | Needs the same changes |
+
+### What online play needs
+
+1. The client must connect to a fixed server (`https://mathfia.onrender.com`), not to the address it was opened from. Today the socket address and `/api/rooms` are relative.
+2. The server must accept other origins for sockets and for `/api/rooms` and `/api/feedback` (CORS), only for a short allow list (the itch.io game address, the app origins).
+3. The Content Security Policy in `server/security.js` must allow the game address as an origin, and the page served from itch.io needs its own policy (itch.io embeds the game in an iframe).
+4. Invite links `/r/CODE` point to the Render address, so a friend without the app can still open the room in a browser. Inside the app, "Share" should copy that web link.
+5. `localStorage` and `sessionStorage` work in an itch.io iframe, but some browsers block them in third-party frames. The game must still start if they are blocked (it already falls back, to verify).
+6. Render free tier sleeps. The first online player waits up to a minute. Show a "waking the server" message, or pay for an always-on plan before a public launch.
+
+### Order and size
+
+| Step | Item | Size |
+|---|---|---|
+| 1 | Server address setting (one constant, empty = same origin) and CORS allow list | Small |
+| 2 | itch.io build script: copies only the game files into `dist/itch/` and zips them | Small |
+| 3 | Test the zip locally in a frame, then upload as a "Playable in browser" project (set 1000 x 700 and mobile friendly) | Small |
+| 4 | Windows app (Tauri preferred: small installer; Electron is simpler but about 100 MB) | Medium |
+| 5 | Android app (Capacitor, signed `.apk`; Play Store later needs a paid developer account) | Medium |
+
+### Decisions for later
+
+- **Name and page**: title, short description, screenshots (the `promo/` folder already has them), cover image 630 x 500, tags (card game, math, multiplayer, bluff).
+- **Price**: free first. itch.io lets you add "pay what you want" later.
+- **Beta label stays** in the build, so players know it can change.
+- **Privacy**: the feedback form sends device type. Add one line on the itch.io page.
+- **Updates**: the browser build updates only when a new zip is uploaded. Keep the version in `js/version.js` and show it in the build.
+- Do this after the room control package is merged and tested with friends.
+
+---
+
+## Beta status (2026-12-06)
+
+| Area | Status |
+|---|---|
+| Classic mode with Impossible button | Done |
+| Blitz mode (solo and online 2 to 8), Combine calculator, tutorial | Done |
+| Room name, name search, mode and time filters | Done |
+| Rejoin 90 s, back to room, remove player, join during a game | Built on `room-control`, PR to open |
+| Sound, music, volume, Beta label, version number | Done |
+| Rules in English and Indonesian | Done |
+| Feedback form to Discord | Needs a new webhook (the owner's step) |
+
+Open before calling the beta finished:
+
+1. Open the PR for `room-control`, wait for the `browser` check to be green, and merge.
+2. Play Blitz and Classic online with friends on real phones, 4 or more people. This has not been done on real devices yet.
+3. Check that Render has `TRUST_PROXY=3`.
+4. Create the Discord webhook and run `npm run test-webhook`.
+5. Tutorial and small fixes found in step 2.
+
+Not part of the beta: accounts, statistics, ranked, seasons, vote kick, skins, the promo video, itch.io and the apps (section 7).
