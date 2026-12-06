@@ -228,7 +228,7 @@ Client to server (all use acknowledgements):
 | `resume` | `{ code, token }` |
 | `leave` | none (leave now, no grace period) |
 | `char` | character number 0 to 8 (lobby only) |
-| `settings` | host only, lobby only: `mode` (`classic` or `blitz`), `speed`, `seconds` (20 to 180), `decks` (Classic), `rounds` (Blitz: 10, 15, 20), `seats` (Classic 2 to 4, Blitz 2 to 8), `bots`, `leaveMode` (Classic), `listed`. Changing `mode` resets the time to that mode's default and trims seats and bots to fit. |
+| `settings` | host only, lobby only: `mode` (`classic` or `blitz`), `speed`, `seconds` (20 to 180), `decks` (Classic), `rounds` (Blitz: 5 to 30), `seats` (Classic 2 to 4, Blitz 2 to 8), `bots`, `leaveMode` (Classic), `listed`. Changing `mode` resets the time to that mode's default and trims seats and bots to fit. |
 | `start` | host only |
 | `toggle` | `true` or `false`, or `'answer'`, `'impossible'`, `'off'`. Impossible lights the lamp like answer; other players never see which one. |
 | `pick` | player id to accuse |

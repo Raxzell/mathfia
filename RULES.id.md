@@ -191,7 +191,7 @@ Blitz adalah adu cepat. Tidak ada saklar, tudingan, atau tombol Mustahil.
 - Dengan Gabung, hasil 24 langsung terkirim. Dengan Ketik, rumus yang salah membuatmu menunggu 1,5 detik.
 - 10, 15, atau 20 ronde. Skor tertinggi menang. Skor sama berarti peringkat sama. Tiga teratas naik podium.
 - Solo: melawan 3 bot. Mudah, Normal, dan Sulit mengatur seberapa sering dan seberapa cepat bot menemukan jawaban. Pilih 30, 45, atau 60 detik, atau waktu sendiri dari 20 sampai 180 detik.
-- Online: host memilih Blitz di pengaturan room. 2 sampai 8 pemain, paling banyak 7 bot (selalu Normal), 10, 15, atau 20 ronde, dan waktu siap pakai atau waktu sendiri dari 20 sampai 180 detik. Pemain yang keluar tidak diganti, skornya tetap di papan. Kalau tinggal kurang dari 2 pemain, game selesai.
+- Online: host memilih Blitz di pengaturan room. 2 sampai 8 pemain, paling banyak 7 bot (selalu Normal), 10, 15, atau 20 ronde atau panjang sendiri dari 5 sampai 30, dan waktu siap pakai atau waktu sendiri dari 20 sampai 180 detik. Pemain yang keluar tidak diganti, skornya tetap di papan. Kalau tinggal kurang dari 2 pemain, game selesai.
 - Tutorial Blitz 5 langkah ada di Cara main.
 
 ---

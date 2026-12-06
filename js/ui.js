@@ -834,6 +834,46 @@
     el.innerHTML = chips.map(function (c) { return '<span class="rs-chip">' + esc(c) + '</span>'; }).join('');
   }
 
+  /**
+   * Penggeser yang berhenti di tiap angka (step 1), dengan tanda di bawahnya, dan kotak angka di kanan.
+   * min..max = ujung penggeser. lo..hi = yang boleh dipilih sekarang (sisanya diredupkan). label = tanda tiap berapa angka.
+   */
+  function slideRow(key, min, max, val, lo, hi, label, off) {
+    var ticks = '';
+    for (var n = min; n <= max; n++) {
+      var cls = (n === val ? ' on' : '') + (n < lo || n > hi ? ' no' : '') + ((n - min) % label === 0 || n === max ? ' lb' : '');
+      ticks += '<i class="' + cls.trim() + '"><b>' + n + '</b></i>';
+    }
+    return '<div class="rs-slide" data-lo="' + lo + '" data-hi="' + hi + '">' +
+      '<div class="rs-track"><input type="range" class="rs-range" data-range="' + key + '" min="' + min + '" max="' + max + '" step="1" value="' + val + '"' +
+      ' style="--p:' + ((val - min) / (max - min) * 100).toFixed(2) + '%" aria-label="' + esc(T(key === 'rounds' ? 'bzRounds' : key === 'bots' ? 'setBots' : 'rs_players')) + '"' + (off ? ' disabled' : '') + '>' +
+      '<div class="rs-ticks" aria-hidden="true">' + ticks + '</div></div>' +
+      '<input type="number" class="rs-numbox" data-num="' + key + '" inputmode="numeric" min="' + lo + '" max="' + hi + '" value="' + val + '"' + (off ? ' disabled' : '') +
+      ' aria-label="' + esc(T(key === 'rounds' ? 'bzRounds' : key === 'bots' ? 'setBots' : 'rs_players')) + '"></div>';
+  }
+  /** Saat penggeser digeser: tahan di batas lo..hi, ganti angka di kotak, bunyi "tik" tiap pindah angka. */
+  function slideMove(el) {
+    var row = el.closest('.rs-slide'), lo = +row.getAttribute('data-lo'), hi = +row.getAttribute('data-hi');
+    var v = Math.max(lo, Math.min(hi, +el.value));
+    if (+el.value !== v) el.value = v;
+    var min = +el.min, max = +el.max;
+    el.style.setProperty('--p', ((v - min) / (max - min) * 100).toFixed(2) + '%');
+    var box = row.querySelector('[data-num]');
+    if (box && +box.value !== v) { box.value = v; S.tick(); }
+    row.querySelectorAll('.rs-ticks i').forEach(function (t, i) { t.classList.toggle('on', i + min === v); });
+    return v;
+  }
+  /** Kirim angka dari penggeser atau kotak angka. */
+  function slideSend(el) {
+    var row = el.closest('.rs-slide'), lo = +row.getAttribute('data-lo'), hi = +row.getAttribute('data-hi');
+    var v = parseInt(el.value, 10);
+    if (!isFinite(v)) { refreshRoomSheet(); return; }
+    v = Math.max(lo, Math.min(hi, v));
+    var key = el.getAttribute('data-range') || el.getAttribute('data-num');
+    if (game.settings && game.settings[key] === v) { refreshRoomSheet(); return; }
+    sendSetting(key, v, key === 'rounds');
+  }
+
   function roomSetHtml() {
     var st = game.settings;
     if (!st) return '';
@@ -864,20 +904,28 @@
     var maxSeats = bz ? 8 : 4, seatList = [], botList = [], i;
     for (i = 2; i <= maxSeats; i++) seatList.push(i);
     for (i = 0; i < maxSeats; i++) botList.push(i);
-    var pc = seatList.map(function (n) {
-      var cap = n - Math.min(st.bots, n - 1);
-      return card('seats', n, n, n === 2 ? T('rs_1v1') : bz ? '' : T('rs_nPlayers', { n: n }), st.seats === n, cap < humans);
-    }).join('');
-    h += group(T('rs_players'), pc).replace('class="rs-cards"', 'class="rs-cards' + (bz ? ' nums' : '') + '"');
-    var bc = botList.map(function (b) {
-      var seats = Math.max(st.seats, b + 1), cap = seats - b;
-      return card('bots', b, b, b === 0 ? T('rs_noBots') : bz ? '' : botsText(b), st.bots === b, cap < humans);
-    }).join('');
-    h += group(T('setBots'), bc, '<div class="rs-hint">' + T('rs_split', { h: st.seats - st.bots, b: st.bots }) + '</div>').replace('class="rs-cards"', 'class="rs-cards' + (bz ? ' nums' : '') + '"');
+    var hum = Math.max(1, humans);
     if (bz) {
-      var rc = G.Blitz.ROUND_OPTIONS.map(function (r) { return card('rounds', r, r, T('bzRoundsN', { n: r }), st.rounds === r); }).join('');
-      h += group(T('bzRounds'), rc, '<div class="rs-hint">' + T('rs_bzHint') + '</div>');
+      // Blitz: banyak pilihan, jadi pemain dan bot memakai penggeser yang berhenti di tiap angka, plus kotak angka.
+      h += '<div class="rs-group"><div class="rs-label">' + T('rs_players') + '</div>' + slideRow('seats', 2, 8, st.seats, Math.max(2, hum), 8, 1, !isHost) + '</div>';
+      h += '<div class="rs-group"><div class="rs-label">' + T('setBots') + '</div>' + slideRow('bots', 0, 7, st.bots, 0, 8 - hum, 1, !isHost) +
+        '<div class="rs-hint">' + T('rs_split', { h: st.seats - st.bots, b: st.bots }) + '</div></div>';
+      var customR = ui.customRounds || G.Blitz.ROUND_OPTIONS.indexOf(st.rounds) < 0;
+      var rc = G.Blitz.ROUND_OPTIONS.map(function (r) { return card('rounds', r, r, T('bzRoundsN', { n: r }), !customR && st.rounds === r); }).join('') +
+        card('customRounds', 1, ICON.pencil, T('rs_custom'), customR);
+      h += group(T('bzRounds'), rc, (customR ? slideRow('rounds', G.Blitz.MIN_ROUNDS, G.Blitz.MAX_ROUNDS, st.rounds, G.Blitz.MIN_ROUNDS, G.Blitz.MAX_ROUNDS, 5, !isHost) : '') +
+        '<div class="rs-hint">' + (customR ? T('rs_roundsRange', { a: G.Blitz.MIN_ROUNDS, b: G.Blitz.MAX_ROUNDS }) + ' ' : '') + T('rs_bzHint') + '</div>');
     } else {
+      var pc = seatList.map(function (n) {
+        var cap = n - Math.min(st.bots, n - 1);
+        return card('seats', n, n, n === 2 ? T('rs_1v1') : T('rs_nPlayers', { n: n }), st.seats === n, cap < humans);
+      }).join('');
+      h += group(T('rs_players'), pc);
+      var bc = botList.map(function (b) {
+        var seats = Math.max(st.seats, b + 1), cap = seats - b;
+        return card('bots', b, b, b === 0 ? T('rs_noBots') : botsText(b), st.bots === b, cap < humans);
+      }).join('');
+      h += group(T('setBots'), bc, '<div class="rs-hint">' + T('rs_split', { h: st.seats - st.bots, b: st.bots }) + '</div>');
       var dc = [1, 2, 3].map(function (d) { return card('decks', d, d * 13, (d === 1 ? T('rs_oneDeck') : T('rs_decks', { n: d })), st.decks === d); }).join('');
       h += group(T('rs_length'), dc, '<div class="rs-hint">' + T('rs_lengthHint') + '</div>');
       // "Diganti bot" hanya masuk akal kalau ada bot. Tanpa bot server memaksa "lanjut tanpa dia".
@@ -896,8 +944,9 @@
     if (ui.sheet !== 'roomset') return;
     var el = $('sheet'), a = document.activeElement, top = el.scrollTop, sel = '';
     if (a && el.contains(a)) {
-      if (a.id === 'secInput') return; // tuan rumah sedang mengetik. Jangan timpa isinya.
-      if (a.hasAttribute('data-set')) sel = '[data-set="' + a.getAttribute('data-set') + '"][data-val="' + a.getAttribute('data-val') + '"]';
+      if (a.id === 'secInput' || a.hasAttribute('data-num')) return; // tuan rumah sedang mengetik. Jangan timpa isinya.
+      if (a.hasAttribute('data-range')) sel = '[data-range="' + a.getAttribute('data-range') + '"]';
+      else if (a.hasAttribute('data-set')) sel = '[data-set="' + a.getAttribute('data-set') + '"][data-val="' + a.getAttribute('data-val') + '"]';
       else if (a.hasAttribute('data-step')) sel = '[data-step="' + a.getAttribute('data-step') + '"]';
     }
     renderSheet();
@@ -926,14 +975,19 @@
     if (game.host !== game.you || !net.settings) return;
     var st = game.settings, patch = {}, v;
     if (key === 'customTime') { ui.customTime = true; refreshRoomSheet(); return; }
+    if (key === 'customRounds') { ui.customRounds = true; refreshRoomSheet(); return; }
     if (key === 'seconds') ui.customTime = !!keepCustom;
+    if (key === 'rounds') ui.customRounds = !!keepCustom;
+    if (key === 'mode') ui.customRounds = false;
     if (key === 'mode') ui.customTime = false; // waktu kembali ke bawaan mode baru
     if (key === 'leaveMode' || key === 'mode') v = raw;
     else if (key === 'listed') v = raw === 'true';
     else v = parseInt(raw, 10);
     patch[key] = v;
-    if (key === 'seats' && st.bots > v - 1) patch.bots = v - 1;
-    if (key === 'bots' && v > st.seats - 1) patch.seats = v + 1;
+    // Manusia di lobby harus tetap kebagian kursi: kursi dikurangi = bot ikut turun, bot ditambah = kursi ikut naik.
+    var hum = Math.max(1, (game.lobbyPlayers || []).length), maxSeats = st.mode === 'blitz' ? 8 : 4;
+    if (key === 'seats' && st.bots > v - hum) patch.bots = Math.max(0, v - hum);
+    if (key === 'bots' && v + hum > st.seats) patch.seats = Math.min(maxSeats, v + hum);
     net.settings(patch, function (r) {
       if (r.ok) { roomMsg(''); return; }
       var k = 'set_' + r.error;
@@ -1099,7 +1153,9 @@
     if (!served) { el.innerHTML = ''; return; }
     // Daftar dibangun ulang tiap 4 detik. Simpan fokus pada tombol Gabung supaya pengguna keyboard tidak kehilangan tempat.
     var fc = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-room');
-    var list = (roomList || []).filter(function (r) { return ui.roomSpeed === 'all' || r.speed === ui.roomSpeed; });
+    var list = (roomList || []).filter(function (r) {
+      return (ui.roomMode === 'all' || (r.mode || 'classic') === ui.roomMode) && (ui.roomSpeed === 'all' || r.speed === ui.roomSpeed);
+    });
     var h = '';
     if (!roomList) h = '<div class="rooms-empty">' + T('roomsLoading') + '</div>';
     else if (!list.length) h = '<div class="rooms-empty">' + T(roomList.length ? 'roomsNoMatch' : 'roomsEmpty') + '</div>';
@@ -1168,7 +1224,7 @@
   }
 
   // ---------- main online: layar awal (3 pilihan), Cari room, Pakai kode ----------
-  ui.onlineView = 'hub'; ui.roomSpeed = 'all';
+  ui.onlineView = 'hub'; ui.roomSpeed = 'all'; ui.roomMode = 'all';
   var ONLINE_TITLE = { hub: 'playOnline', find: 'findRoom', code: 'useCode' };
   function renderOnline() {
     var v = ui.onlineView;
@@ -1203,8 +1259,11 @@
   function renderRoomFilter() {
     var el = $('roomFilter');
     if (!el) return;
-    el.innerHTML = ['all', 'relax', 'normal', 'fast'].map(function (k) {
-      return '<button class="on-chip" data-rspeed="' + k + '" aria-pressed="' + (ui.roomSpeed === k) + '">' + T(k === 'all' ? 'roomsAll' : 'speed_' + k) + '</button>';
+    // Dua saringan: mode (Semua, Classic, Blitz) lalu kecepatan.
+    el.innerHTML = ['all', 'classic', 'blitz'].map(function (k) {
+      return '<button class="on-chip" data-rmode="' + k + '" aria-pressed="' + (ui.roomMode === k) + '">' + T(k === 'all' ? 'roomsAll' : k === 'classic' ? 'modeClassic' : 'modeBlitz') + '</button>';
+    }).join('') + '<span class="on-sep" aria-hidden="true"></span>' + ['all', 'relax', 'normal', 'fast'].map(function (k) {
+      return '<button class="on-chip" data-rspeed="' + k + '" aria-pressed="' + (ui.roomSpeed === k) + '">' + T(k === 'all' ? 'roomsAnySpeed' : 'speed_' + k) + '</button>';
     }).join('');
   }
   /** Kolom kode tampil sebagai 5 kotak. Isinya diambil dari input asli. */
@@ -1773,9 +1832,15 @@
   }
 
   // Satu pendengar untuk lembar: bintang, cabang developer, isian "lainnya", kirim.
+  // Penggeser pengaturan room: geser = angka ikut berubah, lepas = dikirim ke server.
+  $('sheet').addEventListener('input', function (e) {
+    var t = e.target;
+    if (t && t.hasAttribute && t.hasAttribute('data-range') && ui.sheet === 'roomset') slideMove(t);
+  });
   $('sheet').addEventListener('change', function (e) {
     var t = e.target;
     if (t && t.id === 'secInput' && ui.sheet === 'roomset') { sendSeconds(parseInt(t.value, 10)); return; }
+    if (t && t.hasAttribute && (t.hasAttribute('data-range') || t.hasAttribute('data-num')) && ui.sheet === 'roomset') { slideSend(t); return; }
     if (!t || ui.sheet !== 'feedback') return;
     if (t.name === 'rating') {
       var v = +t.value;
@@ -1953,6 +2018,7 @@
     }
     if (b.id === 'goFind') { S.click(); goOnlineView('find'); return; }
     if (b.id === 'goCode') { S.click(); ui.menuMsg = ''; renderMenuMsg(); goOnlineView('code'); return; }
+    if (b.hasAttribute('data-rmode')) { S.click(); ui.roomMode = b.getAttribute('data-rmode'); renderRoomFilter(); renderRooms(); return; }
     if (b.hasAttribute('data-rspeed')) { S.click(); ui.roomSpeed = b.getAttribute('data-rspeed'); renderRoomFilter(); renderRooms(); return; }
     if (b.id === 'emoteBtn') { S.click(); ui.emoteOpen = !ui.emoteOpen; renderMe(); var f = ui.emoteOpen && $('me').querySelector('.emote:not(:disabled)'); if (f) f.focus(); return; }
     if (b.id === 'fbOpts') { S.click(); closeOpts(); openSheet('feedback'); return; }
@@ -2086,6 +2152,7 @@
   document.addEventListener('keydown', function (e) {
     if (ui.sheet) {
       if (e.key === 'Enter' && e.target.id === 'secInput') { e.preventDefault(); sendSeconds(parseInt(e.target.value, 10)); return; }
+      if (e.key === 'Enter' && e.target.hasAttribute && e.target.hasAttribute('data-num')) { e.preventDefault(); e.target.blur(); return; } // blur memicu change
       if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
       else if (e.key === 'Enter' && e.target.id === 'profName') { e.preventDefault(); saveProfile(); }
       else if (ui.sheet === 'tutorial' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { e.preventDefault(); tutGo(ui.tutStep + (e.key === 'ArrowRight' ? 1 : -1)); }

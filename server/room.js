@@ -22,7 +22,8 @@ function speedOf(sec) { return sec >= 105 ? 'relax' : sec <= 60 ? 'fast' : 'norm
 var LEAVE_MODES = ['bot', 'continue'];
 // Classic: 2 sampai 4 kursi, paling banyak 3 bot. Blitz: 2 sampai 8 kursi, paling banyak 7 bot.
 var MODES = { classic: { seats: 4, seconds: 90 }, blitz: { seats: 8, seconds: 45 } };
-var BZ_ROUNDS = [10, 15, 20];
+var BZ_ROUNDS = [10, 15, 20];           // pilihan siap pakai Blitz
+var BZ_MIN_ROUNDS = 5, BZ_MAX_ROUNDS = 30; // panjang sendiri, sama dengan js/blitz.js
 var BOTS = [
   { name: 'Bot A', persona: 'honest' },
   { name: 'Bot B', persona: 'bluffer' },
@@ -255,7 +256,7 @@ R.setSettings = function (id, p) {
   if (p.seconds !== undefined) { if (!inRange(p.seconds, SEC_MIN, SEC_MAX)) return { ok: false, error: 'bad' }; s.seconds = p.seconds; }
   s.speed = speedOf(s.seconds);
   if (p.decks !== undefined) { if (!inRange(p.decks, 1, 3)) return { ok: false, error: 'bad' }; s.decks = p.decks; }
-  if (p.rounds !== undefined) { if (BZ_ROUNDS.indexOf(p.rounds) < 0) return { ok: false, error: 'bad' }; s.rounds = p.rounds; }
+  if (p.rounds !== undefined) { if (!inRange(p.rounds, BZ_MIN_ROUNDS, BZ_MAX_ROUNDS)) return { ok: false, error: 'bad' }; s.rounds = p.rounds; }
   if (p.seats !== undefined) { if (!inRange(p.seats, 2, maxSeats)) return { ok: false, error: 'bad' }; s.seats = p.seats; }
   if (p.bots !== undefined) { if (!inRange(p.bots, 0, maxSeats - 1)) return { ok: false, error: 'bad' }; s.bots = p.bots; }
   if (p.leaveMode !== undefined) { if (LEAVE_MODES.indexOf(p.leaveMode) < 0) return { ok: false, error: 'bad' }; s.leaveMode = p.leaveMode; }
@@ -450,5 +451,5 @@ R.onGame = function (type, d, g) {
 module.exports = {
   Room: Room, cleanTokens: cleanTokens, cleanName: cleanName,
   SEC_MIN: SEC_MIN, SEC_MAX: SEC_MAX, speedOf: speedOf,
-  SPEEDS: SPEEDS, BOTS: BOTS, MODES: MODES, BZ_ROUNDS: BZ_ROUNDS, GRACE_MS: GRACE_MS, EMOTE_COOLDOWN: EMOTE_COOLDOWN, CHAR_COUNT: CHAR_COUNT
+  SPEEDS: SPEEDS, BOTS: BOTS, MODES: MODES, BZ_ROUNDS: BZ_ROUNDS, BZ_MIN_ROUNDS: BZ_MIN_ROUNDS, BZ_MAX_ROUNDS: BZ_MAX_ROUNDS, GRACE_MS: GRACE_MS, EMOTE_COOLDOWN: EMOTE_COOLDOWN, CHAR_COUNT: CHAR_COUNT
 };
