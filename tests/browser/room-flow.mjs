@@ -21,7 +21,7 @@ try {
   const code = await A.text('#lobbyCode');
   ok((await A.text('#lobbyKind')) === 'Pribadi', 'A: room baru bawaannya Pribadi');
   await A.ev(OPEN_RS); await sleep(300);
-  ok(await A.ev(`document.querySelectorAll('#sheet .rs-card').length`) === 2 + 4 + 3 + 4 + 3 + 2 + 2, 'A: lembar pengaturan berisi semua kartu (mode, waktu, pemain, bot, panjang, keluar, room)');
+  ok(await A.ev(`document.querySelectorAll('#sheet .rs-card').length`) === 2 + 4 + 3 + 4 + 3 + 2 + 2 + 2, 'A: lembar pengaturan berisi semua kartu (mode, waktu, pemain, bot, panjang, keluar, gabung saat main, room)');
   ok(await A.ev(`${pressed('seconds', 90)} && ${pressed('decks', 1)} && ${pressed('seats', 2)} && ${pressed('bots', 0)} && ${pressed('leaveMode', 'continue')} && ${pressed('listed', 'false')}`), 'A: nilai bawaan terpilih');
   ok(await A.ev(`document.querySelector('${opt('leaveMode', 'bot')}').disabled===true`), 'A: tanpa bot, "diganti bot" mati');
   await A.click(opt('listed', 'true'));

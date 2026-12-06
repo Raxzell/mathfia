@@ -47,6 +47,8 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       </div>
       <label class="vol"><span data-i18n="volume"></span><input type="range" id="musicVol" min="0" max="100" step="5"><output id="musicVolOut"></output></label>
     </div>
+    <!-- Hanya tuan rumah, saat main online: daftar pemain dengan tombol Keluarkan -->
+    <div class="kick-list hidden" id="kickOpts"></div>
     <div class="opts-act">
       <button class="btn hidden" id="restart" data-i18n="restart"></button>
       <button class="btn danger hidden" id="toMenu" data-i18n="leaveGame"></button>
@@ -123,6 +125,7 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
       </div>
 
       <div class="on-view" id="onHub">
+        <button class="resume-seat hidden" id="resumeSeat"><span class="ico" data-icon="back" aria-hidden="true"></span><span class="tx"><b id="resumeSeatTitle"></b><small data-i18n="resumeSeatSub"></small></span></button>
         <div class="on-tiles">
           <button class="on-tile pri" id="create">
             <span class="on-art" id="artCreate"><span class="on-badge">+</span></span>

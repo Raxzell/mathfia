@@ -144,6 +144,22 @@
   // ================= online =================
   var RECONNECT_TRIES = 15;
 
+  /**
+   * ID acak per browser (32 hex), disimpan di localStorage. Server memakainya hanya untuk blokir
+   * pemain yang dikeluarkan dari satu room. Hapus data situs = ID baru.
+   */
+  function browserId() {
+    try {
+      var v = localStorage.getItem('g24_cid');
+      if (/^[a-f0-9]{32}$/.test(v || '')) return v;
+      var a = new Uint8Array(16);
+      (window.crypto || window.msCrypto).getRandomValues(a);
+      v = Array.prototype.map.call(a, function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('');
+      localStorage.setItem('g24_cid', v);
+      return v;
+    } catch (e) { return ''; }
+  }
+
   function Online() {
     Base.call(this);
     this.mode = 'online';
@@ -181,7 +197,7 @@
         if (e.type === 'emote') self.fire('emote', e.data || {});
         else self.queue.push({ type: e.type, data: e.data || {} });
       });
-      sock.on('fail', function (e) { if (e && e.error === 'replaced') self.replaced = true; });
+      sock.on('fail', function (e) { if (e && e.error === 'replaced') self.replaced = true; if (e && e.error === 'kicked') self.kicked = true; });
       sock.on('disconnect', function (reason) { self.onDisconnect(sock, reason); });
       sock.on('connect', function () { if (self.joined && self.socket === sock) self.onReconnect(sock); });
       sock.io.on('reconnect_failed', function () { if (self.socket === sock && self.joined) self.final('lostServer'); });
@@ -207,9 +223,13 @@
       sock.on('connect', function () {
         if (self.joined || done) return;
         var ev = opts.mode === 'create' ? 'create' : 'join';
-        var payload = opts.mode === 'create' ? { nickname: nick, listed: !!opts.listed } : { code: opts.code, nickname: nick };
+        var payload = opts.mode === 'create' ? { nickname: nick, listed: !!opts.listed, cid: browserId() } : { code: opts.code, nickname: nick, cid: browserId() };
         sock.emit(ev, payload, function (r) {
-          if (r && r.ok) { self.joined = true; self.code = r.code || opts.code || ''; self.token = r.token || ''; self.sendChar(); finish(null); }
+          if (r && r.ok) {
+            self.joined = true; self.code = r.code || opts.code || ''; self.token = r.token || ''; self.late = !!r.late;
+            if (!r.late) self.sendChar(); // gabung saat main memakai tokoh kursi bot
+            finish(null);
+          }
           else finish((r && r.error) || 'failed');
         });
       });
@@ -241,7 +261,7 @@
     if (this.socket !== sock || this.leaving || !this.joined) return;
     if (reason === 'io client disconnect') return;
     // Server memutus kita (kursi diambil koneksi lain, atau ditolak): tidak ada sambung ulang.
-    if (reason === 'io server disconnect') return this.final(this.replaced ? 'replacedMsg' : 'lostServer');
+    if (reason === 'io server disconnect') return this.final(this.kicked ? 'kickedMsg' : this.replaced ? 'replacedMsg' : 'lostServer');
     this.reconnecting = true;
     this.fire('reconnecting');
   };
@@ -295,6 +315,11 @@
     if (!this.socket) return cb && cb({ ok: false, error: 'server' });
     this.socket.emit('settings', patch, ackOr(cb));
   };
+  /** Tuan rumah mengeluarkan pemain pid. Yang dikeluarkan tidak bisa masuk lagi ke room ini. */
+  O.kick = function (pid, cb) {
+    if (!this.socket) return cb && cb({ ok: false, error: 'server' });
+    this.socket.emit('kick', pid, ackOr(cb));
+  };
   O.startRoom = function (cb) {
     if (!this.socket) return cb && cb({ ok: false, error: 'server' });
     this.socket.emit('start', null, ackOr(cb));
@@ -317,7 +342,7 @@
   O.again = function (cb) {
     var self = this;
     if (!this.socket) return cb && cb('noserver');
-    this.socket.emit('join', { code: this.code, nickname: this.nick }, function (r) {
+    this.socket.emit('join', { code: this.code, nickname: this.nick, cid: browserId() }, function (r) {
       if (r && r.ok) { self.token = r.token || ''; self.joined = true; self.sendChar(); if (cb) cb(null); }
       else { if (cb) cb((r && r.error) || 'failed'); self.leave(); }
     });

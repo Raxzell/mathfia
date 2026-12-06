@@ -4,6 +4,11 @@ Mathfia is in beta. Versions follow `MAJOR.MINOR.PATCH`. The number lives in `js
 
 ## Unreleased
 
+- **Stronger rejoin**: a dropped seat is held for 90 seconds (was 45). The seat is also remembered across tabs, so after closing the tab, Play online shows "Back to room CODE".
+- **Remove a player**: the host taps the x on a lobby photo, or uses the player list in Settings during a game, and taps again to confirm. The removed player cannot join that room again (same browser ID, or same IP with the same name). IPs stay in server memory only and are never sent to other players.
+- **Join during a game** (host option, off by default): a new player takes a bot seat, with its penalty cards or score, at the next round. Until then they watch, with a note at the top.
+- **Find room** keeps rooms that are playing, with "Round 5/13". Join is lit only when the room allows joining during a game and a bot seat is free.
+
 - **Room name**: the host can name the room at the top of the room settings (up to 24 letters, no links). Empty means "Room <host>" / "<host>'s room", shown in each player's own language. The name is shown in the room list and in the lobby info line.
 - **Find room**: cards show the room name large, "by <host>" and the code small, then Classic or Blitz and the time. A search box filters by room name (or exact code), together with the mode and time filters. On phones the tags, player count and Join sit on a second line, so long names have room.
 - Find room: mode filter (All, Classic, Blitz) next to the time filter.

@@ -276,8 +276,15 @@ Dengan 3 pemain: 1 ON, 2 OFF → tiap OFF dapat 2.
 
 ### Sambung ulang dan emote (3c)
 
-- Pemain putus ditahan kursinya 45 detik. Keluar lewat tombol berarti langsung pergi.
+- Pemain putus ditahan kursinya 90 detik. Keluar lewat tombol berarti langsung pergi.
+- Kalau tab sudah ditutup, tab baru menampilkan "Lanjut ke room KODE" di Main online selama kursi masih ditahan.
 - Pengganti baru masuk di batas ronde: bot atau mode lanjut (pemain keluar dihitung kalah).
 - Game berakhir bila pemain aktif kurang dari 2.
+
+### Kontrol tuan rumah
+
+- **Keluarkan pemain.** Tuan rumah mengetuk tanda x kecil di foto lobi, atau membuka Pengaturan saat main. Ketukan kedua untuk yakin. Saat main, yang dikeluarkan pergi seperti pemain yang keluar (diganti bot di batas ronde, atau keluar dari hitungan). Yang dikeluarkan tidak bisa masuk lagi ke room itu: room memblokir browser yang sama, atau IP yang sama dengan nama yang sama. Ini pagar, bukan larangan sungguhan, karena belum ada akun. Blokir hilang saat room tutup.
+- **Gabung saat main** (bawaannya mati). Pemain baru mengambil kursi bot beserta kartu penaltinya (Classic) atau skornya (Blitz), jadi masuk belakangan tidak untung. Dia menonton sampai ronde berikutnya, lalu main. Tanpa kursi bot, tidak ada yang bisa masuk.
+- **Daftar room.** Room yang sedang main tetap tampil di Cari room dengan "Ronde 5/13". Tombol Gabung hanya menyala kalau gabung saat main diizinkan dan ada kursi bot.
 - Host mengatur waktu, jumlah pemain, bot, dek, dan mode keluar lewat tombol Pengaturan di lobi.
 - Emote: 4 pilihan, jeda 3 detik per pemain.

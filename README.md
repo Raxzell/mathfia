@@ -54,7 +54,10 @@ That makes the server reachable by every device on the network, so only do it on
 **Online**
 - Create a room, find an open room, or join with a 5-character code or an invite link (`/r/CODE`).
 - Classic or Blitz, chosen by the host. Classic: 2 to 4 seats; Blitz: 2 to 8 seats and up to 7 bots. The host chooses look time, decks, seats, bots, what happens when a player leaves, and whether the room is listed.
-- Reconnect: a refreshed or dropped player keeps the seat for 45 seconds.
+- Reconnect: a refreshed or dropped player keeps the seat for 90 seconds. A new tab offers "Back to room CODE".
+- Room name chosen by the host, and a search box in Find room.
+- Host controls: remove a player (blocked from that room by browser ID, or IP plus the same name; kept in memory only), and an optional "join during a game" that hands a bot seat to the new player at the next round.
+- Rooms that are playing stay in Find room, so the list looks alive.
 - Four emotes with a 3-second cooldown.
 - The server is authoritative. Clients only send actions, and never receive the deck, the bots' plans, or the solution before the result.
 
@@ -251,7 +254,7 @@ Per-IP limits use the player's address as seen by the server (see `TRUST_PROXY`)
 | Rooms created | 10 per minute per IP, 200 rooms in total |
 | Room list requests | 60 per minute per IP |
 | Feedback | 3 per 10 minutes per IP, body at most 16 KB |
-| Reconnect window | 45 seconds |
+| Reconnect window | 90 seconds |
 | Finished room kept alive | 60 seconds (so "Play again" can reuse the code) |
 
 Room codes have 5 characters and skip `0 O 1 I L`.

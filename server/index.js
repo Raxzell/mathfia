@@ -8,6 +8,8 @@
  *   join({code, nickname})       masuk room lewat kode. Balasan memuat token.
  *   resume({code, token})        sambung ulang ke kursi lama
  *   leave()                      keluar sekarang (beda dengan koneksi putus)
+ *   kick(pid)                    tuan rumah mengeluarkan pemain. Yang dikeluarkan diblokir di room itu.
+ *   create/join menerima `cid`   ID acak browser (32 hex). Hanya untuk blokir di satu room, tidak disimpan.
  *   char(k)                      pilih tokoh 0..8 di lobby. Ditolak 'taken' kalau dipakai manusia lain.
  *   settings({...})  start()     hanya tuan rumah, hanya di lobby
  *   toggle(bool | 'answer' | 'impossible' | 'off'), pick(pid), submit(tokens), impossible(), emote(id)
@@ -142,11 +144,19 @@ function createServer(opts) {
 
     socket.on('create', function (p, ack) {
       var o = obj(p);
-      reply(ack, mgr.create(socket.id, ip, o.nickname, o.listed === true, send));
+      reply(ack, mgr.create(socket.id, ip, o.nickname, o.listed === true, send, o.cid));
     });
     socket.on('join', function (p, ack) {
       var o = obj(p);
-      reply(ack, mgr.join(socket.id, ip, o.code, o.nickname, send));
+      reply(ack, mgr.join(socket.id, ip, o.code, o.nickname, send, o.cid));
+    });
+    socket.on('kick', function (pid, ack) {
+      var r = mgr.kick(socket.id, pid);
+      if (r.ok && r.connId) {
+        var target = io.sockets.sockets.get(r.connId);
+        if (target) { target.emit('fail', { error: 'kicked' }); target.disconnect(true); }
+      }
+      reply(ack, r.ok ? { ok: true } : r);
     });
     socket.on('resume', function (p, ack) {
       var o = obj(p);

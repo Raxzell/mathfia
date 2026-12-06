@@ -276,8 +276,15 @@ With 3 players: 1 ON, 2 OFF means each OFF player gets 2.
 
 ### Reconnect and emotes (3c)
 
-- A disconnected player keeps the seat for 45 seconds. Leaving with the button means leaving at once.
+- A disconnected player keeps the seat for 90 seconds. Leaving with the button means leaving at once.
+- If the tab was closed, a new tab shows "Back to room CODE" in Play online while the seat is held.
 - A replacement joins at the round boundary: a bot, or continue mode (the player who left counts as a loss).
 - The game ends when fewer than 2 players are active.
+
+### Host controls
+
+- **Remove a player.** The host taps the small x on a photo in the lobby, or opens Settings during a game. A second tap confirms. In a game, the removed player leaves like a player who quit (replaced by a bot at the round boundary, or out). A removed player cannot join that room again: the room blocks the same browser, or the same IP with the same name. This is a fence, not a real ban, because there are no accounts yet. The block ends when the room closes.
+- **Join during a game** (off by default). A new player takes a bot seat with its penalty cards (Classic) or score (Blitz), so joining late gives no advantage. The player watches until the next round, then plays. Without a free bot seat, nobody can join.
+- **Room list.** Rooms that are playing stay in Find room with "Round 5/13". Join is only lit when joining during a game is allowed and a bot seat is free.
 - The host sets time, players, bots, decks and leave mode with the Settings button in the lobby.
 - Emotes: 4 choices, a 3 second cooldown per player.
