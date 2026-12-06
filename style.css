@@ -648,12 +648,42 @@ body.in-game .bg-syms { opacity: .35; }
 .on-view .room-ava { width: 54px; height: 54px; border-width: 3px; }
 .on-view .room-ava svg { width: 44px; height: 44px; }
 .room-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.room-txt .room-host { font: 1.2rem var(--fD); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.room-txt small { color: var(--mute); font-size: .85rem; }
+.room-txt .room-name { font: 1.2rem/1.15 var(--fD); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-txt small { color: var(--mute); font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .room-txt .room-code { font: inherit; letter-spacing: .08em; color: var(--lamp); }
-.room-seats { display: flex; gap: 4px; }
-.room-seats i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--edge); background: #2b3260; }
-.room-seats i.on { background: var(--lamp); }
+.room-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
+.room-tag { padding: 1px 8px; border-radius: 999px; background: #2b3260; color: var(--ink); font: .74rem/1.5 var(--fT); white-space: nowrap; }
+.room-tag.bz { background: var(--lamp); color: var(--paperInk); }
+.room-side { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; flex: none; }
+.room-row .room-count { display: inline-flex; align-items: center; gap: 4px; font: .9rem var(--fD); color: var(--ink); }
+.room-count svg { width: 15px; height: 15px; }
+/* HP: nama room butuh lebar penuh. Baris bawah: label di kiri, jumlah pemain dan Gabung di kanan. */
+.room-side .room-tags { display: none; }
+@media (max-width: 440px) {
+  .on-view .room-row { flex-wrap: wrap; gap: 8px 10px; }
+  .on-view .room-ava { width: 42px; height: 42px; }
+  .on-view .room-ava svg { width: 34px; height: 34px; }
+  .room-txt .room-tags { display: none; }
+  .room-row .room-side { flex: 1 1 100%; flex-direction: row; align-items: center; gap: 10px; }
+  .room-side .room-tags { display: flex; flex-wrap: nowrap; margin: 0 auto 0 0; min-width: 0; }
+  .room-row .room-side { gap: 8px; min-width: 0; }
+  .on-view .room-row .btn { padding: 6px 12px; flex: none; }
+}
+@media (max-width: 360px) {
+  .room-side .room-tag { padding: 1px 6px; font-size: .7rem; }
+  .on-view .room-row { padding: 9px 10px; }
+}
+/* Kotak cari nama room: ikon kaca pembesar di kiri, menyatu dengan gaya kolom isian. */
+.room-search, .room-name-field { position: relative; display: block; margin-top: 10px; }
+.room-search .ico, .room-name-field .ico { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--mute); display: flex; pointer-events: none; }
+.room-search .ico svg, .room-name-field .ico svg { width: 18px; height: 18px; }
+.room-search .field, .room-name-field .field { padding-left: 40px; }
+.room-name-field { margin-top: 0; }
+.room-search .field::-webkit-search-cancel-button { filter: invert(1) opacity(.6); }
+/* Nama room di baris info lobby: dipotong "..." supaya baris tetap satu. */
+#lobbyInfo { display: flex; justify-content: center; align-items: baseline; gap: 6px; min-width: 0; }
+#lobbyInfo .lobby-name { color: var(--ink); min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+#lobbyInfo > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .on-view .rooms-empty { margin-top: 14px; padding: 26px 10px; text-align: center; border: 3px dashed var(--line); border-radius: 18px; }
 .on-hint { text-align: center; color: var(--mute); font-size: .88rem; margin: 16px 0 0; }
 .code-card { max-width: 440px; margin: 20px auto 0; padding: 18px; text-align: center; border: 3px solid var(--edge); border-radius: 22px; background: var(--panel2);

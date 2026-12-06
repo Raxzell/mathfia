@@ -41,6 +41,8 @@
     close: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
     gear: icon('<circle cx="12" cy="12" r="2.8"/><circle cx="12" cy="12" r="6.6"/><path stroke-width="3.4" d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M5.4 18.6l1.5-1.5M17.1 6.9l1.5-1.5"/>'),
     menu: icon('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+    user: icon('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'),
+    search: icon('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
     bulb: icon('<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>'),
     noentry: icon('<circle cx="12" cy="12" r="9"/><path d="M5.6 18.4L18.4 5.6"/>'),
     check: icon('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
@@ -739,7 +741,11 @@
   function renderLobby() {
     var names = game.lobbyNames || [];
     // Bot ikut dihitung: kursi total = kursi manusia + bot, dan bot sudah "datang" sejak awal.
-    $('lobbyInfo').textContent = T('lobbyWait', { k: names.length + (game.bots || 0), n: game.need + (game.bots || 0) });
+    // Nama room ikut di baris info (tidak menambah tinggi layar). Nama panjang dipotong "...".
+    var hostP = (game.lobbyPlayers || [])[game.host];
+    var rname = roomTitle({ name: game.settings && game.settings.name, host: hostP ? hostP.name : '' });
+    $('lobbyInfo').innerHTML = '<b class="lobby-name">' + esc(rname) + '</b><span class="lobby-sep" aria-hidden="true">·</span><span>' +
+      esc(T('lobbyWait', { k: names.length + (game.bots || 0), n: game.need + (game.bots || 0) })) + '</span>';
     $('lobbyCode').textContent = game.code;
     $('lobbyKind').textContent = T(game.listed ? 'kindPublic' : 'kindPrivate');
     $('lobbyMsg').textContent = ui.lobbyMsg ? T(ui.lobbyMsg) : '';
@@ -888,6 +894,11 @@
       return '<div class="rs-group"><div class="rs-label">' + label + '</div><div class="rs-cards" role="radiogroup" aria-label="' + esc(label) + '">' + cards + '</div>' + (extra || '') + '</div>';
     }
     var h = '', bz = st.mode === 'blitz';
+    // Nama room. Kosong = nama bawaan dari nama tuan rumah, dibuat di browser tiap pemain dalam bahasanya.
+    var hostP = (game.lobbyPlayers || [])[game.host], defName = T('roomDefault', { host: hostP ? hostP.name : '?' });
+    h += '<div class="rs-group"><label class="rs-label" for="roomNameInput">' + T('setRoomName') + '</label>' +
+      '<label class="room-name-field"><span class="ico" aria-hidden="true">' + ICON.pencil + '</span><input id="roomNameInput" class="field" type="text" maxlength="24" autocomplete="off" enterkeyhint="done" value="' + esc(st.name || '') + '" placeholder="' + esc(defName) + '"' + dis + '></label>' +
+      '<div class="rs-hint">' + T('roomNameHint', { d: esc(defName) }) + '</div></div>';
     // Mode: Classic (bluff dan tuding) atau Blitz (adu cepat). Ganti mode = waktu kembali ke bawaan mode itu.
     h += group(T('pickMode'), card('mode', 'classic', T('modeClassic'), T('rs_classicDesc'), !bz) + card('mode', 'blitz', T('modeBlitz'), T('rs_blitzDesc'), bz));
     // Waktu: tiga pilihan siap pakai + waktu sendiri. Classic: waktu mengamati. Blitz: waktu satu ronde.
@@ -944,7 +955,7 @@
     if (ui.sheet !== 'roomset') return;
     var el = $('sheet'), a = document.activeElement, top = el.scrollTop, sel = '';
     if (a && el.contains(a)) {
-      if (a.id === 'secInput' || a.hasAttribute('data-num')) return; // tuan rumah sedang mengetik. Jangan timpa isinya.
+      if (a.id === 'secInput' || a.id === 'roomNameInput' || a.hasAttribute('data-num')) return; // tuan rumah sedang mengetik. Jangan timpa isinya.
       if (a.hasAttribute('data-range')) sel = '[data-range="' + a.getAttribute('data-range') + '"]';
       else if (a.hasAttribute('data-set')) sel = '[data-set="' + a.getAttribute('data-set') + '"][data-val="' + a.getAttribute('data-val') + '"]';
       else if (a.hasAttribute('data-step')) sel = '[data-step="' + a.getAttribute('data-step') + '"]';
@@ -961,6 +972,19 @@
     if (m) m.textContent = key ? T(key) : '';
     clearTimeout(ui.roomMsgT);
     if (key) ui.roomMsgT = setTimeout(function () { ui.roomMsg = ''; var m2 = $('roomSetMsg'); if (m2) m2.textContent = ''; }, 3500);
+  }
+
+  function sendRoomName(v) {
+    if (game.host !== game.you || !net.settings) return;
+    v = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    if (v === ((game.settings && game.settings.name) || '')) return;
+    net.settings({ name: v }, function (r) {
+      if (r.ok) { roomMsg(''); return; }
+      var k = 'set_' + r.error;
+      roomMsg(T(k) !== k ? k : 'set_bad');
+      var inp = $('roomNameInput'); // kembalikan nama yang tersimpan
+      if (inp) inp.value = (game.settings && game.settings.name) || '';
+    });
   }
 
   function sendSeconds(n) {
@@ -1147,27 +1171,35 @@
   // ---------- daftar room terbuka (hanya saat dibuka lewat server) ----------
   var served = /^https?:$/.test(location.protocol);
   var roomList = null; // null = belum dimuat
+  /** Nama room yang dilihat pemain. Kosong = nama bawaan dari nama host, dalam bahasa pemain ini. */
+  function roomTitle(r) { return r && r.name ? r.name : T('roomDefault', { host: (r && r.host) || '?' }); }
   function renderRooms() {
     var el = $('rooms');
     if (!el) return;
     if (!served) { el.innerHTML = ''; return; }
     // Daftar dibangun ulang tiap 4 detik. Simpan fokus pada tombol Gabung supaya pengguna keyboard tidak kehilangan tempat.
     var fc = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-room');
+    var q = ($('roomSearch') ? $('roomSearch').value : '').trim().toLowerCase();
     var list = (roomList || []).filter(function (r) {
-      return (ui.roomMode === 'all' || (r.mode || 'classic') === ui.roomMode) && (ui.roomSpeed === 'all' || r.speed === ui.roomSpeed);
+      return (ui.roomMode === 'all' || (r.mode || 'classic') === ui.roomMode) && (ui.roomSpeed === 'all' || r.speed === ui.roomSpeed) &&
+        (!q || roomTitle(r).toLowerCase().indexOf(q) >= 0 || String(r.code || '').toLowerCase() === q);
     });
     var h = '';
     if (!roomList) h = '<div class="rooms-empty">' + T('roomsLoading') + '</div>';
-    else if (!list.length) h = '<div class="rooms-empty">' + T(roomList.length ? 'roomsNoMatch' : 'roomsEmpty') + '</div>';
+    else if (!list.length) h = '<div class="rooms-empty">' + (q && roomList.length ? T('roomsNoName', { q: esc(q) }) : T(roomList.length ? 'roomsNoMatch' : 'roomsEmpty')) + '</div>';
     else list.forEach(function (r) {
-      var hc = r.hostChar >= 0 && r.hostChar < CHARS.length ? r.hostChar : 0, need = Math.max(1, Math.min(4, +r.need || 1)), seats = '';
-      for (var i = 0; i < need; i++) seats += '<i' + (i < +r.count ? ' class="on"' : '') + '></i>';
+      var hc = r.hostChar >= 0 && r.hostChar < CHARS.length ? r.hostChar : 0, need = Math.max(1, Math.min(8, +r.need || 1));
+      var title = roomTitle(r);
+      // Label dipakai dua kali: di bawah nama (laptop) dan di baris bawah kartu (HP). CSS hanya menampilkan satu.
+      var tags = '<span class="room-tags"><span class="room-tag' + (r.mode === 'blitz' ? ' bz' : '') + '">' + T(r.mode === 'blitz' ? 'modeBlitz' : 'modeClassic') + '</span>' +
+        (r.seconds ? '<span class="room-tag">' + (+r.seconds) + ' ' + T('sec') + '</span>' : '') + '</span>';
+      // Kartu A: nama room besar, "oleh host · KODE" kecil, lalu label mode, waktu, dan jumlah pemain.
       h += '<div class="room-row"><span class="ava room-ava">' + charSvg(hc) + '</span>' +
-        '<span class="room-txt"><b class="room-host">' + esc(r.host) + '</b>' +
-        '<small>' + (r.mode === 'blitz' ? '<span class="bz-tag">' + T('modeBlitz') + '</span> ' : '') + '<span class="room-code">' + esc(r.code) + '</span> · ' + (r.seconds ? (+r.seconds) + ' ' + T('sec') + ' · ' : '') +
-        '<span class="room-count">' + (+r.count) + '/' + need + '</span> ' + T('roomsPlayers') + '</small></span>' +
-        '<span class="room-seats" aria-hidden="true">' + seats + '</span>' +
-        '<button class="btn pri" data-room="' + esc(r.code) + '" aria-label="' + esc(T('joinRoom') + ' ' + r.host + ' ' + r.code) + '">' + T('joinRoom') + '</button></div>';
+        '<span class="room-txt"><b class="room-name">' + esc(title) + '</b>' +
+        '<small class="room-by">' + T('roomBy', { host: esc(r.host) }) + ' · <span class="room-code">' + esc(r.code) + '</span></small>' +
+        tags + '</span>' +
+        '<span class="room-side">' + tags + '<span class="room-count">' + ICON.user + (+r.count) + '/' + need + '</span>' +
+        '<button class="btn pri" data-room="' + esc(r.code) + '" aria-label="' + esc(T('joinRoom') + ' ' + title + ' ' + r.code) + '">' + T('joinRoom') + '</button></span></div>';
     });
     el.innerHTML = h;
     if (fc) { var again = el.querySelector('[data-room="' + fc + '"]'); if (again) again.focus(); }
@@ -1266,6 +1298,8 @@
       return '<button class="on-chip" data-rspeed="' + k + '" aria-pressed="' + (ui.roomSpeed === k) + '">' + T(k === 'all' ? 'roomsAnySpeed' : 'speed_' + k) + '</button>';
     }).join('');
   }
+  // Kotak cari nama room: menyaring daftar yang sudah dimuat, tanpa meminta ke server.
+  if ($('roomSearch')) $('roomSearch').addEventListener('input', renderRooms);
   /** Kolom kode tampil sebagai 5 kotak. Isinya diambil dari input asli. */
   function renderCodeCells() {
     var inp = $('code');
@@ -1840,6 +1874,7 @@
   $('sheet').addEventListener('change', function (e) {
     var t = e.target;
     if (t && t.id === 'secInput' && ui.sheet === 'roomset') { sendSeconds(parseInt(t.value, 10)); return; }
+    if (t && t.id === 'roomNameInput' && ui.sheet === 'roomset') { sendRoomName(t.value); return; }
     if (t && t.hasAttribute && (t.hasAttribute('data-range') || t.hasAttribute('data-num')) && ui.sheet === 'roomset') { slideSend(t); return; }
     if (!t || ui.sheet !== 'feedback') return;
     if (t.name === 'rating') {
@@ -2152,6 +2187,7 @@
   document.addEventListener('keydown', function (e) {
     if (ui.sheet) {
       if (e.key === 'Enter' && e.target.id === 'secInput') { e.preventDefault(); sendSeconds(parseInt(e.target.value, 10)); return; }
+      if (e.key === 'Enter' && e.target.id === 'roomNameInput') { e.preventDefault(); e.target.blur(); return; } // blur memicu change
       if (e.key === 'Enter' && e.target.hasAttribute && e.target.hasAttribute('data-num')) { e.preventDefault(); e.target.blur(); return; } // blur memicu change
       if (e.key === 'Escape') { e.preventDefault(); closeSheet(); }
       else if (e.key === 'Enter' && e.target.id === 'profName') { e.preventDefault(); saveProfile(); }

@@ -152,3 +152,66 @@ English names can be added later.
 - **Per-character skills** (for example a one-time hint). Needs balance work. Wait for beta data.
 - **Skins,** donation link, no ads.
 - **New logo.**
+
+---
+
+## 6. Room name and room name filter (built)
+
+Written 2026-12-06. Built on branch `room-name` with design A (name large, "by host" small, Join on the right; on phones a second line for tags, count and Join). The search also matches an exact room code.
+
+### Idea
+
+- The host can set a room name in room settings. The default is `<host name>'s room` (Indonesian: `Room <host name>`).
+- The Find room list shows the room name instead of the host name. The host name stays as a small second line.
+- Find room gets a text box that filters by room name. It works together with the Mode and Time filters.
+
+### Where it touches the code
+
+| Part | Change |
+|---|---|
+| `server/room.js` | New setting `name`. The room summary (the line that returns `host:`) also returns `name`. |
+| Server checks | Trim, collapse spaces, max 24 characters, same character rules as player names. Empty means default. |
+| Default | Computed when the list is built, not stored. If the host changes their name or the host changes, the default follows. |
+| Room settings sheet | One text box at the top. |
+| Find room (`js/ui.js`) | One search box. Case-insensitive "contains" match. |
+| Lobby screen | Show the room name near the room code. |
+| Tests | Server: name limits, default, filter. Browser: type in the box, list narrows. |
+
+### Decisions and suggestions
+
+1. **Name moderation.** Anyone can type any text, shown to strangers in a public list. Suggest the same filter as player names, a 24 character limit, and no links. A real report or ban needs accounts.
+2. **Filter runs on the client.** The list is small, so no server change is needed. Revisit if the list grows.
+3. **Private rooms.** A private room is not in the list, so its name is only shown inside the lobby.
+4. **Language of the default.** Suggest storing "no name" and building the default text from the viewer's language. Then each player sees it in their own language.
+5. **Layout.** Room cards on a 320 px phone must still fit. Suggest the name on line 1 (cut with "..."), host and tags on line 2. Mockup first, like earlier screens.
+
+Size: small. Suggest shipping it with the room control package (rejoin, kick, join in progress), because they all change the same list card and the same settings sheet.
+
+---
+
+## Work split: no accounts vs needs accounts
+
+### Can be built now (no accounts)
+
+| Item | Size |
+|---|---|
+| Room name and room name filter (section 6) | Small |
+| Rejoin: 90 s seat hold, token in browser storage, "Back to room XYZ" in the menu | Small |
+| Host kick and room block (browser ID, or IP plus same name; fence only) | Medium |
+| Started rooms stay in the list, with "playing, round 5/15" | Medium |
+| Join in progress by taking a bot seat (host option, off by default) | Medium |
+| Tutorial and small polish found during beta | Small |
+
+### Needs accounts
+
+| Item | Why |
+|---|---|
+| Accounts (database and login) | Base for everything below |
+| Statistics (plays, wins, proofs) | Only meaningful when tied to one person. Not in the beta. |
+| Ranked ladder and seasons | Needs identity and fair play |
+| Answer rate (times accused vs really answered) | Needs stored history |
+| Real bans (kick that lasts) | A browser ID or IP is easy to dodge |
+| Vote kick | Better with accounts, so one person cannot fake many votes |
+| Skins, skills per character | Need an owner to save them |
+
+Note: item 3 above ("local statistics") is moved to the accounts group. Casual vs Ranked stays tied to accounts too.

@@ -164,7 +164,7 @@ try {
   await L.ev(RS_SET('listed', 'true')); await sleep(300); await L.ev(CLOSE_RS);
   await M.ev(`document.getElementById('goOnline').click()`); await sleep(200);
   await M.ev(`document.getElementById('goFind').click()`);
-  ok(await M.wait(`document.querySelector('#rooms .bz-tag')!==null`, 8000), 'daftar room: room Blitz diberi tanda');
+  ok(await M.wait(`document.querySelector('#rooms .room-tag.bz')!==null`, 8000), 'daftar room: room Blitz diberi tanda');
   ok(await M.ev(`document.querySelectorAll('#roomFilter [data-rmode]').length===3 && document.querySelectorAll('#roomFilter [data-rspeed]').length===4`), 'daftar room: saringan mode (3) dan waktu (4)');
   await M.ev(`document.querySelector('[data-rmode="classic"]').click()`); await sleep(200);
   ok(await M.ev(`document.querySelectorAll('#rooms .room-row').length===0 && document.querySelector('#rooms .rooms-empty')!==null`), 'daftar room: saringan Classic menyembunyikan room Blitz');

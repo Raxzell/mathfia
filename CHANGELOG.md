@@ -2,6 +2,13 @@
 
 Mathfia is in beta. Versions follow `MAJOR.MINOR.PATCH`. The number lives in `js/version.js` and `package.json`, is shown at the bottom of the settings sheet, and is sent with every feedback message.
 
+## Unreleased
+
+- **Room name**: the host can name the room at the top of the room settings (up to 24 letters, no links). Empty means "Room <host>" / "<host>'s room", shown in each player's own language. The name is shown in the room list and in the lobby info line.
+- **Find room**: cards show the room name large, "by <host>" and the code small, then Classic or Blitz and the time. A search box filters by room name (or exact code), together with the mode and time filters. On phones the tags, player count and Join sit on a second line, so long names have room.
+- Find room: mode filter (All, Classic, Blitz) next to the time filter.
+- New site icon: a white 24 card with fox ears.
+
 ## 0.4.0
 
 - **Blitz online**: the host picks Classic or Blitz in the room settings. Blitz rooms take 2 to 8 players and up to 7 bots, with 10, 15 or 20 rounds or a custom length (5 to 30), and a preset or custom time (20 to 180 seconds). Players and bots are set with sliders that stop at each number, with a number box next to them. The case-board lobby and the score strip handle 8 seats. The room list marks Blitz rooms.

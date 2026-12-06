@@ -11,6 +11,7 @@ var crypto = require('crypto');
 
 var MAX_TOKENS = 24;
 var NAME_MAX = 16;
+var ROOM_NAME_MAX = 24;
 var RATE_MAX = 10, RATE_WINDOW = 1000;   // paling banyak 10 pesan per detik per pemain
 var GRACE_MS = 45000;                    // jendela reconnect
 var EMOTE_COUNT = 4, EMOTE_COOLDOWN = 3000;
@@ -33,6 +34,17 @@ var BOTS = [
   { name: 'Bot F', persona: 'medium' },
   { name: 'Bot G', persona: 'honest' }
 ];
+
+/**
+ * Nama room dari host. Kosong = nama bawaan, yang dibuat di browser dari nama host dan bahasa pemain.
+ * null = ditolak (bukan teks, atau mirip tautan).
+ */
+function cleanRoomName(x) {
+  if (typeof x !== 'string') return null;
+  var s = x.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, ROOM_NAME_MAX).trim();
+  if (/(https?:|:\/\/|www\.)/i.test(s)) return null;
+  return s;
+}
 
 function cleanName(name, pid) {
   var s = typeof name === 'string' ? name : '';
@@ -76,7 +88,7 @@ function Room(opts) {
   this.members = {}; // id koneksi -> human
   // mode = 'classic' atau 'blitz'. seconds = waktu mengamati (Classic) atau waktu satu ronde (Blitz).
   // speed = kelompok waktu, selalu dihitung dari seconds. decks = panjang Classic, rounds = panjang Blitz.
-  this.settings = { mode: 'classic', seconds: 90, speed: 'normal', decks: 1, rounds: 10, seats: 2, bots: 0, leaveMode: 'continue' };
+  this.settings = { mode: 'classic', seconds: 90, speed: 'normal', decks: 1, rounds: 10, seats: 2, bots: 0, leaveMode: 'continue', name: '' };
   this.forceRoundMs = opts.roundMs || 0; // dipakai tes untuk Blitz
   // Dua mesin, satu dipakai sesuai mode. this.game selalu menunjuk mesin mode yang sedang dipilih.
   this.classic = new this.G.Game({ rng: opts.rng, clock: this.clock, observeMs: this.forceObserveMs || undefined });
@@ -108,7 +120,7 @@ R.joinable = function () { return !this.running() && this.humans.length > 0 && t
 R.info = function () {
   var h = this.host() || this.humans[0];
   var hc = h ? this.seatChars()[this.pidOf(h)] : -1; // tokoh tuan rumah, untuk kartu room di daftar
-  return { code: this.code, host: h ? h.name : '', hostChar: hc, count: this.humans.length, need: this.cap(), speed: this.settings.speed, seconds: this.settings.seconds, mode: this.settings.mode };
+  return { code: this.code, name: this.settings.name, host: h ? h.name : '', hostChar: hc, count: this.humans.length, need: this.cap(), speed: this.settings.speed, seconds: this.settings.seconds, mode: this.settings.mode };
 };
 
 R.nameTaken = function (n) {
@@ -261,6 +273,7 @@ R.setSettings = function (id, p) {
   if (p.bots !== undefined) { if (!inRange(p.bots, 0, maxSeats - 1)) return { ok: false, error: 'bad' }; s.bots = p.bots; }
   if (p.leaveMode !== undefined) { if (LEAVE_MODES.indexOf(p.leaveMode) < 0) return { ok: false, error: 'bad' }; s.leaveMode = p.leaveMode; }
   if (p.listed !== undefined) { if (typeof p.listed !== 'boolean') return { ok: false, error: 'bad' }; listed = p.listed; }
+  if (p.name !== undefined) { var rn = cleanRoomName(p.name); if (rn === null) return { ok: false, error: 'badname' }; s.name = rn; }
   if (s.bots > s.seats - 1) return { ok: false, error: 'bad' };
   if (s.bots === 0) s.leaveMode = 'continue'; // tanpa bot tidak ada yang bisa mengganti
   if (s.mode === 'blitz') s.leaveMode = 'continue'; // Blitz: yang keluar tidak diganti bot
@@ -403,7 +416,7 @@ R.lobbyState = function (h) {
     players: this.humans.map(function (x, i) { return { name: x.name, connected: x.connId !== null, char: chars[i] }; }),
     botChars: chars.slice(nh),
     taken: this.humans.filter(function (x) { return x !== h && x.char >= 0; }).map(function (x) { return x.char; }),
-    settings: { mode: st.mode, speed: st.speed, seconds: st.seconds, decks: st.decks, rounds: st.rounds, seats: st.seats, bots: st.bots, leaveMode: st.leaveMode, listed: this.listed },
+    settings: { mode: st.mode, speed: st.speed, seconds: st.seconds, decks: st.decks, rounds: st.rounds, seats: st.seats, bots: st.bots, leaveMode: st.leaveMode, listed: this.listed, name: st.name },
     canStart: this.humans.length >= 1 && this.humans.length + st.bots >= 2,
     serverNow: this.clock(), code: this.code, listed: this.listed
   };

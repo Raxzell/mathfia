@@ -117,6 +117,12 @@ function solveTokens(g) {
   ok(room.settings.speed === 'normal' && room.settings.decks === 1 && room.settings.seats === 2 && room.settings.bots === 0, 'pengaturan: tetap bawaan setelah ditolak');
   ok(room.setSettings('a', { speed: 'fast', decks: 2, listed: true }).ok && room.settings.decks === 2 && room.listed === true, 'pengaturan: ubah kecepatan, dek, public');
   ok(a.last('state').settings.decks === 2 && a.last('state').settings.speed === 'fast' && a.last('state').listed === true, 'pengaturan: lobby menerima nilai baru');
+  ok(room.settings.name === '' && room.info().name === '', 'nama room: bawaan kosong (browser membuat nama dari host)');
+  ok(room.setSettings('a', { name: '  Room   <b>malam</b>\n Minggu  ' }).ok && room.settings.name === 'Room bmalam/b Minggu', 'nama room: spasi dirapikan, < > dan baris baru dibuang');
+  ok(room.setSettings('a', { name: 'abcdefghijklmnopqrstuvwxyz0123' }).ok && room.settings.name.length === 24, 'nama room: paling panjang 24 huruf');
+  ok(['https://x.id', 'buka www.x.com', 'a://b', 5, null].every(function (n) { return room.setSettings('a', { name: n }).error === 'badname'; }) && room.settings.name.length === 24, 'nama room: tautan dan bukan teks ditolak, nama lama tetap');
+  ok(room.setSettings('a', { name: 'Malam 24' }).ok && room.info().name === 'Malam 24' && a.last('state').settings.name === 'Malam 24', 'nama room: masuk daftar dan lobby');
+  ok(room.setSettings('a', { name: '   ' }).ok && room.settings.name === '', 'nama room: dikosongkan kembali ke bawaan');
   ok(room.setSettings('a', { leaveMode: 'bot' }).ok && room.settings.leaveMode === 'continue', 'pengaturan: tanpa bot, "diganti bot" dipaksa jadi "lanjut tanpa dia"');
   ok(room.setSettings('a', { seats: 3, bots: 1, leaveMode: 'bot' }).ok && room.cap() === 2 && room.settings.leaveMode === 'bot', 'pengaturan: 3 kursi, 1 bot: 2 kursi manusia');
   ok(room.startBy('a').ok === true && room.game.players.length === 2, 'mulai: 1 manusia + 1 bot cukup (2 kursi)');
@@ -603,7 +609,7 @@ async function socketTest() {
     await waitFor(function () { return last(a) && last(a).phase === 'lobby'; });
     ok(last(a).code === ca.code && last(a).listed === true && last(a).need === 2 && last(a).canStart === false, 'socket: lobby memuat kode, public, belum bisa mulai');
     var listed = JSON.parse((await get('/api/rooms')).body).rooms;
-    ok(listed.length === 1 && listed[0].code === ca.code && Object.keys(listed[0]).sort().join() === 'code,count,host,hostChar,mode,need,seconds,speed' && listed[0].mode === 'classic' && listed[0].speed === 'normal' && listed[0].seconds === 90 &&
+    ok(listed.length === 1 && listed[0].code === ca.code && Object.keys(listed[0]).sort().join() === 'code,count,host,hostChar,mode,name,need,seconds,speed' && listed[0].name === '' && listed[0].mode === 'classic' && listed[0].speed === 'normal' && listed[0].seconds === 90 &&
       Number.isInteger(listed[0].hostChar) && listed[0].hostChar >= 0, 'http: room public tampil, field terbatas (termasuk tokoh tuan rumah)');
     ok((await call(a, 'create', { nickname: 'Ana' })).error === 'joined', 'socket: sudah di room, buat lagi ditolak');
     var bad = await call(b, 'join', { code: 'abc', nickname: 'Budi' });
