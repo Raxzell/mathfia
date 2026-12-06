@@ -26,6 +26,7 @@ const PLAN = `(function(cards){
   }
   return null;
 })(__blitz.phase==='play'?__blitz.cards:__g24.cards)`;
+const TILE = (i) => `(document.querySelector('#me [data-ct="${i}"][data-av].on')||document.querySelector('#me [data-ct="${i}"]:not([data-av])'))`;
 // Jalankan rencana lewat klik, seperti pemain.
 async function play(A, plan) {
   for (const i of Object.keys(plan.aces)) {
@@ -35,9 +36,10 @@ async function play(A, plan) {
   await A.ev(`(function(){var b=document.querySelector('#me .key.sel [data-av].on, #me .key.sel');return true})()`);
   for (const [i, op, j] of plan.steps) {
     const selNow = await A.ev(`(function(){var s=document.querySelector('#me .cb-keys .sel');if(!s)return -1;var b=s.matches('[data-ct]')?s:s.querySelector('[data-ct]');return +b.getAttribute('data-ct')})()`);
-    if (selNow !== i) await A.ev(`(function(){var b=document.querySelector('#me [data-ct="${i}"]:not([data-av="11"])');b.click();return true})()`);
+    // Ubin As punya tombol 1 dan 11. Tekan tombol yang sedang menyala, supaya nilai As yang dipilih tadi tidak berubah lagi.
+    if (selNow !== i) await A.ev(`(function(){${TILE(i)}.click();return true})()`);
     await A.ev(`document.querySelector('#me [data-cop="${op}"]').click()`);
-    await A.ev(`document.querySelector('#me [data-ct="${j}"]:not([data-av="11"])').click()`);
+    await A.ev(`${TILE(j)}.click()`);
     await sleep(60);
   }
 }

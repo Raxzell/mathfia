@@ -73,7 +73,7 @@ M.roomOf = function (connId) {
   return room && room.members[connId] ? room : null;
 };
 
-M.create = function (connId, ip, nickname, listed, send) {
+M.create = function (connId, ip, nickname, listed, send, cid) {
   if (this.roomOf(connId)) return { ok: false, error: 'joined' };
   if (!this.createLimit.hit(ip)) return { ok: false, error: 'rate' };
   if (this.count() >= MAX_ROOMS) return { ok: false, error: 'busy' };
@@ -82,7 +82,7 @@ M.create = function (connId, ip, nickname, listed, send) {
   var room = new Room({ G: this.G, code: code, listed: listed === true, clock: this.clock, rng: this.rng,
     observeMs: this.observeMs, graceMs: this.graceMs });
   this.rooms[code] = room;
-  var r = room.join(connId, nickname, send);
+  var r = room.join(connId, nickname, send, { cid: cid, ip: ip });
   if (!r.ok) { delete this.rooms[code]; return r; }
   this.byConn[connId] = code;
   return r;
@@ -97,15 +97,24 @@ M.badCodeError = function (code) {
   return typeof code === 'string' && /^[A-Za-z0-9]{5}$/.test(code.trim()) ? 'notfound' : 'badcode';
 };
 
-M.join = function (connId, ip, code, nickname, send) {
+M.join = function (connId, ip, code, nickname, send, cid) {
   if (this.roomOf(connId)) return { ok: false, error: 'joined' };
   if (this.failLimit.blocked(ip)) return { ok: false, error: 'rate' };
   var c = this.normalize(code);
   if (!c) { this.failLimit.add(ip); return { ok: false, error: this.badCodeError(code) }; }
   var room = this.rooms[c];
   if (!room) { this.failLimit.add(ip); return { ok: false, error: 'notfound' }; }
-  var r = room.join(connId, nickname, send);
+  var r = room.join(connId, nickname, send, { cid: cid, ip: ip });
   if (r.ok) this.byConn[connId] = c;
+  return r;
+};
+
+/** Tuan rumah mengeluarkan pemain. Hasilnya memuat connId yang harus diputus pemanggil. */
+M.kick = function (connId, pid) {
+  var room = this.roomOf(connId);
+  if (!room) return { ok: false, error: 'notjoined' };
+  var r = room.kick(connId, pid);
+  if (r.ok && r.connId) delete this.byConn[r.connId];
   return r;
 };
 
@@ -138,13 +147,17 @@ M.drop = function (connId) {
   delete this.byConn[connId];
 };
 
-/** Daftar room public yang masih menunggu pemain. Hanya field ringkas. */
+/**
+ * Daftar room public: yang menunggu pemain dulu, lalu yang sedang main (supaya terlihat ramai).
+ * Room yang sedang main hanya bisa dimasuki kalau tuan rumah mengizinkan gabung saat main (info.late).
+ */
 M.list = function () {
   var self = this;
-  return Object.keys(this.rooms)
-    .map(function (c) { return self.rooms[c]; })
-    .filter(function (r) { return r.listed && r.joinable(); })
-    .map(function (r) { return r.info(); });
+  var rooms = Object.keys(this.rooms).map(function (c) { return self.rooms[c]; }).filter(function (r) { return r.listed; });
+  var open = rooms.filter(function (r) { return r.joinable(); });
+  var playing = rooms.filter(function (r) { return r.running() && r.humans.some(r.alive); });
+  playing.sort(function (a, b) { return (b.lateOpen() ? 1 : 0) - (a.lateOpen() ? 1 : 0); });
+  return open.concat(playing).map(function (r) { return r.info(); });
 };
 
 /** Jalankan timer semua room, lalu sapu room kosong. */

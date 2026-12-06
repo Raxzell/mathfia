@@ -13,7 +13,8 @@ var MAX_TOKENS = 24;
 var NAME_MAX = 16;
 var ROOM_NAME_MAX = 24;
 var RATE_MAX = 10, RATE_WINDOW = 1000;   // paling banyak 10 pesan per detik per pemain
-var GRACE_MS = 45000;                    // jendela reconnect
+var GRACE_MS = 90000;                    // jendela reconnect (sinyal HP bisa hilang lebih dari 45 detik)
+var CID_RE = /^[a-f0-9]{32}$/;           // ID acak per browser, dipakai untuk blokir di satu room
 var EMOTE_COUNT = 4, EMOTE_COOLDOWN = 3000;
 var CHAR_COUNT = 9;                      // jumlah tokoh di js/ui.js (CHARS)
 var SPEEDS = { relax: 120000, normal: 90000, fast: 45000 };
@@ -88,7 +89,9 @@ function Room(opts) {
   this.members = {}; // id koneksi -> human
   // mode = 'classic' atau 'blitz'. seconds = waktu mengamati (Classic) atau waktu satu ronde (Blitz).
   // speed = kelompok waktu, selalu dihitung dari seconds. decks = panjang Classic, rounds = panjang Blitz.
-  this.settings = { mode: 'classic', seconds: 90, speed: 'normal', decks: 1, rounds: 10, seats: 2, bots: 0, leaveMode: 'continue', name: '' };
+  this.settings = { mode: 'classic', seconds: 90, speed: 'normal', decks: 1, rounds: 10, seats: 2, bots: 0, leaveMode: 'continue', name: '', lateJoin: false };
+  // Pemain yang dikeluarkan tuan rumah: { cid, ip, name }. Hanya di memori, hilang bersama room.
+  this.blocked = [];
   this.forceRoundMs = opts.roundMs || 0; // dipakai tes untuk Blitz
   // Dua mesin, satu dipakai sesuai mode. this.game selalu menunjuk mesin mode yang sedang dipilih.
   this.classic = new this.G.Game({ rng: opts.rng, clock: this.clock, observeMs: this.forceObserveMs || undefined });
@@ -106,7 +109,23 @@ R.running = function () { var ph = this.game.phase; return ph !== 'idle' && ph !
 R.isEmpty = function () { return this.humans.length === 0; };
 /** Kursi manusia yang tersedia: kursi total dikurangi bot. */
 R.cap = function () { return this.settings.seats - this.settings.bots; };
-R.pidOf = function (h) { return this.humans.indexOf(h); };
+/**
+ * Nomor kursi di mesin. Di lobby = urutan masuk. Saat main, kursi tetap (h.seat), karena pemain yang
+ * gabung saat main mengambil kursi bot dan tidak berada di akhir daftar.
+ */
+R.pidOf = function (h) { return h && h.seat >= 0 ? h.seat : this.humans.indexOf(h); };
+R.byPid = function (pid) {
+  for (var i = 0; i < this.humans.length; i++) if (this.pidOf(this.humans[i]) === pid) return this.humans[i];
+  return null;
+};
+/** Masih bisa gabung saat main: tuan rumah mengizinkan dan ada kursi bot. */
+R.lateOpen = function () { return this.running() && this.settings.lateJoin && this.game.freeBotSeat() >= 0; };
+R.isBlocked = function (meta, name) {
+  var low = String(name || '').trim().toLowerCase();
+  return this.blocked.some(function (b) {
+    return (meta.cid && b.cid === meta.cid) || (meta.ip && b.ip === meta.ip && low && b.name === low);
+  });
+};
 R.alive = function (h) { return !h.gone && (h.connId !== null || h.graceUntil !== null); };
 /** Tuan rumah = manusia tersambung yang paling awal masuk. */
 R.host = function () {
@@ -119,8 +138,16 @@ R.joinable = function () { return !this.running() && this.humans.length > 0 && t
 /** Data ringkas untuk daftar room. Hanya yang boleh dilihat orang luar. */
 R.info = function () {
   var h = this.host() || this.humans[0];
-  var hc = h ? this.seatChars()[this.pidOf(h)] : -1; // tokoh tuan rumah, untuk kartu room di daftar
-  return { code: this.code, name: this.settings.name, host: h ? h.name : '', hostChar: hc, count: this.humans.length, need: this.cap(), speed: this.settings.speed, seconds: this.settings.seconds, mode: this.settings.mode };
+  var chars = this.running() && this.chars ? this.chars : this.seatChars();
+  var hc = h ? chars[this.pidOf(h)] : -1; // tokoh tuan rumah, untuk kartu room di daftar
+  var out = { code: this.code, name: this.settings.name, host: h ? h.name : '', hostChar: hc >= 0 ? hc : -1, count: this.humans.length, need: this.cap(), speed: this.settings.speed, seconds: this.settings.seconds, mode: this.settings.mode };
+  if (this.running()) {
+    // Room yang sedang main tetap tampil. late = tombol Gabung boleh menyala.
+    out.playing = true; out.round = this.game.round; out.rounds = this.game.totalRounds;
+    out.count = this.humans.filter(this.alive).length; out.need = this.game.players.length;
+    out.late = this.lateOpen();
+  }
+  return out;
 };
 
 R.nameTaken = function (n) {
@@ -137,20 +164,59 @@ R.uniqueName = function (name, pid) {
 
 // ---------- masuk, keluar, sambung ulang ----------
 
-R.join = function (id, name, send) {
+/** meta: { cid, ip } dari koneksi. Dipakai hanya untuk blokir di room ini. */
+R.join = function (id, name, send, meta) {
+  meta = meta || {};
+  var cid = typeof meta.cid === 'string' && CID_RE.test(meta.cid) ? meta.cid : '';
+  var ip = typeof meta.ip === 'string' ? meta.ip : '';
   if (this.members[id]) return { ok: false, error: 'joined' };
-  if (this.running()) return { ok: false, error: 'started' };
-  if (this.humans.length >= this.cap()) return { ok: false, error: 'full' };
-  var pid = this.humans.length;
+  if (this.isBlocked({ cid: cid, ip: ip }, cleanName(name, 0))) return { ok: false, error: 'blocked' };
+  var seat = -1;
+  if (this.running()) {
+    // Gabung saat main: hanya kalau tuan rumah mengizinkan, dan hanya ke kursi bot.
+    if (!this.settings.lateJoin) return { ok: false, error: 'started' };
+    seat = this.game.freeBotSeat();
+    if (seat < 0) return { ok: false, error: 'full' };
+  } else if (this.humans.length >= this.cap()) return { ok: false, error: 'full' };
+  var pid = seat >= 0 ? seat : this.humans.length;
   var h = {
     name: this.uniqueName(name, pid), token: crypto.randomBytes(16).toString('hex'),
-    connId: id, send: send, hits: [], graceUntil: null, gone: false, lastEmote: -1e9, char: -1
+    connId: id, send: send, hits: [], graceUntil: null, gone: false, lastEmote: -1e9, char: -1,
+    cid: cid, ip: ip, reqName: cleanName(name, 0).toLowerCase(), seat: seat, pending: seat >= 0
   };
+  if (seat >= 0 && !this.game.reserveSeat(seat, h.name)) return { ok: false, error: 'full' };
   this.humans.push(h);
   this.members[id] = h;
   this.idleSince = null;
-  this.broadcastLobby();
-  return { ok: true, pid: pid, code: this.code, token: h.token };
+  if (seat >= 0) this.broadcastState(); else this.broadcastLobby();
+  return { ok: true, pid: pid, code: this.code, token: h.token, late: seat >= 0 };
+};
+
+/**
+ * Tuan rumah mengeluarkan pemain (di lobby atau saat main). Yang dikeluarkan tidak bisa masuk lagi ke room ini:
+ * ID browser-nya, atau IP yang sama dengan nama yang sama, diblokir. Ini pagar, bukan larangan sungguhan (belum ada akun).
+ * Mengembalikan connId supaya pemanggil bisa memutus koneksinya.
+ */
+R.kick = function (id, pid) {
+  var me = this.members[id];
+  if (!me) return { ok: false, error: 'notjoined' };
+  if (this.limited(me)) return { ok: false, error: 'rate' };
+  if (me !== this.host()) return { ok: false, error: 'notHost' };
+  if (!Number.isInteger(pid)) return { ok: false, error: 'bad' };
+  var h = this.byPid(pid);
+  if (!h || h.gone) return { ok: false, error: 'bad' };
+  if (h === me) return { ok: false, error: 'self' };
+  this.blocked.push({ cid: h.cid, ip: h.ip, name: h.reqName });
+  var conn = h.connId;
+  if (conn !== null) {
+    if (h.send) h.send('event', { type: 'kicked', data: {} });
+    delete this.members[conn];
+  }
+  h.connId = null; h.send = null; h.graceUntil = null;
+  // Kabar dulu, lalu state baru: klien menahan kejadian sampai state berikutnya tiba.
+  this.sendAll('event', { type: 'kick', data: { name: h.name } });
+  this.remove(h);
+  return { ok: true, connId: conn };
 };
 
 R.findToken = function (token) {
@@ -201,7 +267,13 @@ R.drop = function (id) {
 
 /** Pemain pergi untuk selamanya. Di lobby kursinya dihapus. Di tengah game dia diganti di batas ronde. */
 R.remove = function (h) {
-  if (this.running()) {
+  if (this.running() && h.pending) {
+    // Belum sempat duduk (gabung saat main): kursi bot dilepas lagi, tidak ada yang berubah di meja.
+    this.game.cancelSeat(h.seat);
+    this.humans.splice(this.humans.indexOf(h), 1);
+    if (!this.humans.some(this.alive)) this.reset();
+    else this.broadcastState();
+  } else if (this.running()) {
     h.gone = true;
     this.game.leave(this.pidOf(h));
     if (!this.humans.some(this.alive)) this.reset();
@@ -273,6 +345,7 @@ R.setSettings = function (id, p) {
   if (p.bots !== undefined) { if (!inRange(p.bots, 0, maxSeats - 1)) return { ok: false, error: 'bad' }; s.bots = p.bots; }
   if (p.leaveMode !== undefined) { if (LEAVE_MODES.indexOf(p.leaveMode) < 0) return { ok: false, error: 'bad' }; s.leaveMode = p.leaveMode; }
   if (p.listed !== undefined) { if (typeof p.listed !== 'boolean') return { ok: false, error: 'bad' }; listed = p.listed; }
+  if (p.lateJoin !== undefined) { if (typeof p.lateJoin !== 'boolean') return { ok: false, error: 'bad' }; s.lateJoin = p.lateJoin; }
   if (p.name !== undefined) { var rn = cleanRoomName(p.name); if (rn === null) return { ok: false, error: 'badname' }; s.name = rn; }
   if (s.bots > s.seats - 1) return { ok: false, error: 'bad' };
   if (s.bots === 0) s.leaveMode = 'continue'; // tanpa bot tidak ada yang bisa mengganti
@@ -335,7 +408,7 @@ R.startBy = function (id) {
 
 R.start = function () {
   var self = this, st = this.settings;
-  var seats = this.humans.map(function (h) { return { human: true, name: h.name }; });
+  var seats = this.humans.map(function (h, i) { h.seat = i; h.pending = false; return { human: true, name: h.name }; });
   for (var i = 0; i < st.bots; i++) seats.push({ human: false, name: BOTS[i].name, persona: BOTS[i].persona });
   this.endHandled = false;
   this.chars = this.seatChars(); // tetap selama game, bot pengganti memakai tokoh kursinya
@@ -360,6 +433,8 @@ R.action = function (id, type, payload) {
   if (this.limited(h)) return { ok: false, error: 'rate' };
   if (!this.running()) return { ok: false, error: 'phase' };
   var g = this.game, pid = this.pidOf(h);
+  // Gabung saat main: kursinya masih dipakai bot sampai batas ronde. Hanya emote yang boleh.
+  if (h.pending && type !== 'emote') return { ok: false, error: 'wait' };
   try {
     // Blitz tidak punya saklar, tudingan, atau Mustahil.
     if (g === this.blitz && (type === 'toggle' || type === 'pick' || type === 'impossible')) return { ok: false, error: 'phase' };
@@ -416,7 +491,7 @@ R.lobbyState = function (h) {
     players: this.humans.map(function (x, i) { return { name: x.name, connected: x.connId !== null, char: chars[i] }; }),
     botChars: chars.slice(nh),
     taken: this.humans.filter(function (x) { return x !== h && x.char >= 0; }).map(function (x) { return x.char; }),
-    settings: { mode: st.mode, speed: st.speed, seconds: st.seconds, decks: st.decks, rounds: st.rounds, seats: st.seats, bots: st.bots, leaveMode: st.leaveMode, listed: this.listed, name: st.name },
+    settings: { mode: st.mode, speed: st.speed, seconds: st.seconds, decks: st.decks, rounds: st.rounds, seats: st.seats, bots: st.bots, leaveMode: st.leaveMode, listed: this.listed, name: st.name, lateJoin: st.lateJoin },
     canStart: this.humans.length >= 1 && this.humans.length + st.bots >= 2,
     serverNow: this.clock(), code: this.code, listed: this.listed
   };
@@ -429,11 +504,17 @@ R.broadcastLobby = function () {
 
 R.broadcastState = function () {
   var self = this;
-  var chars = (this.chars || []).slice();
-  this.humans.forEach(function (h, pid) {
+  var chars = (this.chars || []).slice(), host = this.host();
+  this.humans.forEach(function (h) {
     if (h.connId === null || !h.send) return;
-    var snap = self.game.snapshotFor(pid);
+    var pid = self.pidOf(h), snap = self.game.snapshotFor(pid);
     snap.chars = chars;
+    snap.host = host ? self.pidOf(host) : -1; // tuan rumah bisa mengeluarkan pemain saat main
+    if (h.pending) {
+      // Masih menunggu batas ronde. Kursinya masih dipakai bot, dan pilihan lampu bot itu rahasia.
+      snap.lateWait = true;
+      if (snap.players && snap.players[pid]) delete snap.players[pid].claim;
+    }
     h.send('state', snap);
   });
   if (this.game.phase === 'end' && !this.endHandled) {
@@ -448,6 +529,11 @@ R.broadcastState = function () {
 /** Kejadian mesin -> pesan 'event' kecil. Hanya data yang boleh dilihat semua. */
 R.onGame = function (type, d, g) {
   if (type === 'change') { this.broadcastState(); return; }
+  if (type === 'joined') {
+    // Pemain yang gabung saat main sekarang duduk di kursinya.
+    var jh = this.byPid(d.pid);
+    if (jh) jh.pending = false;
+  }
   var data = null;
   if (type === 'round') data = { round: g.round };
   else if (type === 'toggle') data = { pid: d.pid, on: d.on };
@@ -455,7 +541,7 @@ R.onGame = function (type, d, g) {
   else if (type === 'prove') data = { accuser: g.accuser, accused: g.accused };
   else if (type === 'result' || type === 'end') data = {};
   else if (type === 'connection') data = { pid: d.pid, connected: d.connected };
-  else if (type === 'replaced' || type === 'out') data = { pid: d.pid };
+  else if (type === 'replaced' || type === 'out' || type === 'joined') data = { pid: d.pid };
   else if (type === 'solve') data = { pid: d.pid, points: d.points, first: !!d.first }; // Blitz: rumusnya tidak dikirim
   else if (type === 'cut') data = { pid: d.pid, left: d.left };
   if (data) this.sendAll('event', { type: type, data: data });

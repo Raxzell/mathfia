@@ -12,8 +12,28 @@
   // Sesi online disimpan per tab (sessionStorage): tahan muat ulang, tidak bentrok antar tab.
   var ss = (function () { try { return sessionStorage; } catch (e) { return null; } })();
   var SESSION_KEY = 'g24_session', SESSION_MAX_AGE = 10 * 60 * 1000, EMOTE_COOLDOWN = 3000;
-  function saveSession(o) { try { if (ss && o && o.token) ss.setItem(SESSION_KEY, JSON.stringify(o.session())); } catch (e) { /* abaikan */ } }
-  function clearSession() { try { if (ss) ss.removeItem(SESSION_KEY); } catch (e) { /* abaikan */ } }
+  // Salinan di localStorage (SEAT_KEY): kalau tab ditutup, tab baru masih bisa kembali ke kursi itu
+  // lewat tombol "Lanjut ke room" selama server menahan kursi (90 detik). Tidak tersambung sendiri, supaya dua tab tidak berebut.
+  var SEAT_KEY = 'g24_seat', SEAT_MAX_AGE = 95 * 1000;
+  /** touch = hanya menyegarkan waktu. Kursi tab lain yang lebih baru di localStorage tidak ditimpa. */
+  function saveSession(o, touch) {
+    try {
+      if (!o || !o.token) return;
+      var v = JSON.stringify(o.session());
+      if (ss) ss.setItem(SESSION_KEY, v);
+      var other = touch ? readSeat() : null;
+      if (store && !(other && other.token !== o.token)) store.setItem(SEAT_KEY, v);
+    } catch (e) { /* abaikan */ }
+  }
+  function clearSession() { try { if (ss) ss.removeItem(SESSION_KEY); if (store) store.removeItem(SEAT_KEY); } catch (e) { /* abaikan */ } }
+  /** Kursi dari tab lain (atau tab yang sudah ditutup) yang mungkin masih ditahan server. */
+  function readSeat() {
+    try {
+      var s = JSON.parse(store && store.getItem(SEAT_KEY));
+      if (!s || typeof s.code !== 'string' || typeof s.token !== 'string' || Date.now() - s.t > SEAT_MAX_AGE) return null;
+      return s;
+    } catch (e) { return null; }
+  }
   function readSession() {
     try {
       var s = JSON.parse(ss && ss.getItem(SESSION_KEY));
@@ -748,7 +768,7 @@
       esc(T('lobbyWait', { k: names.length + (game.bots || 0), n: game.need + (game.bots || 0) })) + '</span>';
     $('lobbyCode').textContent = game.code;
     $('lobbyKind').textContent = T(game.listed ? 'kindPublic' : 'kindPrivate');
-    $('lobbyMsg').textContent = ui.lobbyMsg ? T(ui.lobbyMsg) : '';
+    $('lobbyMsg').textContent = ui.lobbyMsg ? T(ui.lobbyMsg, ui.lobbyVars) : '';
     renderBoard();
     var isHost = game.host === game.you;
     renderRoomSummary();
@@ -757,6 +777,45 @@
     $('startRoom').disabled = !game.canStart;
     $('waitHost').classList.toggle('hidden', isHost);
     refreshRoomSheet();
+  }
+
+  // ---------- tuan rumah mengeluarkan pemain ----------
+  // Ketuk sekali = tombol berubah jadi "Keluarkan?". Ketuk lagi dalam 3 detik = keluarkan. Supaya tidak salah pencet.
+  ui.kickArm = null;
+  function kickBtn(pid, name) {
+    var armed = ui.kickArm === pid;
+    return '<button class="kick-btn' + (armed ? ' armed' : '') + '" data-kick="' + pid + '" aria-label="' + esc(T('kickWho', { n: name })) + '">' +
+      (armed ? T('kickSure') : ICON.close) + '</button>';
+  }
+  function askKick(pid) {
+    if (net.mode !== 'online' || !net.kick || game.host !== game.you) return;
+    clearTimeout(ui.kickT);
+    if (ui.kickArm !== pid) {
+      ui.kickArm = pid;
+      ui.kickT = setTimeout(function () { ui.kickArm = null; rerenderKick(); }, 3000);
+      rerenderKick();
+      return;
+    }
+    ui.kickArm = null;
+    net.kick(pid, function (r) {
+      if (!r.ok) { var k = 'kick_' + r.error; flash($('lobbyMsg'), T(k) !== k ? k : 'kick_bad'); }
+      rerenderKick();
+    });
+    rerenderKick();
+  }
+  function rerenderKick() { if (game.phase === 'lobby') renderBoard(); renderKickList(); }
+  /** Daftar pemain di lembar pengaturan, saat main online dan kamu tuan rumah. */
+  function renderKickList() {
+    var el = $('kickOpts');
+    if (!el) return;
+    var ph = game.phase, show = net.mode === 'online' && game.host === game.you && ph !== 'idle' && ph !== 'lobby' && ph !== 'end';
+    var list = show ? (game.players || []).filter(function (p) { return p.human && !p.out && p.id !== game.you; }) : [];
+    el.classList.toggle('hidden', !list.length);
+    if (!list.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="opts-l">' + T('kickTitle') + '</div>' + list.map(function (p) {
+      return '<div class="kick-row"><span class="ava">' + charSvg(game.chars && game.chars[p.id] >= 0 ? game.chars[p.id] : 0) + '</span><b>' + esc(p.name) + '</b>' +
+        '<button class="btn ghost kick-row-btn' + (ui.kickArm === p.id ? ' armed' : '') + '" data-kick="' + p.id + '">' + T(ui.kickArm === p.id ? 'kickSure' : 'kick') + '</button></div>';
+    }).join('') + '<p class="rs-hint">' + T('kickHint') + '</p>';
   }
 
   var BOT_NAMES = ['Bot A', 'Bot B', 'Bot C', 'Bot D', 'Bot E', 'Bot F', 'Bot G']; // sama dengan server/room.js
@@ -781,7 +840,7 @@
   function renderBoard() {
     var pl = game.lobbyPlayers || [], slots = [], i;
     for (i = 0; i < pl.length; i++) {
-      slots.push({ kind: 'human', name: pl[i].name, char: charOf(i, pl), mine: i === game.you, host: i === game.host, off: !pl[i].connected });
+      slots.push({ kind: 'human', pid: i, name: pl[i].name, char: charOf(i, pl), mine: i === game.you, host: i === game.host, off: !pl[i].connected });
     }
     for (i = pl.length; i < game.need; i++) slots.push({ kind: 'empty' });
     for (i = 0; i < game.bots; i++) slots.push({ kind: 'bot', name: BOT_NAMES[i], char: game.botChars[i] != null ? game.botChars[i] : i });
@@ -801,6 +860,7 @@
         (s.mine ? ' data-open="profile" aria-label="' + T('pickChar') + '"' : '') + '>' +
         '<span class="pin" aria-hidden="true"></span>' +
         (s.mine ? '<span class="chg">' + T('changeChar') + '</span>' : '') +
+        (s.kind === 'human' && !s.mine && game.host === game.you ? kickBtn(s.pid, s.name) : '') +
         (s.kind === 'empty' ? '<div class="ava slot"><b>?</b></div>' : '<div class="ava">' + charSvg(s.char) + '</div>') +
         '<div class="name">' + label + '</div><small class="tag-line">' + sub + '</small></' + tag + '>';
     });
@@ -835,7 +895,8 @@
       T(st.seats === 2 ? 'rs_1v1' : 'rs_nPlayers', { n: st.seats }),
       st.bots ? botsText(st.bots) : '',
       T('rs_rounds', { n: bz ? st.rounds : st.decks * 13 }),
-      T(game.listed ? 'kindPublic' : 'kindPrivate')
+      T(game.listed ? 'kindPublic' : 'kindPrivate'),
+      st.lateJoin && st.bots ? T('late_chip') : ''
     ].filter(Boolean);
     el.innerHTML = chips.map(function (c) { return '<span class="rs-chip">' + esc(c) + '</span>'; }).join('');
   }
@@ -944,6 +1005,9 @@
       h += group(T('setLeave'), card('leaveMode', 'bot', T('leave_bot'), st.bots === 0 ? T('rs_needBot') : '', st.leaveMode === 'bot', st.bots === 0) +
         card('leaveMode', 'continue', T('leave_continue'), '', st.leaveMode === 'continue'));
     }
+    // Gabung saat main: pemain baru mengambil kursi bot (dengan kartu penalti atau skornya) di ronde berikutnya.
+    h += group(T('setLate'), card('lateJoin', 'false', T('late_off'), T('late_offDesc'), !st.lateJoin) +
+      card('lateJoin', 'true', T('late_on'), st.bots === 0 ? T('rs_needBot') : T('late_onDesc'), !!st.lateJoin, st.bots === 0));
     h += group(T('setVisible'), card('listed', 'false', T('kindPrivate'), T('rs_privateDesc'), !st.listed) + card('listed', 'true', T('kindPublic'), T('rs_publicDesc'), !!st.listed));
     h += '<p class="fb-err" id="roomSetMsg" role="alert">' + (ui.roomMsg ? T(ui.roomMsg) : '') + '</p>';
     if (!isHost) h += '<p class="rs-hint center">' + T('hostOnly') + '</p>';
@@ -1005,7 +1069,7 @@
     if (key === 'mode') ui.customRounds = false;
     if (key === 'mode') ui.customTime = false; // waktu kembali ke bawaan mode baru
     if (key === 'leaveMode' || key === 'mode') v = raw;
-    else if (key === 'listed') v = raw === 'true';
+    else if (key === 'listed' || key === 'lateJoin') v = raw === 'true';
     else v = parseInt(raw, 10);
     patch[key] = v;
     // Manusia di lobby harus tetap kebagian kursi: kursi dikurangi = bot ikut turun, bot ditambah = kursi ikut naik.
@@ -1192,14 +1256,18 @@
       var title = roomTitle(r);
       // Label dipakai dua kali: di bawah nama (laptop) dan di baris bawah kartu (HP). CSS hanya menampilkan satu.
       var tags = '<span class="room-tags"><span class="room-tag' + (r.mode === 'blitz' ? ' bz' : '') + '">' + T(r.mode === 'blitz' ? 'modeBlitz' : 'modeClassic') + '</span>' +
-        (r.seconds ? '<span class="room-tag">' + (+r.seconds) + ' ' + T('sec') + '</span>' : '') + '</span>';
+        (r.seconds ? '<span class="room-tag">' + (+r.seconds) + ' ' + T('sec') + '</span>' : '') +
+        (r.playing ? '<span class="room-tag play">' + T('roomPlaying', { r: +r.round || 1, n: +r.rounds || 1 }) + '</span>' : '') + '</span>';
+      // Room yang sedang main: tombol Gabung hanya menyala kalau tuan rumah mengizinkan dan ada kursi bot.
+      var canJoin = !r.playing || r.late;
       // Kartu A: nama room besar, "oleh host · KODE" kecil, lalu label mode, waktu, dan jumlah pemain.
       h += '<div class="room-row"><span class="ava room-ava">' + charSvg(hc) + '</span>' +
         '<span class="room-txt"><b class="room-name">' + esc(title) + '</b>' +
         '<small class="room-by">' + T('roomBy', { host: esc(r.host) }) + ' · <span class="room-code">' + esc(r.code) + '</span></small>' +
         tags + '</span>' +
         '<span class="room-side">' + tags + '<span class="room-count">' + ICON.user + (+r.count) + '/' + need + '</span>' +
-        '<button class="btn pri" data-room="' + esc(r.code) + '" aria-label="' + esc(T('joinRoom') + ' ' + title + ' ' + r.code) + '">' + T('joinRoom') + '</button></span></div>';
+        '<button class="btn ' + (canJoin ? 'pri' : 'ghost') + '" data-room="' + esc(r.code) + '"' + (canJoin ? '' : ' disabled') +
+        ' aria-label="' + esc(T(canJoin ? 'joinRoom' : 'roomClosed') + ' ' + title + ' ' + r.code) + '">' + T(canJoin ? 'joinRoom' : 'roomClosed') + '</button></span></div>';
     });
     el.innerHTML = h;
     if (fc) { var again = el.querySelector('[data-room="' + fc + '"]'); if (again) again.focus(); }
@@ -1273,6 +1341,12 @@
     $('findSub').textContent = T(roomList ? 'roomsCount' : 'roomsLoading', { n: n });
     renderRoomFilter();
     renderCodeCells();
+    // Kursi yang mungkin masih ditahan server (tab lain ditutup, atau HP pindah aplikasi terlalu lama).
+    var seat = net.mode === 'online' && net.joined ? null : readSeat(), rs = $('resumeSeat');
+    if (rs) {
+      rs.classList.toggle('hidden', !seat);
+      if (seat) $('resumeSeatTitle').textContent = T('resumeSeat', { c: seat.code });
+    }
   }
   /** Ganti gambar tokoh di kotak, tanpa menghapus lencana atau kotak kode yang ada di dalamnya. */
   function setArt(id, html) {
@@ -1337,6 +1411,7 @@
   function renderAll() {
     var ph = game.phase;
     renderNet();
+    renderKickList();
     if (ui.sheet === 'roomset' && ph !== 'lobby') closeSheet(); // game mulai atau keluar dari room: pengaturan ditutup
     if (ph === 'idle') { showScreen('menu'); renderMenuMsg(); return; }
     if (ph === 'lobby') { showScreen('lobby'); renderLobby(); syncCharSheet(); return; }
@@ -1427,6 +1502,15 @@
     }
     if (type === 'replaced') ui.log = T('log_replaced', { n: nm(d.pid) });
     if (type === 'out') ui.log = T('log_out', { n: nm(d.pid) });
+    if (type === 'joined') ui.log = T(d.pid === game.you ? 'log_youJoined' : 'log_joined', { n: nm(d.pid) });
+    if (type === 'kick' && d.name) {
+      ui.log = T('log_kick', { n: d.name });
+      if (game.phase === 'lobby') {
+        ui.lobbyMsg = 'log_kick'; ui.lobbyVars = { n: d.name };
+        clearTimeout(ui.lobbyMsgT);
+        ui.lobbyMsgT = setTimeout(function () { ui.lobbyMsg = ''; ui.lobbyVars = null; var e2 = $('lobbyMsg'); if (e2) e2.textContent = ''; }, 3000);
+      }
+    }
     if (type === 'emote') { showEmote(d.pid, d.id); S.pop(); }
     if (type === 'reconnecting') { ui.reconnecting = true; renderNet(); }
     if (type === 'reconnected') { ui.reconnecting = false; renderNet(); }
@@ -1441,8 +1525,11 @@
   function renderNet() {
     var el = $('netBanner');
     if (!el) return;
-    el.classList.toggle('hidden', !ui.reconnecting);
-    el.textContent = ui.reconnecting ? T('reconnecting') : '';
+    // Gabung saat main: kursi bot baru jadi milikmu di ronde berikutnya. Sampai itu kamu menonton.
+    var wait = !ui.reconnecting && net.mode === 'online' && !!game.lateWait && game.phase !== 'end' && game.phase !== 'idle';
+    el.classList.toggle('hidden', !ui.reconnecting && !wait);
+    el.classList.toggle('info', wait);
+    el.textContent = ui.reconnecting ? T('reconnecting') : wait ? T('lateWait') : '';
   }
 
   // ---------- emote ----------
@@ -1501,7 +1588,9 @@
   var ONLINE_BTNS = ['create', 'joinCode'];
   function lockOnline(on) {
     ONLINE_BTNS.forEach(function (id) { $(id).disabled = on; });
-    document.querySelectorAll('[data-room]').forEach(function (b) { b.disabled = on; });
+    if (on) document.querySelectorAll('[data-room]').forEach(function (b) { b.disabled = true; });
+    else renderRooms(); // room yang sedang main dan tertutup tetap mati
+    if ($('resumeSeat')) $('resumeSeat').disabled = on;
   }
 
   function setRoomUrl(code) {
@@ -1537,9 +1626,14 @@
   }
 
   /** Halaman dimuat ulang di tab yang masih punya kursi: sambung ke kursi itu. */
-  function tryResume(invCode) {
-    var s = readSession();
-    if (!s) { clearSession(); return; }
+  function tryResume(invCode, seat) {
+    var s = seat || readSession();
+    if (!s) {
+      try { if (ss) ss.removeItem(SESSION_KEY); } catch (e) { /* abaikan */ }
+      // Tab baru setelah tab lama ditutup: buka Main online supaya tombol "Lanjut ke room" terlihat.
+      if (!invCode && readSeat()) { ui.onlineOpen = true; ui.onlineView = 'hub'; showScreen('menu'); renderOnline(); }
+      return;
+    }
     var o = G.Session.online();
     o.on(onNet);
     ui.menuMsg = 'onlineResuming'; ui.menuVars = null; ui.onlineOpen = true;
@@ -1549,8 +1643,8 @@
       lockOnline(false);
       if (err) {
         clearSession();
-        ui.menuMsg = invCode ? 'inviteMsg' : ''; ui.menuVars = invCode ? { c: invCode } : null;
-        renderMenuMsg();
+        ui.menuMsg = invCode ? 'inviteMsg' : seat ? 'sessionLost' : ''; ui.menuVars = invCode ? { c: invCode } : null;
+        renderMenuMsg(); renderOnline();
         return;
       }
       ui.menuMsg = ''; ui.menuVars = null;
@@ -2136,6 +2230,7 @@
     if (b.id === 'create') { S.click(); startOnline('create'); return; }
     if (b.id === 'joinCode') { S.click(); startOnline('join', $('code').value); return; }
     if (b.hasAttribute('data-room')) { S.click(); startOnline('join', b.getAttribute('data-room')); return; }
+    if (b.hasAttribute('data-kick')) { S.click(); askKick(parseInt(b.getAttribute('data-kick'), 10)); return; }
     if (b.id === 'share') { S.click(); shareRoom(); return; }
     if (b.id === 'copyCode') { S.click(); copyText(game.code, 'copiedCode'); return; }
     if (b.id === 'restart') { S.click(); closeOpts(); if (net.mode === 'solo') restartSolo(); return; }
@@ -2153,6 +2248,7 @@
       });
       return;
     }
+    if (b.id === 'resumeSeat') { S.click(); var seat = readSeat(); if (seat) tryResume('', seat); else renderOnline(); return; }
     if (b.id === 'toMenu' || b.id === 'backMenu' || b.id === 'lobbyLeave') {
       S.click(); closeOpts(); ui.onlineOpen = net.mode === 'online'; ui.onlineView = 'hub';
       ui.menuMsg = ''; ui.lobbyMsg = ''; ui.reconnecting = false; clearSession(); net.leave(); setRoomUrl(''); renderNet(); pollRooms(); window.scrollTo(0, 0); return;
@@ -2246,6 +2342,11 @@
   setInterval(pollRooms, 4000);
   if (inv) $('joinCode').focus();
   if (served) tryResume(inv ? inv[1].toUpperCase() : '');
+  // Waktu terakhir kursi dipakai, untuk tombol "Lanjut ke room" di tab lain.
+  function touchSeat() { if (net.mode === 'online' && net.joined && net.token) saveSession(net, true); }
+  setInterval(touchSeat, 5000);
+  window.addEventListener('pagehide', touchSeat);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) touchSeat(); });
   setInterval(function () {
     syncPause();
     net.tick();

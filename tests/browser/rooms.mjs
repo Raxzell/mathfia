@@ -128,7 +128,8 @@ try {
   const D = await openTab(URL);
   await D.ev(`document.getElementById('goOnline').click()`);
   await sleep(1500);
-  ok(await D.ev(`document.querySelectorAll('#rooms .room-row').length`) === 0, 'D: room private tidak tampil di daftar');
+  // Room Ana sedang main dan tetap tampil. Room pribadi Cici tidak.
+  ok(await D.ev(`!document.querySelector('#rooms [data-room="${code2}"]') && document.querySelectorAll('#rooms [data-room]:not([disabled])').length===0`), 'D: room private tidak tampil di daftar');
   await D.ev(`localStorage.setItem('g24_nick','Dani')`);
   await D.type('#code', code2.toLowerCase());
   await D.click('#joinCode');

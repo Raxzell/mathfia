@@ -529,6 +529,91 @@ function sink() { return logger(); }
   ok(room.humans.length === 0 && room.finished, 'blitz room: kursi dikosongkan setelah selesai');
 })();
 
+// Sambung ulang: kursi ditahan 90 detik
+(function () {
+  ok(roomMod.GRACE_MS === 90000, 'reconnect: jendela 90 detik');
+  var t = mk({ seed: 3 }), room = t.room;
+  var p = twoHumans(t);
+  room.drop('b'); advance(t, 89000);
+  ok(room.humans.length === 2, 'reconnect: kursi masih ada di detik 89');
+  ok(room.resume('b2', p.rb.token, logger()).ok, 'reconnect: masuk lagi dengan token');
+})();
+
+// Kick dan blokir
+var CA = 'a'.repeat(32), CB = 'b'.repeat(32), CC = 'c'.repeat(32);
+(function () {
+  var t = mk({ seed: 4 }), room = t.room, a = logger(), b = logger(), c = logger();
+  room.join('a', 'Ana', a, { cid: CA, ip: '1.1.1.1' });
+  room.setSettings('a', { seats: 3 });
+  room.join('b', 'Budi', b, { cid: CB, ip: '2.2.2.2' });
+  room.join('c', 'Cici', c, { cid: CC, ip: '2.2.2.2' });
+  ok(room.kick('b', 0).error === 'notHost' && room.kick('a', 0).error === 'self' && room.kick('a', 9).error === 'bad' && room.kick('a', 'x').error === 'bad', 'kick: hanya tuan rumah, bukan diri sendiri, pid sah');
+  var r = room.kick('a', 1);
+  ok(r.ok && r.connId === 'b' && room.humans.length === 2 && !room.members.b, 'kick lobby: Budi keluar, kursi dihapus');
+  ok(b.events('kicked').length === 1, 'kick lobby: yang dikeluarkan diberi tahu');
+  ok(a.events('kick').length === 1 && a.events('kick')[0].data.data.name === 'Budi', 'kick lobby: yang lain dapat kabar');
+  ok(room.join('b2', 'Orang lain', logger(), { cid: CB, ip: '9.9.9.9' }).error === 'blocked', 'blokir: ID browser yang sama ditolak walau nama dan IP beda');
+  ok(room.join('b3', 'budi', logger(), { cid: '', ip: '2.2.2.2' }).error === 'blocked', 'blokir: IP sama dan nama sama (huruf kecil) ditolak');
+  ok(room.join('b4', 'Dodi', logger(), { cid: 'd'.repeat(32), ip: '2.2.2.2' }).ok, 'blokir: IP sama tapi nama lain boleh (satu Wi-Fi)');
+  ok(room.join('b5', 'Budi', logger(), { cid: 'ZZ', ip: '3.3.3.3' }).ok === false, 'blokir: room penuh / ID salah bentuk diabaikan');
+  var t2 = mk({ seed: 4 });
+  ok(t2.room.join('x', 'Budi', logger(), { cid: CB, ip: '2.2.2.2' }).ok, 'blokir: hanya berlaku di room itu');
+  ok(JSON.stringify(room.info()).indexOf('2.2.2.2') < 0 && JSON.stringify(room.lobbyState(room.humans[0])).indexOf(CA) < 0, 'blokir: IP dan ID browser tidak pernah dikirim');
+})();
+(function () {
+  var t = mk({ seed: 6, observeMs: 20000 }), room = t.room;
+  var p = twoHumans(t);
+  room.setSettings('a', { seats: 3 });
+  room.join('c', 'Cici', logger(), { cid: CC, ip: '4.4.4.4' });
+  room.startBy('a');
+  ok(room.kick('a', 2).ok && room.game.players[2].out === false && room.game.players[2].leaving === true, 'kick saat main (Classic): keluar di batas ronde, seperti pemain pergi');
+  ok(room.resume('c2', 'x'.repeat(32), logger()).error === 'badtoken', 'kick saat main: token lama tidak bisa dipakai');
+  ok(room.join('c3', 'Cici', logger(), { cid: CC }).error === 'blocked', 'kick saat main: tidak bisa gabung lagi');
+})();
+
+// Gabung saat main: ambil kursi bot di batas ronde
+(function () {
+  var t = mk({ seed: 8, observeMs: 20000 }), room = t.room, a = logger();
+  room.join('a', 'Ana', a);
+  room.setSettings('a', { seats: 3, bots: 2, listed: true });
+  ok(room.lobbyState(room.humans[0]).settings.lateJoin === false, 'gabung saat main: bawaannya mati');
+  room.startBy('a');
+  ok(room.join('n', 'Nia', logger()).error === 'started', 'gabung saat main: mati = ditolak');
+  ok(room.info().playing === true && room.info().late === false && room.info().round === 1, 'daftar: room yang main ditandai, tanpa tombol gabung');
+  room.game.stop(); room.reset();
+
+  var t2 = mk({ seed: 8, observeMs: 20000 }), r2 = t2.room, a2 = logger(), n = logger(), o = logger(), q = logger();
+  r2.join('a', 'Ana', a2);
+  r2.setSettings('a', { seats: 3, bots: 2, lateJoin: true, listed: true });
+  r2.startBy('a');
+  ok(r2.info().late === true, 'daftar: gabung saat main menyala kalau ada kursi bot');
+  var rn = r2.join('n', 'Nia', n);
+  ok(rn.ok && rn.late && rn.pid === 1 && r2.game.players[1].human === false, 'gabung saat main: Nia memesan kursi bot 1');
+  var st = n.last('state');
+  ok(st && st.lateWait === true && st.you === 1 && !('claim' in st.players[1]), 'gabung saat main: Nia menonton dulu, pilihan lampu bot tidak terlihat');
+  ok(r2.action('n', 'toggle', true).ok === false, 'gabung saat main: belum bisa main di ronde ini');
+  ok(r2.join('o', 'Oki', o).ok && r2.join('q', 'Qia', q).error === 'full', 'gabung saat main: kursi bot habis = penuh');
+  ok(r2.info().late === false, 'daftar: tombol gabung mati saat kursi bot habis');
+  r2.leave('o');
+  ok(r2.humans.length === 2 && r2.game.freeBotSeat() === 2 && r2.info().late === true, 'gabung saat main: yang batal melepas kursi lagi');
+  var r0 = r2.game.round;
+  runUntil(t2, function () { return r2.game.round > r0 || r2.game.phase === 'end'; });
+  ok(r2.game.players[1].human === true && r2.game.players[1].name === 'Nia' && !r2.humans[1].pending && n.events('joined').length === 1, 'gabung saat main: Nia duduk di ronde berikutnya');
+  ok(!n.last('state').lateWait && n.last('state').you === 1, 'gabung saat main: layar Nia sekarang pemain biasa');
+  ok(r2.action('n', 'emote', 0).ok, 'gabung saat main: Nia bisa beraksi');
+})();
+(function () {
+  var mg = new Manager({ G: G, clock: function () { return 0; } });
+  var ra = mg.create('a', '1.1.1.1', 'Ana', true, logger(), CA);
+  var room = mg.rooms[ra.code];
+  room.setSettings('a', { bots: 1 });
+  room.startBy('a');
+  var l = mg.list();
+  ok(l.length === 1 && l[0].playing === true, 'daftar: room yang sedang main tetap tampil');
+  var rb = mg.create('b', '2.2.2.2', 'Budi', true, logger(), CB);
+  ok(mg.list()[0].code === rb.code && mg.list()[1].code === ra.code, 'daftar: room yang menunggu di atas, yang main di bawah');
+})();
+
 // ---------------------------------------------------------------
 // 2. Lewat Socket.IO sungguhan (127.0.0.1, port acak)
 // ---------------------------------------------------------------
@@ -688,7 +773,8 @@ async function socketTest() {
     // --- room dengan bot, 1 manusia
     var d = await conn();
     var cd = await call(d, 'create', { nickname: 'Dina', listed: false });
-    ok(JSON.parse((await get('/api/rooms')).body).rooms.length === 0, 'http: room private tidak tampil di daftar');
+    var lst = JSON.parse((await get('/api/rooms')).body).rooms;
+    ok(lst.every(function (r) { return r.code !== cd.code && r.playing === true; }), 'http: room private tidak tampil di daftar (yang tersisa hanya room yang sedang main)');
     ok((await call(d, 'start')).error === 'needplayers', 'bot: sendirian tanpa bot belum bisa mulai');
     ok((await call(d, 'settings', { seats: 4, bots: 3, speed: 'fast' })).ok, 'bot: tuan rumah menambah 3 bot');
     await waitFor(function () { return last(d).canStart === true && last(d).bots === 3; });

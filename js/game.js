@@ -193,6 +193,38 @@
     return this.active().length >= MIN_SEATS;
   };
 
+  /**
+   * Gabung saat main (online): pemain baru memesan kursi bot, lengkap dengan kartu penaltinya.
+   * Kursi baru jadi miliknya di batas ronde (applyJoins), jadi ronde yang sedang jalan tidak berubah.
+   */
+  P.reserveSeat = function (pid, name) {
+    var p = this.players && this.players[pid];
+    if (!p || p.human || p.out || p.leaving || p.joinAs) return false;
+    p.joinAs = String(name);
+    return true;
+  };
+  P.cancelSeat = function (pid) {
+    var p = this.players && this.players[pid];
+    if (!p || !p.joinAs) return false;
+    p.joinAs = null;
+    return true;
+  };
+  /** Kursi bot yang bisa dipesan, atau -1. */
+  P.freeBotSeat = function () {
+    var ps = this.players || [];
+    for (var i = 0; i < ps.length; i++) if (!ps[i].human && !ps[i].out && !ps[i].leaving && !ps[i].joinAs) return i;
+    return -1;
+  };
+  P.applyJoins = function () {
+    var self = this;
+    (this.players || []).forEach(function (p) {
+      if (!p.joinAs) return;
+      p.human = true; p.name = p.joinAs; p.joinAs = null;
+      p.persona = null; p.plan = null; p.connected = true;
+      self.emit('joined', { pid: p.id });
+    });
+  };
+
   // ---------- fase pengamatan ----------
 
   /**
@@ -406,6 +438,7 @@
   P.next = function () {
     if (this.phase !== 'result' || this.paused) return;
     var canGo = this.applyLeaves();
+    if (canGo && this.round < this.totalRounds) this.applyJoins();
     if (!canGo || this.round >= this.totalRounds) {
       this.phase = 'end';
       this.emit('end');

@@ -193,14 +193,16 @@ Size: small. Suggest shipping it with the room control package (rejoin, kick, jo
 
 ### Can be built now (no accounts)
 
-| Item | Size |
-|---|---|
-| Room name and room name filter (section 6) | Small |
-| Rejoin: 90 s seat hold, token in browser storage, "Back to room XYZ" in the menu | Small |
-| Host kick and room block (browser ID, or IP plus same name; fence only) | Medium |
-| Started rooms stay in the list, with "playing, round 5/15" | Medium |
-| Join in progress by taking a bot seat (host option, off by default) | Medium |
-| Tutorial and small polish found during beta | Small |
+| Item | Size | Status |
+|---|---|---|
+| Room name and room name filter (section 6) | Small | Built (PR #25) |
+| Rejoin: 90 s seat hold, seat kept in localStorage, "Back to room XYZ" in Play online | Small | Built (branch `room-control`) |
+| Host kick and room block (browser ID, or IP plus same name; fence only) | Medium | Built (branch `room-control`) |
+| Started rooms stay in the list, with "Round 5/13" | Medium | Built (branch `room-control`) |
+| Join in progress by taking a bot seat (host option, off by default) | Medium | Built (branch `room-control`) |
+| Tutorial and small polish found during beta | Small | Open |
+
+Notes on the build: the seat copy in localStorage never connects by itself, so two open tabs do not fight over one seat. A late joiner cannot act until the next round (server answers `wait`), and the bot's secret switch choice is removed from their view. A player who reserved a bot seat and leaves before the round boundary frees it again.
 
 ### Needs accounts
 

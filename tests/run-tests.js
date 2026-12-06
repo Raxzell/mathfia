@@ -295,6 +295,27 @@ function sameSet(a, b) { return a.slice().sort().join() === b.slice().sort().joi
     : (g.result.reason === 'timeout' && g.players[0].penalty === 4), 'tertuding pergi: waktu habis, ambil 4 (atau diejek kalau kartu mustahil)');
 })();
 
+// --- Gabung saat main: pesan kursi bot, jadi manusia di batas ronde
+(function () {
+  var t = mk({ seats: [H('X'), B('A'), B('B')] }, 53, true), g = t.g;
+  ok(g.freeBotSeat() === 1 && g.reserveSeat(0, 'Z') === false, 'gabung saat main: kursi manusia tidak bisa dipesan');
+  ok(g.reserveSeat(1, 'Nia') === true && g.reserveSeat(1, 'Lain') === false && g.freeBotSeat() === 2, 'gabung saat main: satu kursi satu pemesan, kursi bebas berikutnya');
+  timeOut(t);
+  var pen = g.players[1].penalty;
+  ok(g.players[1].human === false, 'gabung saat main: masih bot saat hasil ronde');
+  timeOut(t);
+  ok(g.round === 2 && g.players[1].human === true && g.players[1].name === 'Nia' && g.players[1].plan === null && g.players[1].penalty === pen, 'gabung saat main: jadi manusia di ronde 2, penalti bot ikut');
+  ok(g.reserveSeat(2, 'Oki') && g.cancelSeat(2) && g.freeBotSeat() === 2, 'gabung saat main: pesanan bisa dibatalkan');
+})();
+(function () {
+  var Z = new G.Blitz({ rng: mulberry32(9), clock: function () { return 0; } });
+  Z.newGame({ seats: [{ name: 'X', human: true }, { name: 'Bot A' }, { name: 'Bot B' }], rounds: 10 });
+  Z.players[1].score = 120;
+  ok(Z.reserveSeat(1, 'Nia') && Z.freeBotSeat() === 2, 'Blitz gabung: kursi bot dipesan');
+  Z.endRound(); Z.next();
+  ok(Z.round === 2 && Z.players[1].human && Z.players[1].name === 'Nia' && Z.players[1].score === 120 && Z.players[1].plan === null, 'Blitz gabung: jadi manusia di ronde 2 dengan skor bot');
+})();
+
 // --- Lanjut tanpa dia
 (function () {
   var t = mk({ seats: [H('P'), H('Q'), H('R')], leaveMode: 'continue' }, 61, true), g = t.g;

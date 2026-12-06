@@ -225,9 +225,41 @@
     return true;
   };
 
+  /**
+   * Gabung saat main (online): pemain baru memesan kursi bot, lengkap dengan skornya.
+   * Kursi jadi miliknya di batas ronde, jadi ronde yang sedang jalan tidak berubah.
+   */
+  P.reserveSeat = function (pid, name) {
+    var p = this.players && this.players[pid];
+    if (!p || p.human || p.out || p.joinAs) return false;
+    p.joinAs = String(name);
+    return true;
+  };
+  P.cancelSeat = function (pid) {
+    var p = this.players && this.players[pid];
+    if (!p || !p.joinAs) return false;
+    p.joinAs = null;
+    return true;
+  };
+  P.freeBotSeat = function () {
+    var ps = this.players || [];
+    for (var i = 0; i < ps.length; i++) if (!ps[i].human && !ps[i].out && !ps[i].joinAs) return i;
+    return -1;
+  };
+  P.applyJoins = function () {
+    var self = this;
+    (this.players || []).forEach(function (p) {
+      if (!p.joinAs) return;
+      p.human = true; p.name = p.joinAs; p.joinAs = null;
+      p.persona = null; p.plan = null; p.connected = true;
+      self.emit('joined', { pid: p.id });
+    });
+  };
+
   P.next = function () {
     if (this.phase !== 'result' || this.paused) return;
     // Tinggal satu pemain (atau kurang): game selesai.
+    if (this.round < this.totalRounds && this.active().length >= MIN_SEATS) this.applyJoins();
     if (this.round >= this.totalRounds || this.active().length < MIN_SEATS) {
       this.phase = 'end';
       this.emit('end');
