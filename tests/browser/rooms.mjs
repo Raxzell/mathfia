@@ -48,8 +48,47 @@ try {
   const B = await openTab(URL);
   await B.ev(`document.getElementById('goOnline').click()`);
   ok(await B.wait(`document.querySelector('#rooms .room-row')!==null`, 8000), 'B: room public tampil di daftar');
-  ok((await B.text('#rooms .room-code')) === code && (await B.text('#rooms .room-host')).indexOf('Ana') >= 0 && (await B.text('#rooms .room-count')) === '1/2', 'B: baris daftar: kode, tuan rumah, 1/2');
+  ok((await B.text('#rooms .room-code')) === code && (await B.text('#rooms .room-by')).indexOf('Ana') >= 0 && (await B.text('#rooms .room-name')) === 'Room Ana' && (await B.text('#rooms .room-count')) === '1/2', 'B: baris daftar: kode, tuan rumah, 1/2');
   await B.shot('3b-menu-list');
+
+  // ---- Nama room: host mengisi nama, daftar dan lobby ikut berubah, kotak cari menyaring
+  await A.ev(OPEN_RS);
+  ok(await A.ev(`document.getElementById('roomNameInput').placeholder`) === 'Room Ana', 'nama room: kolom kosong, contoh nama bawaan "Room Ana"');
+  await A.ev(`(function(){var i=document.getElementById('roomNameInput');i.focus();i.value='Malam   Minggu';i.dispatchEvent(new Event('change',{bubbles:true}));i.blur();return true})()`);
+  ok(await B.wait(`(document.querySelector('#rooms .room-name')||{}).textContent==='Malam Minggu'`, 8000), 'nama room: daftar menampilkan nama baru (spasi dirapikan)');
+  await A.ev(CLOSE_RS);
+  ok(await A.wait(`document.querySelector('#lobbyInfo .lobby-name').textContent==='Malam Minggu'`), 'nama room: lobby menampilkan nama');
+  await A.ev(OPEN_RS);
+  await A.ev(`(function(){var i=document.getElementById('roomNameInput');i.value='https://x.id';i.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  ok(await A.wait(`document.getElementById('roomSetMsg').textContent.indexOf('tautan')>=0`), 'nama room: tautan ditolak dengan pesan');
+  ok(await A.wait(`document.getElementById('roomNameInput').value==='Malam Minggu'`), 'nama room: setelah ditolak, nama lama kembali');
+  await A.ev(CLOSE_RS);
+  const SEARCH = (q) => `(function(){var i=document.getElementById('roomSearch');i.value=${JSON.stringify(q)};i.dispatchEvent(new Event('input',{bubbles:true}));return true})()`;
+  ok(await B.ev(`!!document.getElementById('roomSearch') && document.getElementById('roomSearch').placeholder==='Cari nama room'`), 'cari: kotak cari ada');
+  await B.ev(SEARCH('minggu'));
+  ok(await B.ev(`document.querySelectorAll('#rooms .room-row').length`) === 1, 'cari: "minggu" (huruf kecil) cocok');
+  await B.ev(SEARCH('zzz'));
+  ok(await B.ev(`document.querySelectorAll('#rooms .room-row').length===0 && document.getElementById('rooms').textContent.indexOf('Tidak ada room bernama "zzz"')>=0`), 'cari: tidak cocok, pesan menyebut kata yang dicari');
+  await B.ev(SEARCH(code.toLowerCase()));
+  ok(await B.ev(`document.querySelectorAll('#rooms .room-row').length`) === 1, 'cari: kode room juga cocok');
+  await B.ev(SEARCH(''));
+  await B.ev(`document.getElementById('goFind').click()`); await sleep(300);
+  await B.shot('3b-menu-list-named');
+
+  // ---- HP 320 px: nama 24 huruf dipotong "...", tombol Gabung tetap di dalam layar
+  await A.ev(OPEN_RS);
+  await A.ev(`(function(){var i=document.getElementById('roomNameInput');i.value='Room Malam Minggu Ceria!';i.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await sleep(300); await A.shot('3b-roomset-name'); await A.ev(CLOSE_RS);
+  for (const [w, h] of [[320, 568], [390, 844]]) {
+    const P = await openTab(URL, w, h, true, 2);
+    await P.ev(`document.getElementById('goOnline').click()`); await sleep(200);
+    await P.ev(`document.getElementById('goFind').click()`);
+    ok(await P.wait(`(document.querySelector('#rooms .room-name')||{}).textContent==='Room Malam Minggu Ceria!'`, 8000), w + ' px: nama panjang tampil');
+    const fit = await P.ev(`(function(){var r=document.querySelector('#rooms .room-row').getBoundingClientRect(),b=document.querySelector('#rooms [data-room]').getBoundingClientRect(),n=document.querySelector('#rooms .room-name');
+      return r.right<=innerWidth+0.5 && b.right<=r.right && b.left>r.left && document.documentElement.scrollWidth<=innerWidth && n.scrollWidth>=n.clientWidth})()`);
+    ok(fit, w + ' px: kartu room muat, tombol Gabung di dalam kartu, tanpa geser samping');
+    await P.shot('3b-list-' + w);
+  }
   await B.ev(`localStorage.setItem('g24_nick','Budi')`);
   await B.click('#rooms [data-room]');
   await A.wait("!document.getElementById('startRoom').disabled");
