@@ -15,12 +15,14 @@
   // Salinan di localStorage (SEAT_KEY): kalau tab ditutup, tab baru masih bisa kembali ke kursi itu
   // lewat tombol "Lanjut ke room" selama server menahan kursi (90 detik). Tidak tersambung sendiri, supaya dua tab tidak berebut.
   var SEAT_KEY = 'g24_seat', SEAT_MAX_AGE = 95 * 1000;
-  function saveSession(o) {
+  /** touch = hanya menyegarkan waktu. Kursi tab lain yang lebih baru di localStorage tidak ditimpa. */
+  function saveSession(o, touch) {
     try {
       if (!o || !o.token) return;
       var v = JSON.stringify(o.session());
       if (ss) ss.setItem(SESSION_KEY, v);
-      if (store) store.setItem(SEAT_KEY, v);
+      var other = touch ? readSeat() : null;
+      if (store && !(other && other.token !== o.token)) store.setItem(SEAT_KEY, v);
     } catch (e) { /* abaikan */ }
   }
   function clearSession() { try { if (ss) ss.removeItem(SESSION_KEY); if (store) store.removeItem(SEAT_KEY); } catch (e) { /* abaikan */ } }
@@ -2341,7 +2343,7 @@
   if (inv) $('joinCode').focus();
   if (served) tryResume(inv ? inv[1].toUpperCase() : '');
   // Waktu terakhir kursi dipakai, untuk tombol "Lanjut ke room" di tab lain.
-  function touchSeat() { if (net.mode === 'online' && net.joined && net.token) saveSession(net); }
+  function touchSeat() { if (net.mode === 'online' && net.joined && net.token) saveSession(net, true); }
   setInterval(touchSeat, 5000);
   window.addEventListener('pagehide', touchSeat);
   document.addEventListener('visibilitychange', function () { if (document.hidden) touchSeat(); });

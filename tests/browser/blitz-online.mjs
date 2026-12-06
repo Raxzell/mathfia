@@ -9,6 +9,8 @@ const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL:', m); } 
 const prep = (nick, lang) => `localStorage.clear();localStorage.setItem('g24_nick','${nick}');localStorage.setItem('g24_lang','${lang}');localStorage.setItem('g24_seenTut','1');localStorage.setItem('g24_seenProfile','1');localStorage.setItem('g24_mute','1');localStorage.setItem('g24_musicmute','1');location.reload()`;
 // Geser penggeser pengaturan room ke angka v (seperti pemain: input saat digeser, change saat dilepas).
 const SLIDE = (k, v) => `(function(){var e=document.querySelector('#sheet [data-range="${k}"]');e.value=${v};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`;
+// Ubin As punya tombol 1 dan 11: tekan yang sedang menyala supaya nilai As tidak berubah.
+const TILE = (i) => `(document.querySelector('#me [data-ct="${i}"][data-av].on')||document.querySelector('#me [data-ct="${i}"]:not([data-av])'))`;
 const TYPE_NUM = (k, v) => `(function(){var e=document.querySelector('#sheet [data-num="${k}"]');e.value='${v}';e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`;
 const fits = (t) => t.ev(`document.documentElement.scrollWidth<=window.innerWidth+1 && document.documentElement.scrollHeight<=window.innerHeight`);
 
@@ -132,9 +134,9 @@ try {
     ok(!!plan, w + ': ada jalan Gabung untuk kartu online');
     for (const i of Object.keys(plan.aces)) if (plan.aces[i] === 11) await A.ev(`document.querySelector('#me [data-ct="${i}"][data-av="11"]').click()`);
     for (const [i, op, j] of plan.steps) {
-      if (await A.ev(`(function(){var s=document.querySelector('#me .cb-keys .sel');if(!s)return true;var b=s.matches('[data-ct]')?s:s.querySelector('[data-ct]');return +b.getAttribute('data-ct')!==${i}})()`)) await A.ev(`document.querySelector('#me [data-ct="${i}"]:not([data-av="11"])').click()`);
+      if (await A.ev(`(function(){var s=document.querySelector('#me .cb-keys .sel');if(!s)return true;var b=s.matches('[data-ct]')?s:s.querySelector('[data-ct]');return +b.getAttribute('data-ct')!==${i}})()`)) await A.ev(`${TILE(i)}.click()`);
       await A.ev(`document.querySelector('#me [data-cop="${op}"]').click()`);
-      await A.ev(`document.querySelector('#me [data-ct="${j}"]:not([data-av="11"])').click()`);
+      await A.ev(`${TILE(j)}.click()`);
       await sleep(80);
     }
     ok(await A.wait(`(__session().view.players[0]||{}).solved===true`, 4000), w + ': A: benar, server mencatat');
