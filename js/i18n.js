@@ -308,8 +308,9 @@
   };
 
   var store = (function () { try { return globalThis.localStorage; } catch (e) { return null; } })();
-  var lang = (store && store.getItem('g24_lang')) || 'id';
-  if (!D[lang]) lang = 'id';
+  // English is the default. A saved choice wins. D.id stays the fallback for any key a language lacks.
+  var lang = (store && store.getItem('g24_lang')) || 'en';
+  if (!D[lang]) lang = 'en';
 
   function t(key, vars) {
     var s = D[lang][key];
