@@ -1061,6 +1061,59 @@ async function proxyTest() {
   }
 }
 
+// ---------------------------------------------------------------
+// Situs lain (build itch.io): CORS dan socket hanya untuk daftar izin
+// ---------------------------------------------------------------
+async function corsTest() {
+  var http = require('http'), os = require('os'), fs = require('fs'), path = require('path');
+  var Sec = require('../security');
+  var ITCH = 'https://html-classic.itch.zone', EXTRA = 'https://teman.example', EVIL = 'https://jahat.example';
+  var list = Sec.parseOrigins(' https://teman.example/ , bukan-url, javascript:alert(1), https://a.example/path');
+  ok(list.length === 2 && list[0] === ITCH && list[1] === EXTRA, 'cors: daftar izin = itch.io + isian env yang sah saja');
+  ok(Sec.originAllowed(undefined, 'h', list) && Sec.originAllowed('http://h:1', 'h:1', list) && Sec.originAllowed(ITCH, 'h', list) && !Sec.originAllowed(EVIL, 'h', list), 'cors: tanpa Origin, host sama, dan daftar izin boleh; situs lain tidak');
+
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mathfia-cors-'));
+  var s = createServer({ allowedOrigins: EXTRA, feedbackUrl: '', feedbackFile: path.join(dir, 'fb.jsonl') });
+  await new Promise(function (r) { s.listen(0, '127.0.0.1', r); });
+  var port = s.httpServer.address().port, base = 'http://127.0.0.1:' + port;
+  function req(method, p, headers, body) {
+    return new Promise(function (res) {
+      var r = http.request({ host: '127.0.0.1', port: port, path: p, method: method, headers: headers || {} }, function (x) {
+        var c = []; x.on('data', function (d) { c.push(d); }); x.on('end', function () { res({ code: x.statusCode, headers: x.headers, body: Buffer.concat(c).toString() }); });
+      });
+      r.on('error', function () { res({ code: 0, headers: {} }); });
+      r.end(body);
+    });
+  }
+  function sock(origin) {
+    return new Promise(function (res) {
+      var c = ioc(base, { transports: ['websocket'], forceNew: true, reconnection: false, extraHeaders: origin ? { Origin: origin } : {} });
+      c.on('connect', function () { c.close(); res(true); });
+      c.on('connect_error', function () { c.close(); res(false); });
+    });
+  }
+  try {
+    var a = await req('GET', '/api/rooms', { Origin: ITCH });
+    ok(a.code === 200 && a.headers['access-control-allow-origin'] === ITCH && /Origin/.test(a.headers.vary || ''), 'cors: /api/rooms menjawab itch.io dengan Allow-Origin');
+    ok(!(await req('GET', '/api/rooms', { Origin: EVIL })).headers['access-control-allow-origin'], 'cors: situs lain tidak mendapat Allow-Origin');
+    ok(!(await req('GET', '/api/rooms', { Origin: base })).headers['access-control-allow-origin'], 'cors: halaman sendiri tidak perlu Allow-Origin');
+    var pre = await req('OPTIONS', '/api/feedback', { Origin: EXTRA, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' });
+    ok(pre.code === 204 && pre.headers['access-control-allow-origin'] === EXTRA && /POST/.test(pre.headers['access-control-allow-methods'] || ''), 'cors: preflight masukan dari situs terdaftar 204');
+    ok((await req('OPTIONS', '/api/feedback', { Origin: EVIL })).code === 403, 'cors: preflight dari situs lain 403');
+    var body = JSON.stringify({ rating: 4, dev: 'no', bug: 'dari itch' });
+    var fb = await req('POST', '/api/feedback', { Origin: ITCH, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }, body);
+    ok(fb.code === 200 && fb.headers['access-control-allow-origin'] === ITCH, 'cors: masukan dari itch.io diterima');
+    var fe = await req('POST', '/api/feedback', { Origin: EVIL, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }, body);
+    ok(fe.code === 403, 'cors: masukan dari situs lain tetap ditolak');
+    ok(await sock(ITCH), 'socket: itch.io boleh menyambung');
+    ok(await sock(null), 'socket: tanpa Origin (alat, tes) boleh');
+    ok(await sock('http://127.0.0.1:' + port), 'socket: halaman sendiri boleh');
+    ok(!(await sock(EVIL)), 'socket: situs lain ditolak');
+  } finally {
+    await new Promise(function (r) { s.close(r); });
+  }
+}
+
 socketTest().catch(function (e) { failN++; console.log('FAIL: socket test error', e && e.stack || e); })
   .then(function () { return proxyTest(); })
   .catch(function (e) { failN++; console.log('FAIL: proxy test error', e && e.stack || e); })
@@ -1068,6 +1121,8 @@ socketTest().catch(function (e) { failN++; console.log('FAIL: socket test error'
   .catch(function (e) { failN++; console.log('FAIL: headers test error', e && e.stack || e); })
   .then(function () { return feedbackTest(); })
   .catch(function (e) { failN++; console.log('FAIL: feedback test error', e && e.stack || e); })
+  .then(function () { return corsTest(); })
+  .catch(function (e) { failN++; console.log('FAIL: cors test error', e && e.stack || e); })
   .then(function () {
     console.log(pass + ' lulus, ' + failN + ' gagal');
     process.exit(failN ? 1 : 0);

@@ -756,7 +756,7 @@
   }
 
   // ---------- lobby online ----------
-  function inviteUrl() { return location.origin + '/r/' + game.code; }
+  function inviteUrl() { return (G.SERVER || location.origin) + '/r/' + game.code; }
 
   function renderLobby() {
     var names = game.lobbyNames || [];
@@ -1233,7 +1233,11 @@
   }
 
   // ---------- daftar room terbuka (hanya saat dibuka lewat server) ----------
-  var served = /^https?:$/.test(location.protocol);
+  // SERVER: fixed game server (itch.io build). Empty = this page's own address.
+  // served: online features work. sameOrigin: the page itself comes from the game server, so /r/CODE addresses work.
+  var SERVER = G.SERVER || '';
+  var sameOrigin = !SERVER && /^https?:$/.test(location.protocol);
+  var served = !!SERVER || sameOrigin;
   var roomList = null; // null = belum dimuat
   /** Nama room yang dilihat pemain. Kosong = nama bawaan dari nama host, dalam bahasa pemain ini. */
   function roomTitle(r) { return r && r.name ? r.name : T('roomDefault', { host: (r && r.host) || '?' }); }
@@ -1279,7 +1283,7 @@
   function pollRooms() {
     // Hanya saat layar Main online terbuka. Di menu utama, solo, dan game, tidak ada yang meminta daftar.
     if (!served || game.phase !== 'idle' || document.hidden || !ui.onlineOpen) return;
-    fetch('/api/rooms', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    fetch(SERVER + '/api/rooms', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (j && Array.isArray(j.rooms)) { roomList = j.rooms.slice(0, 20); renderRooms(); }
     }).catch(function () {});
   }
@@ -1594,7 +1598,7 @@
   }
 
   function setRoomUrl(code) {
-    try { if (served) history.replaceState(null, '', code ? '/r/' + code : '/'); } catch (e) { /* abaikan */ }
+    try { if (sameOrigin) history.replaceState(null, '', code ? '/r/' + code : '/'); } catch (e) { /* abaikan */ }
   }
 
   /** mode: 'create' atau 'join'. code dipakai untuk join. */
@@ -1944,7 +1948,7 @@
     btn.disabled = true; btn.textContent = T('fb_sending');
     // Pesan galat dibedakan: server lama (404/405), situs lain (403), terlalu sering (429), terlalu besar (413), tanpa jaringan.
     var BY_STATUS = { 404: 'noserver', 405: 'noserver', 403: 'origin', 413: 'big', 429: 'rate' };
-    fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    fetch(SERVER + '/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) { return { status: r.status, j: j }; });
       })

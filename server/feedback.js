@@ -170,16 +170,18 @@ function readJson(req, cb) {
  * Tangani POST /api/feedback. limiter: pembatas per IP (makeLimiter).
  * Permintaan dari situs lain ditolak: header Origin, kalau ada, harus sama dengan Host.
  */
-function handle(req, res, ip, store, limiter) {
+function handle(req, res, ip, store, limiter, cors) {
+  // cors (optional): { allowed: function (origin, host), headers: {...} } for listed sites such as the itch.io build.
+  var extra = (cors && cors.headers) || {};
   function send(code, obj) {
-    res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }, extra));
     res.end(JSON.stringify(obj));
   }
   var origin = req.headers.origin;
   if (origin) {
     var host = req.headers.host || '';
-    var oh = origin.replace(/^https?:\/\//, '');
-    if (oh !== host) return send(403, { ok: false, error: 'origin' });
+    var ok = cors && cors.allowed ? cors.allowed(origin, host) : origin.replace(/^https?:\/\//, '') === host;
+    if (!ok) return send(403, { ok: false, error: 'origin' });
   }
   if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) return send(415, { ok: false, error: 'type' });
   if (limiter.blocked(ip)) return send(429, { ok: false, error: 'rate' });

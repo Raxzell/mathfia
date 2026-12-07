@@ -3,5 +3,7 @@ node_modules/
 server/.env
 server/data/
 tests/browser/out/
+# build itch.io (npm run build:itch), dibuat ulang kapan saja
+dist/
 # bahan promosi lokal (screenshot, proyek Remotion), tidak ikut di-push
 promo/
