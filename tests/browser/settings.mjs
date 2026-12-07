@@ -105,6 +105,16 @@ try {
     await H.shot('menu-title-' + lang);
     H.close();
   }
+  // Default language: English on a first visit, the language buttons read EN then ID, and a saved choice still wins.
+  const D = await openTab(URL, 800, 700, false, 1, { defaultLang: true });
+  await D.ev(`localStorage.clear();location.reload()`); await sleep(1500);
+  ok(await D.ev(`document.documentElement.lang`) === 'en' && (await D.text('#start')) !== null && (await D.ev(`G24.I18n.lang`)) === 'en', 'bahasa bawaan: English pada kunjungan pertama');
+  ok(await D.ev(`[].map.call(document.querySelectorAll('.lang button'),function(b){return b.textContent}).join(',')`) === 'EN,ID', 'bahasa bawaan: tombol bahasa urut EN lalu ID');
+  ok(await D.ev(`document.querySelector('.lang button[aria-pressed="true"]').getAttribute('data-lang')`) === 'en', 'bahasa bawaan: EN yang aktif');
+  await D.ev(`document.querySelector('[data-lang="id"]').click()`); await sleep(300);
+  await D.ev(`location.reload()`); await sleep(1500);
+  ok(await D.ev(`G24.I18n.lang`) === 'id', 'bahasa bawaan: pilihan ID tersimpan setelah muat ulang');
+  D.close();
   console.log('errors:', JSON.stringify(A.errors), JSON.stringify(M.errors));
   console.log(pass + ' lulus, ' + fail + ' gagal');
 } finally { kill(); }

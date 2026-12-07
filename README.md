@@ -294,7 +294,7 @@ After changing server code, restart the server. A server started before the feed
 
 | Key | Where | Meaning |
 |---|---|---|
-| `g24_lang` | localStorage | `id` or `en` |
+| `g24_lang` | localStorage | `en` (default) or `id` |
 | `g24_mute` | localStorage | `1` when sound effects are off |
 | `g24_sfxvol` | localStorage | Sound effect volume, 0 to 100 (default 100) |
 | `g24_musicmute` | localStorage | `1` when music is off |

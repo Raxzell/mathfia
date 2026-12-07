@@ -4,6 +4,7 @@ Mathfia is in beta. Versions follow `MAJOR.MINOR.PATCH`. The number lives in `js
 
 ## Unreleased
 
+- **English by default**: a first visit opens in English (it was Indonesian). A saved choice still wins. The language buttons read EN, then ID.
 - **Stronger rejoin**: a dropped seat is held for 90 seconds (was 45). The seat is also remembered across tabs, so after closing the tab, Play online shows "Back to room CODE".
 - **Remove a player**: the host taps the x on a lobby photo, or uses the player list in Settings during a game, and taps again to confirm. The removed player cannot join that room again (same browser ID, or same IP with the same name). IPs stay in server memory only and are never sent to other players.
 - **Coming back to your own seat**: a player who left and joins again with the code or from the list (same browser, or same IP and name) gets their own seat back with its score or cards, not a bot seat. This works even when join during a game is off.
