@@ -222,7 +222,26 @@ Note: item 3 above ("local statistics") is moved to the accounts group. Casual v
 
 ## 7. Publishing on itch.io and as an app (planned, no accounts)
 
-Written 2026-12-06. Planning only, no code yet.
+Written 2026-12-06. Steps 1 and 2 built on branch `itch` (2026-12-07). Step 3 (upload) is the owner's step, see "Uploading to itch.io" below.
+
+### Built (branch `itch`)
+
+| Part | What it does |
+|---|---|
+| `G.SERVER` in `js/version.js` | Empty in the repo, so the normal web page uses its own address. The itch.io build sets `https://mathfia.onrender.com`. The socket, `/api/rooms`, `/api/feedback` and invite links use it. The page address is not changed to `/r/CODE` on itch.io. |
+| Allow list in `server/security.js` | `https://html-classic.itch.zone` (where itch.io serves uploaded games) always. Env `ALLOWED_ORIGINS` adds more, comma separated. |
+| CORS | `/api/rooms` and `/api/feedback` answer listed sites with `Access-Control-Allow-Origin`, and answer their preflight (`OPTIONS`). Other sites get 403 on feedback. |
+| Sockets | Same host, clients without an Origin (tests, tools) and listed sites may connect. Other web pages are refused. |
+| `npm run build:itch` | Copies the 19 game files into `dist/itch/` and writes `dist/mathfia-itch.zip` with `index.html` at the top. `ITCH_SERVER` picks another server. |
+| Tests | `server/test`: cors checks. `tests/browser/itch-build.mjs`: builds, serves the build from another address, then lists rooms, opens a room over the socket and sends feedback. |
+
+### Uploading to itch.io
+
+1. Deploy branch `itch` to Render first (merge it), so the live server accepts the itch.io address.
+2. Run `npm run build:itch`.
+3. On itch.io: Create new project. Kind of project: HTML. Upload `dist/mathfia-itch.zip` and tick "This file will be played in the browser".
+4. Embed options: viewport 1000 x 700, tick "Mobile friendly" and "Fullscreen button".
+5. Save as Draft, open the page, and check: solo game, Play online (room list, create a room), feedback form. Then make it Public.
 
 ### What works today
 

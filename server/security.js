@@ -59,4 +59,41 @@ function baseHeaders(https) {
   return h;
 }
 
-module.exports = { cspFor: cspFor, baseHeaders: baseHeaders, inlineScriptHashes: inlineScriptHashes, safeHost: safeHost };
+/*
+ * Other sites that may talk to this server (CORS, sockets). Only the itch.io game host by default:
+ * itch.io serves the uploaded game from https://html-classic.itch.zone inside an iframe on the project page.
+ * Env ALLOWED_ORIGINS adds more, comma separated, e.g. "https://example.com,http://localhost:5173".
+ */
+var DEFAULT_ORIGINS = ['https://html-classic.itch.zone'];
+
+/** Allow list from a comma separated string. Only full http(s) origins without a path are kept. */
+function parseOrigins(extra) {
+  var list = DEFAULT_ORIGINS.slice();
+  String(extra || '').split(',').forEach(function (s) {
+    s = s.trim().replace(/\/+$/, '');
+    if (/^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/.test(s) && list.indexOf(s) < 0) list.push(s);
+  });
+  return list;
+}
+
+/** Origin header names the same host as the Host header (the normal web page). */
+function sameHost(origin, host) {
+  return typeof origin === 'string' && typeof host === 'string' && host !== '' && origin.replace(/^https?:\/\//, '') === host;
+}
+
+/** A request may go on: no Origin (not a browser page), the same host, or a listed origin. */
+function originAllowed(origin, host, list) {
+  if (!origin) return true;
+  return sameHost(origin, host) || list.indexOf(origin) >= 0;
+}
+
+/** CORS headers for a listed cross-site origin. Same host or unknown origins get none. */
+function corsHeaders(origin, host, list) {
+  if (!origin || sameHost(origin, host) || list.indexOf(origin) < 0) return {};
+  return { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' };
+}
+
+module.exports = {
+  cspFor: cspFor, baseHeaders: baseHeaders, inlineScriptHashes: inlineScriptHashes, safeHost: safeHost,
+  DEFAULT_ORIGINS: DEFAULT_ORIGINS, parseOrigins: parseOrigins, originAllowed: originAllowed, corsHeaders: corsHeaders
+};

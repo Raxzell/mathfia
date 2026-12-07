@@ -9,7 +9,8 @@
     "test": "node tests/run-tests.js && npm --prefix server test",
     "test:browser": "node tests/browser/run.mjs",
     "test:all": "npm test && npm run test:browser",
-    "test-webhook": "npm --prefix server run test-webhook"
+    "test-webhook": "npm --prefix server run test-webhook",
+    "build:itch": "node scripts/build-itch.mjs"
   },
   "engines": {
     "node": ">=22 <25"

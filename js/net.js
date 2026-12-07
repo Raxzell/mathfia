@@ -175,9 +175,9 @@
 
   function loadSocketScript(cb) {
     if (typeof window.io === 'function') return cb(null);
-    if (location.protocol !== 'http:' && location.protocol !== 'https:') return cb('file');
+    if (!G.SERVER && location.protocol !== 'http:' && location.protocol !== 'https:') return cb('file');
     var s = document.createElement('script');
-    s.src = '/socket.io/socket.io.js';
+    s.src = (G.SERVER || '') + '/socket.io/socket.io.js';
     s.onload = function () { cb(typeof window.io === 'function' ? null : 'noserver'); };
     s.onerror = function () { cb('noserver'); };
     document.head.appendChild(s);
@@ -188,7 +188,7 @@
     var self = this;
     loadSocketScript(function (err) {
       if (err) return cb(err);
-      var sock = window.io({ reconnection: true, reconnectionAttempts: RECONNECT_TRIES, reconnectionDelay: 1000, reconnectionDelayMax: 3000, timeout: 5000 });
+      var sock = window.io(G.SERVER || undefined, { reconnection: true, reconnectionAttempts: RECONNECT_TRIES, reconnectionDelay: 1000, reconnectionDelayMax: 3000, timeout: 5000 });
       self.socket = sock; self.leaving = false; self.replaced = false; self.reconnecting = false;
       sock.on('state', function (st) { if (self.socket === sock) self.onState(st); });
       sock.on('event', function (e) {

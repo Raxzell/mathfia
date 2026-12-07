@@ -25,6 +25,8 @@
  *   FEEDBACK_WEBHOOK_URL  webhook Discord untuk masukan pemain.
  *   FEEDBACK_FILE         berkas cadangan masukan (bawaan server/data/feedback.jsonl).
  *   DEV_PAGE=1            ikut menyajikan halaman uji /dev. Jangan dinyalakan di server publik.
+ *   ALLOWED_ORIGINS       situs lain yang boleh memakai API dan socket, dipisah koma. https://html-classic.itch.zone
+ *                         (build itch.io) selalu boleh.
  */
 'use strict';
 var http = require('http');
@@ -71,6 +73,8 @@ function createServer(opts) {
   // Jumlah proxy tepercaya di depan server (env TRUST_PROXY). 0 = header X-Forwarded-For diabaikan.
   var hops = opts.trustProxy !== undefined ? ClientIp.parseHops(opts.trustProxy) : ClientIp.parseHops(process.env.TRUST_PROXY);
   var warnedProxy = false;
+  // Sites besides this one that may use the API and sockets (env ALLOWED_ORIGINS adds to the itch.io default).
+  var origins = Security.parseOrigins(opts.allowedOrigins !== undefined ? opts.allowedOrigins : process.env.ALLOWED_ORIGINS);
   /** Satu peringatan di log kalau ada header proxy tapi TRUST_PROXY belum diatur (batas laju jadi per proxy, bukan per pemain). */
   function noteProxy(xff) {
     if (hops > 0 || warnedProxy || typeof xff !== 'string' || !xff) return;
@@ -94,15 +98,25 @@ function createServer(opts) {
       return;
     }
 
+    // CORS for the listed sites only (the itch.io build). The normal page is on the same host and needs none.
+    var origin = req.headers.origin, host = req.headers.host || '';
+    var cors = Security.corsHeaders(origin, host, origins);
+    if (req.method === 'OPTIONS' && (url === '/api/feedback' || url === '/api/rooms')) {
+      if (!cors['Access-Control-Allow-Origin']) { res.writeHead(403, Object.assign({ 'Content-Type': 'text/plain' }, base)); res.end('origin'); return; }
+      res.writeHead(204, Object.assign({ 'Access-Control-Allow-Methods': 'GET, POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' }, cors, base));
+      res.end();
+      return;
+    }
+
     if (url === '/api/feedback') {
       if (req.method !== 'POST') { res.writeHead(405, { 'Content-Type': 'text/plain', Allow: 'POST' }); res.end('POST only'); return; }
-      Feedback.handle(req, res, ip, fbStore, fbLimit);
+      Feedback.handle(req, res, ip, fbStore, fbLimit, { headers: cors, allowed: function (o, h) { return Security.originAllowed(o, h, origins); } });
       return;
     }
 
     if (req.method === 'GET' && url === '/api/rooms') {
-      if (!mgr.listLimit.hit(ip)) { res.writeHead(429, Object.assign({ 'Content-Type': 'application/json' }, base)); res.end('{"error":"rate"}'); return; }
-      res.writeHead(200, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, base));
+      if (!mgr.listLimit.hit(ip)) { res.writeHead(429, Object.assign({ 'Content-Type': 'application/json' }, cors, base)); res.end('{"error":"rate"}'); return; }
+      res.writeHead(200, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, cors, base));
       res.end(JSON.stringify({ rooms: mgr.list() }));
       return;
     }
@@ -129,7 +143,13 @@ function createServer(opts) {
     res.end('not found');
   });
 
-  var io = new SocketIO.Server(httpServer, { maxHttpBufferSize: 10000, serveClient: true });
+  // Sockets: the same host, clients without an Origin (tests, tools) and the listed sites. Other web pages are refused,
+  // so a random site cannot open a game connection in a visitor's browser.
+  var io = new SocketIO.Server(httpServer, {
+    maxHttpBufferSize: 10000, serveClient: true,
+    cors: { origin: function (o, cb) { cb(null, !!o && origins.indexOf(o) >= 0); }, methods: ['GET', 'POST'] },
+    allowRequest: function (req, cb) { cb(null, Security.originAllowed(req.headers.origin, req.headers.host, origins)); }
+  });
 
   io.on('connection', function (socket) {
     var hs = socket.handshake || {};
