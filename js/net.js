@@ -65,7 +65,7 @@
     var self = this;
     this.mode = 'solo';
     this.observeMs = 90000;
-    this.game = new G.Game({ observeMs: this.observeMs, readyMs: G.DELAYS.ready, lockMs: G.DELAYS.lock });
+    this.game = new G.Game({ observeMs: this.observeMs, lockMs: G.DELAYS.lock }); // solo: tanpa hitung mundur awal, hanya sebelum menuding
     this.game.on(function (type, d) {
       if (type === 'change') self.push(self.game.snapshotFor(G.Game.HUMAN));
       else self.queue.push({ type: type, data: d });
@@ -113,7 +113,7 @@
     var self = this;
     this.mode = 'solo';
     this.kind = 'blitz';
-    this.game = new G.Blitz({ readyMs: G.DELAYS.ready });
+    this.game = new G.Blitz();
     this.game.on(function (type, d) {
       if (type === 'change') self.push(self.game.snapshotFor(BZ_YOU));
       else self.queue.push({ type: type, data: d });

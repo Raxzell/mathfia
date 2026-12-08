@@ -4,8 +4,8 @@ Mathfia is in beta. Versions follow `MAJOR.MINOR.PATCH`. The number lives in `js
 
 ## Unreleased
 
-- **Countdown before round 1** (Classic and Blitz, solo and online): 3 seconds, "Get ready", with the table still empty. The observation clock starts after it.
-- **Countdown before the accusation** (Classic): when the round locks, the accuser is fixed for 3 seconds with a countdown. Switches cannot change during it, so the last player to press cannot move the accusation onto someone else. The observation clock does not run during it.
+- **3-2-1 before an online game starts** (Classic and Blitz): after the host presses Start, a big countdown shows over the lobby, then the table appears. Solo does not have it.
+- **Countdown before the accusation** (Classic): when the round locks, the accuser is fixed for 3 seconds with a countdown. In that time a player whose lamp is lit can still turn it off, which cancels the accusation and returns to observing (same clock, so a round cannot be stalled). Nobody can turn a lamp on, so the last player to press cannot move the accusation onto someone else.
 - **English by default**: a first visit opens in English (it was Indonesian). A saved choice still wins. The language buttons read EN, then ID.
 - **Stronger rejoin**: a dropped seat is held for 90 seconds (was 45). The seat is also remembered across tabs, so after closing the tab, Play online shows "Back to room CODE".
 - **Remove a player**: the host taps the x on a lobby photo, or uses the player list in Settings during a game, and taps again to confirm. The removed player cannot join that room again (same browser ID, or same IP with the same name). IPs stay in server memory only and are never sent to other players.

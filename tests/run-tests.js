@@ -860,7 +860,7 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   var s3 = g3.snapshotFor(3);
   ok(s3.phase === 'lock' && s3.accuser === 3 && s3.candidates.length === 0 && s3.accused === null, 'lock: snapshot membawa penuding, belum ada calon');
   ok(g3.setOn(3, true) === false && g3.players[3].on === false && g3.accuser === 3, 'lock: yang OFF tidak bisa ikut menyalakan, penuding tetap');
-  ok(g3.setOn(0, false) === false && g3.players[0].on === true, 'lock: yang ON tidak bisa mematikan');
+  ok(g3.setOn(0, 'impossible') === false && g3.players[0].claim === 'answer', 'lock: yang ON tidak bisa pindah ke Mustahil, penuding tidak bergeser');
   t3.c.now = 2999; g3.tick();
   ok(g3.phase === 'lock', 'lock: belum habis di 2999 ms');
   t3.c.now = 3000; g3.tick();
@@ -881,7 +881,7 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   g5.setOn(3, true); g5.setOn(0, true); g5.setOn(1, true); // 3, 0, 1 menyala; tinggal 2 yang OFF
   ok(g5.phase === 'lock' && g5.accuser === 2, 'lock: yang masih OFF jadi penuding');
   ok(g5.setOn(2, true) === false && g5.players[2].on === false && g5.accuser === 2, 'lock: penuding tidak bisa ikut menyala, tetap penuding');
-  ok(g5.setOn(3, false) === false && g5.players[3].on === true, 'lock: yang sudah menyala tidak bisa mematikan lampunya');
+  ok(g5.setOn(3, 'impossible') === false && g5.players[3].claim === 'answer', 'lock: pilihan lampu tidak bisa diganti');
   t5.c.now = 3000; g5.tick();
   ok(g5.phase === 'pick' && g5.accuser === 2 && sameSet(g5.candidates, [0, 1, 3]), 'lock: tetap yang tadi menuding, calon = yang ON');
 
@@ -901,6 +901,39 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   t7.c.now = 20000; g7.tick(); ok(g7.phase === 'lock', 'lock: dijeda, hitung mundur berhenti');
   g7.resume(); t7.c.now = 21999; g7.tick(); ok(g7.phase === 'lock', 'lock: sisa waktu tetap setelah lanjut');
   t7.c.now = 22000; g7.tick(); ok(g7.phase === 'pick', 'lock: lalu menuding');
+
+  // lock: lampu yang menyala masih bisa dimatikan (membatalkan), lalu kembali mengamati dengan jam yang sama
+  var t8 = mkD({ lockMs: 3000 }), g8 = t8.g, obsDeadline = g8.deadline, obsStart = g8.phaseStart;
+  g8.setOn(1, true); g8.setOn(2, true); t8.c.now = 1000; g8.setOn(0, true);
+  ok(g8.phase === 'lock' && g8.accuser === 3, 'batal: terkunci, kamu penuding');
+  t8.c.now = 2500;
+  ok(g8.setOn(0, false) === true && g8.phase === 'observe' && g8.accuser === null && g8.players[0].on === false, 'batal: lampu dimatikan saat hitung mundur -> kembali mengamati');
+  ok(g8.deadline === obsDeadline && g8.phaseStart === obsStart && g8.phaseTotal === g8.observeMs, 'batal: jam mengamati sama seperti sebelum terkunci (tidak bertambah)');
+  t8.c.now = 3000; g8.setOn(0, true);
+  ok(g8.phase === 'lock' && g8.accuser === 3 && g8.deadline === 6000, 'batal: menyalakan lagi mengunci ulang, hitung mundur 3 detik dari awal');
+  t8.c.now = 6000; g8.tick();
+  ok(g8.phase === 'pick' && g8.accuser === 3, 'batal: setelah itu tetap menuding seperti biasa');
+
+  // batal setelah jam mengamati habis: ronde langsung berakhir, hitung mundur tidak dipakai menahan ronde
+  var t9 = mkD({ lockMs: 3000 }), g9 = t9.g;
+  t9.c.now = g9.observeMs - 1000; g9.setOn(1, true); g9.setOn(2, true); g9.setOn(0, true);
+  ok(g9.phase === 'lock', 'batal lambat: terkunci 1 detik sebelum jam habis');
+  t9.c.now += 2000;
+  ok(g9.setOn(0, false) === true && g9.phase === 'observe', 'batal lambat: dibatalkan setelah jam habis');
+  g9.tick();
+  ok(g9.phase === 'result' && g9.result.kind === 'split', 'batal lambat: jam sudah lewat, ronde selesai di tick berikutnya');
+
+  // bot yang menuding, manusia yang menyala membatalkan
+  var t10 = mkD({ lockMs: 3000 }), g10 = t10.g;
+  g10.setOn(3, true); g10.setOn(0, true); g10.setOn(1, true);
+  ok(g10.phase === 'lock' && g10.accuser === 2, 'batal bot: bot C akan menuding');
+  ok(g10.setOn(3, false) === true && g10.phase === 'observe', 'batal bot: kamu mematikan lampumu, tudingan batal');
+
+  // pause saat terkunci, lalu batal: jam mengamati ikut bergeser
+  var t11 = mkD({ lockMs: 3000 }), g11 = t11.g, od = g11.deadline;
+  g11.setOn(0, true); g11.setOn(1, true); g11.setOn(2, true);
+  t11.c.now = 1000; g11.pause(); t11.c.now = 5000; g11.resume();
+  ok(g11.setOn(0, false) === true && g11.deadline === od + 4000, 'batal setelah jeda: jam mengamati bergeser sebesar lama jeda');
 
   // Blitz ready
   var clockB = { now: 0 };

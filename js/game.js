@@ -80,6 +80,7 @@
     this.pausedAt = 0;
     this.deadline += shift;
     this.phaseStart += shift;
+    if (this.phase === 'lock') { this.obsStart += shift; this.obsDeadline += shift; } // jam mengamati di belakang ikut bergeser
     if (this.proveAt) this.proveAt += shift;
     this.emit('resume');
     return true;
@@ -270,19 +271,24 @@
    * Pindah dari Bisa jawab ke Mustahil (atau sebaliknya) tidak mengubah urutan menyala.
    */
   P.setOn = function (pid, val) {
-    if (this.phase !== 'observe' || this.paused) return false;
+    var inLock = this.phase === 'lock';
+    if ((this.phase !== 'observe' && !inLock) || this.paused) return false;
     var p = this.players[pid];
     if (!p || p.out) return false;
     var claim = val === 'impossible' ? 'impossible' : (val === true || val === 'answer') ? 'answer' : null;
     if (claim === null && val !== false && val !== 'off') return false;
     if (p.claim === claim) return false;
+    // Selama hitung mundur penudingan hanya satu hal yang boleh: pemain yang lampunya menyala mematikannya (membatalkan).
+    // Menyalakan lampu, atau pindah antara Bisa jawab dan Mustahil, ditolak, supaya penudingnya tidak bisa bergeser.
+    if (inLock && (claim !== null || !p.on)) return false;
     var wasOn = p.on;
     p.claim = claim;
     p.on = claim !== null;
     if (p.on !== wasOn) p.onOrder = p.on ? ++this.onSeq : 0;
     if (p.on !== wasOn) this.emit('toggle', { pid: pid, on: p.on });
     else this.emit('claim', { pid: pid });
-    if (p.on !== wasOn) this.checkTrigger();
+    if (inLock) this.cancelLock();
+    else if (p.on !== wasOn) this.checkTrigger();
     this.emit('change');
     return true;
   };
@@ -319,12 +325,25 @@
    */
   P.startLock = function (acc) {
     if (this.lockMs <= 0) { this.startPick(acc); return; }
+    // Waktu mengamati terus berjalan di belakang layar (tidak berhenti), supaya hitung mundur tidak bisa dipakai menahan ronde.
+    this.obsStart = this.phaseStart; this.obsTotal = this.phaseTotal; this.obsDeadline = this.deadline;
     this.phase = 'lock';
     this.accuser = acc.id;
     this.accused = null;
     this.candidates = [];
     this.setTimer(this.lockMs);
     this.emit('lock');
+  };
+
+  /**
+   * Seseorang mematikan lampunya saat hitung mundur: ronde tidak terkunci lagi (yang OFF kembali 2 atau lebih).
+   * Kembali ke fase mengamati dengan jam yang tadi. Kalau jam itu sudah lewat, ronde berakhir di tick berikutnya.
+   */
+  P.cancelLock = function () {
+    this.phase = 'observe';
+    this.accuser = null;
+    this.phaseStart = this.obsStart; this.phaseTotal = this.obsTotal; this.deadline = this.obsDeadline;
+    this.emit('unlock');
   };
 
   P.startPick = function (acc) {

@@ -92,7 +92,7 @@ export async function boot(opts = {}) {
     // unless the test chose a language itself. A test of the real default passes defaultLang = true.
     if (!opts.defaultLang) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{if(!localStorage.getItem('g24_lang'))localStorage.setItem('g24_lang','id')}catch(e){}` });
     // Solo delays are off in tests too, unless the test asks for them (opts.delays).
-    if (!opts.delays) await send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.G24 = globalThis.G24 || {}; globalThis.G24.DELAYS = { ready: 0, lock: 0 };` });
+    if (!opts.delays) await send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.G24 = globalThis.G24 || {}; globalThis.G24.DELAYS = { lock: 0 };` });
     await send('Page.reload');
     const tab = {
       errors, csp,

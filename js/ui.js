@@ -545,7 +545,10 @@
 
   function renderMe() {
     var me = game.players[game.you], ph = game.phase, h = '';
-    var canToggle = ph === 'observe', imp = me.claim === 'impossible';
+    var imp = me.claim === 'impossible';
+    // Saat hitung mundur penudingan, lampu yang menyala masih bisa dimatikan (membatalkan). Selain itu terkunci.
+    var inLock = ph === 'lock', canToggle = ph === 'observe' || (inLock && !!me.on);
+    var swOff = !(ph === 'observe' || (inLock && me.on && !imp)), impOff = !(ph === 'observe' || (inLock && imp));
     // Solo: mesin menyimpan claim. Online lama tanpa claim: lampu menyala dianggap Bisa jawab.
     var ans = me.on && !imp;
     // Tombol emote ada di baris nama (hanya online). Empat pilihannya muncul melayang di atas panel saat tombol ditekan,
@@ -566,11 +569,11 @@
       // Dua tombol sama besar: Bisa jawab dan Mustahil. Keduanya menyalakan lampu, dan lawan hanya melihat lampu.
       // Tekan tombol yang sedang menyala untuk mematikan lampu.
       '<div class="me-ctrl">' +
-      '<button class="claim-btn' + (ans ? ' is-on' : '') + '" role="switch" aria-checked="' + ans + '" id="sw"' + (canToggle ? '' : ' disabled') + '>' +
+      '<button class="claim-btn' + (ans ? ' is-on' : '') + '" role="switch" aria-checked="' + ans + '" id="sw"' + (swOff ? ' disabled' : '') + '>' +
       ICON.bulb + '<span>' + T('btnAnswer') + '</span></button>' +
-      '<button class="claim-btn' + (imp ? ' is-on' : '') + '" id="impBtn" aria-pressed="' + imp + '" title="' + T('impBtnTip') + '"' + (canToggle ? '' : ' disabled') + '>' +
+      '<button class="claim-btn' + (imp ? ' is-on' : '') + '" id="impBtn" aria-pressed="' + imp + '" title="' + T('impBtnTip') + '"' + (impOff ? ' disabled' : '') + '>' +
       ICON.noentry + '<span>' + T('impBtn') + '</span></button></div></div>' +
-      '<div class="me-hint">' + T(!canToggle ? 'meLocked' : me.on ? 'meImpHint' : 'meHint') + '</div>';
+      '<div class="me-hint">' + T(inLock ? (me.on ? 'meLockOff' : 'meLocked') : !canToggle ? 'meLocked' : me.on ? 'meImpHint' : 'meHint') + '</div>';
     if (humanProving()) h += '<div class="sub">' + renderCalcAny(true) + '</div>';
     var el = $('me');
     el.innerHTML = h;
@@ -581,9 +584,7 @@
   // ---------- pengumuman ----------
   function renderBanner() {
     var b = $('banner'), ph = game.phase, h = '', info = false;
-    if (ph === 'ready') {
-      h = '<b>' + T('readyTitle') + '</b><span>' + T('readyHint', { s: '<i id="cdn">' + Math.ceil(game.remaining() / 1000) + '</i>' }) + '</span>'; info = true;
-    } else if (ph === 'lock') {
+    if (ph === 'lock') {
       h = '<b>' + (game.accuser === game.you ? T('lockYou') : T('lockTitle', { n: esc(nm(game.accuser)) })) + '</b><span>' + T('lockHint', { s: '<i id="cdn">' + Math.ceil(game.remaining() / 1000) + '</i>' }) + '</span>';
     } else if (ph === 'pick') {
       if (game.accuser === game.you) h = '<b>' + T('pickTitle') + '</b><span>' + T('pickHint') + '</span>';
@@ -681,13 +682,6 @@
 
   function renderBannerBlitz() {
     var b = $('banner'), h = '';
-    if (game.phase === 'ready') {
-      h = '<b>' + T('readyTitle') + '</b><span>' + T('readyHint', { s: '<i id="cdn">' + Math.ceil(game.remaining() / 1000) + '</i>' }) + '</span>';
-      b.className = 'banner info';
-      b.innerHTML = h;
-      $('log').classList.add('hidden');
-      return;
-    }
     if (game.phase === 'play' && game.first !== null && game.first !== undefined) {
       h = '<b>' + (game.first === game.you ? T('bzFirstYou') : T('bzFirst', { n: esc(nm(game.first)) })) + '</b>';
     }
@@ -1109,8 +1103,9 @@
     var botPicking = ph === 'pick' && !(accP && accP.human);
     var timed = ph === 'observe' || ph === 'prove' || ph === 'play' || (ph === 'pick' && !botPicking);
     var cd = $('cdn');
-    if (cd && (ph === 'ready' || ph === 'lock')) cd.textContent = sec; // hitung mundur di pengumuman
-    $('bar').firstElementChild.style.width = (timed || ph === 'ready' || ph === 'lock' ? (rem / total) * 100 : 0) + '%';
+    if (cd && ph === 'lock') cd.textContent = sec; // hitung mundur di pengumuman
+    if (ph === 'ready') updateCountdown();
+    $('bar').firstElementChild.style.width = (timed || ph === 'lock' ? (rem / total) * 100 : 0) + '%';
     var warn = (ph === 'observe' || ph === 'prove' || ph === 'play') && sec <= 10;
     $('bar').className = 'bar' + (warn ? ' warn' : '');
     $('clock').className = 'clock' + (warn ? ' warn' : '');
@@ -1432,13 +1427,35 @@
   $('sfxVol').addEventListener('change', function () { S.click(); });
   $('musicVol').addEventListener('input', function () { S.setMusicVolume(this.value); $('musicVolOut').textContent = S.musicVolume + '%'; });
 
+  /** Angka besar 3-2-1 di atas lobby, hanya selama fase ready. Angkanya diperbarui renderTimer tiap tick. */
+  function renderCountdown() {
+    var el = $('countdown');
+    if (!el) return;
+    var on = game.phase === 'ready';
+    el.classList.toggle('hidden', !on);
+    if (!on) { ui.cdLast = null; return; }
+    $('cdTxt').textContent = T('readyTitle');
+    updateCountdown();
+  }
+  function updateCountdown() {
+    var sec = Math.max(1, Math.ceil(game.remaining() / 1000)), big = $('cdBig');
+    if (!big || ui.cdLast === sec) return;
+    ui.cdLast = sec;
+    big.textContent = sec;
+    big.classList.remove('pop'); void big.offsetWidth; big.classList.add('pop');
+    S.tick();
+  }
+
   function renderAll() {
     var ph = game.phase;
     renderNet();
     renderKickList();
     if (ui.sheet === 'roomset' && ph !== 'lobby') closeSheet(); // game mulai atau keluar dari room: pengaturan ditutup
+    renderCountdown();
     if (ph === 'idle') { showScreen('menu'); renderMenuMsg(); return; }
     if (ph === 'lobby') { showScreen('lobby'); renderLobby(); syncCharSheet(); return; }
+    // Hitung mundur 3-2-1 sebelum game mulai (online): layar tetap di lobby, angka besar di atasnya.
+    if (ph === 'ready') { showScreen('lobby'); return; }
     if (ui.sheet === 'profile' && net.mode === 'online' && ph !== 'idle') closeSheet(); // game mulai: tokoh tidak bisa diganti lagi
     if (ph === 'end') { showScreen('final'); renderEnd(); }
     else if (isBlitz()) {
@@ -1495,6 +1512,7 @@
       ui.log = T(d.on ? 'log_on' : 'log_off', { n: nm(d.pid) });
       if (d.pid !== game.you) { bubble(d.pid, I.pick(d.on ? 'quip_on' : 'quip_off')); S[d.on ? 'on' : 'off'](); }
     }
+    if (type === 'unlock') { ui.wasLock = false; ui.log = T('log_unlock'); S.off(); }
     if (type === 'lock') { ui.wasLock = true; S.alarm(); if (game.accuser === game.you) showMe(); }
     if (type === 'pick') { if (ui.wasLock) ui.wasLock = false; else S.alarm(); if (game.accuser !== game.you) bubble(game.accuser, I.pick('quip_think')); else showMe(); }
     if (type === 'prove' && game.accused === game.you) showMe();
@@ -2341,7 +2359,7 @@
       if (map[k]) { e.preventDefault(); var o = map[k]; ui.calc.push(o === '(' || o === ')' ? { t: o } : { t: 'op', v: o }); ui.err = null; renderAll(); }
       else if (k === 'Backspace') { e.preventDefault(); ui.calc.pop(); renderAll(); }
       else if (k === 'Enter') { e.preventDefault(); var s = $('sub'); if (s && !s.disabled) s.click(); }
-    } else if (e.key === ' ' && game.phase === 'observe' && document.activeElement === document.body) {
+    } else if (e.key === ' ' && (game.phase === 'observe' || game.phase === 'lock') && document.activeElement === document.body) {
       e.preventDefault(); $('sw') && $('sw').click();
     } else if ((e.key === 'm' || e.key === 'M') && game.phase === 'observe' && document.activeElement === document.body) {
       e.preventDefault(); $('impBtn') && $('impBtn').click();

@@ -586,6 +586,7 @@ R.onGame = function (type, d, g) {
   if (type === 'round') data = { round: g.round };
   else if (type === 'toggle') data = { pid: d.pid, on: d.on };
   else if (type === 'lock') data = { accuser: g.accuser };
+  else if (type === 'unlock') data = {};
   else if (type === 'pick') data = { accuser: g.accuser };
   else if (type === 'prove') data = { accuser: g.accuser, accused: g.accused };
   else if (type === 'result' || type === 'end') data = {};

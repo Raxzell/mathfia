@@ -291,16 +291,17 @@ Problem: when the round locked (one player left OFF, or everyone ON), the accusa
 |---|---|
 | New phase `lock` | 3 seconds, between `observe` and `pick`. `lockMs` in `js/game.js`, env `LOCK_MS` on the server. |
 | The accuser is fixed when the phase starts | Same rule as before (the one left OFF, or the last one ON), but decided once. |
-| Switches are refused during `lock` | `setOn` only works in `observe`. Without this, the last OFF player could press too, everyone would be ON, and "the last ON accuses" would move the accusation to a different player. |
-| The observation clock stops | `lock` has its own timer, so a round locked one second before time ran out is not reported as "time out". |
+| During `lock` only one change is allowed: a player whose lamp is ON can turn it OFF | That cancels the lock and the round goes back to `observe` (`unlock` event). Turning a lamp ON, or switching between Can answer and Impossible, is refused. Without this, the last OFF player could press too, everyone would be ON, and "the last ON accuses" would move the accusation to a different player. |
+| After a cancel the round continues with the same observation clock | The clock keeps running in the background during `lock` (it is not paused), so the countdown cannot be used to stall a round. If it ran out during the countdown and someone cancels, the round ends on the next tick. |
+| Pressing ON again after a cancel locks again | A new 3 second countdown. The accuser is decided again from the lamps at that moment. |
 | Bots do nothing during `lock` | Their plans only run in `observe`. |
-| Screen | Banner "X will accuse" / "You will accuse" with the seconds, switch buttons disabled, accuser highlighted, one alarm sound. |
+| Screen | Banner "X will accuse" / "You will accuse" with the seconds and "turn a lamp off to cancel", accuser highlighted, one alarm sound. A player whose lamp is lit sees an enabled button and the hint "Tap your lit lamp to turn it off and cancel." |
 
-### 8.2 Countdown before round 1 (built, branch `pause-delays`)
+### 8.2 Countdown before the game starts (built, branch `pause-delays`)
 
-New phase `ready` before the first round of Classic and Blitz (solo and online): 3 seconds, no cards on the table, banner "Get ready". Round 1 and its clock start after it. Later rounds already have the 8 second result pause (5 seconds in Blitz). In Blitz this matters most, because the race starts the moment the cards appear. `readyMs` in both engines, env `READY_MS`.
+New phase `ready` before round 1 of **online** games, Classic and Blitz: 3 seconds, shown as a big 3, 2, 1 over the lobby, so the table appears only when the round starts. Round 1 and its clock start after it. Solo has no start countdown (the player pressed Start on the same screen). Later rounds already have the result pause (8 seconds in Classic, 5 in Blitz). In Blitz this matters most, because the race starts the moment the cards appear. `readyMs` in both engines, env `READY_MS` on the server.
 
-Engines default to 0 (no countdown) so unit tests do not wait. The solo page and the server pass 3000. Browser tests turn both off (`READY_MS=0`, `LOCK_MS=0`, `G24.DELAYS = 0`), except `tests/browser/delays.mjs`, which checks the real countdowns.
+Engines default to 0 (no countdown) so unit tests do not wait. The server passes 3000, and so does the solo page for `lock` (`G24.DELAYS.lock`). Browser tests turn both off (`READY_MS=0`, `LOCK_MS=0`, `G24.DELAYS = { lock: 0 }`), except `tests/browser/delays.mjs`, which checks the real countdowns.
 
 ### 8.3 Player statistics (planned, wait for accounts)
 
