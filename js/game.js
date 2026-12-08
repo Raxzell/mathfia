@@ -535,7 +535,10 @@
     } else if (this.phase === 'ready') {
       if (now >= this.deadline) this.startRound();
     } else if (this.phase === 'lock') {
-      if (now >= this.deadline) this.startPick(this.players[this.accuser]);
+      if (now >= this.deadline) {
+        this.startPick(this.players[this.accuser]);
+        this.emit('change'); // dari tick tidak ada setOn yang mengirim 'change'; tanpa ini layar tetap di "Terkunci" dan pemain tidak bisa memilih
+      }
     } else if (this.phase === 'pick') {
       if (now >= this.deadline) {
         var acc = this.players[this.accuser];

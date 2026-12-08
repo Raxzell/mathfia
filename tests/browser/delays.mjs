@@ -48,6 +48,9 @@ try {
   ok(await A.ev(`__g24.phase==='lock' && __g24.players[3].on===false && __g24.accuser===3`), 'terkunci: menekan lampu yang mati tidak mengubah apa pun');
   ok(await until(async () => (await A.ev(`__g24.phase`)) === 'pick', 5000, 100), 'setelah 3 detik masuk penudingan');
   ok(await A.ev(`__g24.accuser===3 && !document.getElementById('banner').classList.contains('hidden')`), 'penudingan: penuding sama, kamu memilih');
+  ok(await A.wait(`document.querySelectorAll('[data-pick]').length===3 && !/Terkunci/.test(document.getElementById('phaseLabel').textContent)`, 2000), 'penudingan: layar ikut berubah, ketiga bot bisa dipilih');
+  await A.ev(`document.getElementById('seat1').click()`); await sleep(300);
+  ok(await A.ev(`__g24.phase==='prove' && __g24.accused===1`), 'penudingan: kamu memilih Bot B, dia yang dituding (bukan dipilih otomatis)');
 
   // ---------- solo: kamu menyala, bot akan menuding, kamu membatalkan ----------
   await A.ev(`__session().again()`); await sleep(500);

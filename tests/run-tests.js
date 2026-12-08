@@ -863,8 +863,11 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   ok(g3.setOn(0, 'impossible') === false && g3.players[0].claim === 'answer', 'lock: yang ON tidak bisa pindah ke Mustahil, penuding tidak bergeser');
   t3.c.now = 2999; g3.tick();
   ok(g3.phase === 'lock', 'lock: belum habis di 2999 ms');
+  var changes3 = 0; g3.on(function (type) { if (type === 'change') changes3++; });
   t3.c.now = 3000; g3.tick();
   ok(g3.phase === 'pick' && g3.accuser === 3 && sameSet(g3.candidates, [0, 1, 2]), 'lock: habis -> penudingan, penuding sama, calon = yang ON');
+  ok(changes3 === 1, 'lock: pindah ke penudingan lewat tick mengirim "change" (layar dan server baru tahu dari sini)');
+  ok(g3.snapshotFor(3).phase === 'pick' && g3.snapshotFor(3).candidates.length === 3, 'lock: snapshot sesudahnya sudah fase pick dengan calon');
 
   // lock: waktu mengamati berhenti, tidak habis saat hitung mundur
   var t4 = mkD({ lockMs: 3000 }), g4 = t4.g;
