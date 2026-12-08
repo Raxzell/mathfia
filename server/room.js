@@ -94,8 +94,9 @@ function Room(opts) {
   this.blocked = [];
   this.forceRoundMs = opts.roundMs || 0; // dipakai tes untuk Blitz
   // Dua mesin, satu dipakai sesuai mode. this.game selalu menunjuk mesin mode yang sedang dipilih.
-  this.classic = new this.G.Game({ rng: opts.rng, clock: this.clock, observeMs: this.forceObserveMs || undefined });
-  this.blitz = new this.G.Blitz({ rng: opts.rng, clock: this.clock });
+  // readyMs / lockMs: hitung mundur sebelum ronde 1 dan sebelum penudingan. Kosong = tanpa jeda (tes).
+  this.classic = new this.G.Game({ rng: opts.rng, clock: this.clock, observeMs: this.forceObserveMs || undefined, readyMs: opts.readyMs, lockMs: opts.lockMs });
+  this.blitz = new this.G.Blitz({ rng: opts.rng, clock: this.clock, readyMs: opts.readyMs });
   this.classic.on(this.onGame.bind(this));
   this.blitz.on(this.onGame.bind(this));
   this.game = this.classic;
@@ -584,6 +585,7 @@ R.onGame = function (type, d, g) {
   var data = null;
   if (type === 'round') data = { round: g.round };
   else if (type === 'toggle') data = { pid: d.pid, on: d.on };
+  else if (type === 'lock') data = { accuser: g.accuser };
   else if (type === 'pick') data = { accuser: g.accuser };
   else if (type === 'prove') data = { accuser: g.accuser, accused: g.accused };
   else if (type === 'result' || type === 'end') data = {};

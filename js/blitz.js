@@ -2,7 +2,7 @@
  * Mesin mode Blitz (adu cepat). Tidak menyentuh layar dan tidak tahu soal jaringan, seperti game.js.
  * Semua pemain mengerjakan 4 kartu yang sama. Yang benar dapat skor: makin cepat makin besar.
  * Tidak ada saklar, tuding, atau tombol Mustahil: kartu selalu bisa jadi 24.
- * Fase: idle -> play -> result -> play ... -> end
+ * Fase: idle -> (ready) -> play -> result -> play ... -> end   (ready hanya kalau readyMs lebih dari 0)
  */
 (function (G) {
   'use strict';
@@ -17,6 +17,7 @@
   var ROUND_OPTIONS = [10, 15, 20];      // pilihan siap pakai
   var MIN_ROUNDS = 5, MAX_ROUNDS = 30;   // panjang sendiri
   var MIN_POINTS = 10, MAX_POINTS = 100, FIRST_BONUS = 0.2;
+  var T_READY = 3000;    // hitung mundur sebelum ronde 1. Mesin bawaannya 0; UI dan server memakai angka ini.
 
   // Bot per tingkat: peluang nemu dan rentang detik nemu (untuk ronde 45 detik, diskala kalau beda).
   var LEVELS = {
@@ -41,6 +42,7 @@
     this.clock = opts.clock || function () { return Date.now(); };
     this.listeners = [];
     this.phase = 'idle';
+    this.readyMs = opts.readyMs > 0 ? opts.readyMs : 0; // 0 = ronde 1 langsung mulai
     this.paused = false; this.pausedAt = 0;
     this.players = [];
     this.totalRounds = ROUND_OPTIONS[0];
@@ -94,7 +96,17 @@
     this.result = null;
     this.paused = false; this.pausedAt = 0;
     this.emit('newgame');
-    this.startRound();
+    if (this.readyMs > 0) this.startReady(); else this.startRound();
+  };
+
+  /** Hitung mundur sebelum ronde 1, supaya semua pemain siap saat kartu muncul. Belum ada kartu. */
+  P.startReady = function () {
+    this.phase = 'ready';
+    this.cards = []; this.solution = null;
+    this.firstPid = null; this.cut = false; this.result = null;
+    this.setTimer(this.readyMs);
+    this.emit('ready');
+    this.emit('change');
   };
 
   P.stop = function () {
@@ -291,6 +303,8 @@
         if (p.plan && !p.solved && !p.out && el >= p.plan.at) this.solve(p.id);
       }
       if (this.phase === 'play' && now >= this.deadline) this.endRound();
+    } else if (this.phase === 'ready') {
+      if (now >= this.deadline) this.startRound();
     } else if (this.phase === 'result') {
       if (now >= this.deadline) this.next();
     }
@@ -356,6 +370,7 @@
     };
   };
 
+  Blitz.READY_MS = T_READY;
   Blitz.ROUND_MS = T_ROUND;
   Blitz.FLOOR_MS = T_FLOOR;
   Blitz.TIME_OPTIONS = TIME_OPTIONS;

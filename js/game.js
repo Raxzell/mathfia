@@ -1,7 +1,9 @@
 /*
  * Mesin game. Tidak menyentuh layar dan tidak tahu soal host atau jaringan.
  * UI (solo) atau server (online) memanggil tick() berkala.
- * Fase: idle -> observe -> (pick -> prove) -> result -> observe ... -> end
+ * Fase: idle -> (ready) -> observe -> ((lock) -> pick -> prove) -> result -> observe ... -> end
+ * ready = hitung mundur sebelum ronde 1. lock = hitung mundur setelah ronde terkunci, sebelum penudingan.
+ * Keduanya hanya ada kalau readyMs / lockMs lebih dari 0.
  *
  * Kursi: 2 sampai 4, manusia atau bot. id pemain = indeks di this.players dan
  * tidak pernah berubah. Pemain yang keluar ditandai `out`, tidak dihapus.
@@ -10,6 +12,9 @@
   'use strict';
 
   var T_OBSERVE = 90000, T_PROVE = 30000, T_PICK_HUMAN = 15000, T_RESULT = 8000;
+  // Jeda pendek yang dipakai UI dan server. Mesin sendiri bawaannya 0 (tanpa jeda), supaya tes tidak perlu menunggu.
+  var T_READY = 3000; // sebelum ronde 1: pemain sempat melihat meja
+  var T_LOCK = 3000;  // sebelum penudingan: penuding sudah dikunci, saklar tidak bisa diubah lagi
   var ROUNDS_PER_DECK = 13, MIN_SEATS = 2, MAX_SEATS = 4, MAX_DECKS = 3;
   var ROUNDS = ROUNDS_PER_DECK; // bawaan: 1 dek
   var HUMAN = 3;                // bawaan solo: manusia di kursi 3
@@ -33,6 +38,8 @@
     this.clock = opts.clock || function () { return Date.now(); };
     this.listeners = [];
     this.observeMs = opts.observeMs || T_OBSERVE; // fase membuktikan selalu 30 detik
+    this.readyMs = opts.readyMs > 0 ? opts.readyMs : 0; // 0 = ronde 1 langsung mulai
+    this.lockMs = opts.lockMs > 0 ? opts.lockMs : 0;    // 0 = tudingan langsung mulai
     this.totalRounds = ROUNDS;
     this.phase = 'idle';
     this.paused = false; this.pausedAt = 0;
@@ -120,7 +127,17 @@
     this.result = null;
     this.paused = false; this.pausedAt = 0;
     this.emit('newgame');
-    this.startRound();
+    if (this.readyMs > 0) this.startReady(); else this.startRound();
+  };
+
+  /** Hitung mundur sebelum ronde 1. Belum ada kartu. Waktu mengamati mulai setelah ini. */
+  P.startReady = function () {
+    this.phase = 'ready';
+    this.cards = []; this.solution = null; this.candidates = [];
+    this.accuser = null; this.accused = null; this.result = null;
+    this.setTimer(this.readyMs);
+    this.emit('ready');
+    this.emit('change');
   };
 
   /** Kembali ke menu. Game berhenti. online: hanya dipanggil server. */
@@ -289,11 +306,26 @@
     if (act.length >= MIN_SEATS && off.length <= 1) {
       // Tepat 1 OFF: dia menuding. Semua ON: yang ON paling akhir menuding.
       var acc = off.length === 1 ? off[0] : on.reduce(function (a, b) { return b.onOrder > a.onOrder ? b : a; });
-      this.startPick(acc);
+      this.startLock(acc);
     }
   };
 
   // ---------- penudingan dan pembuktian ----------
+
+  /**
+   * Ronde terkunci. Penuding ditentukan SEKARANG (dari urutan menyala saat ini) dan tidak berubah lagi.
+   * Selama hitung mundur saklar tidak bisa diubah (setOn hanya jalan di fase observe) dan waktu mengamati berhenti,
+   * jadi yang paling akhir menekan tidak bisa menggeser siapa penudingnya. Tanpa jeda (lockMs 0): langsung menuding.
+   */
+  P.startLock = function (acc) {
+    if (this.lockMs <= 0) { this.startPick(acc); return; }
+    this.phase = 'lock';
+    this.accuser = acc.id;
+    this.accused = null;
+    this.candidates = [];
+    this.setTimer(this.lockMs);
+    this.emit('lock');
+  };
 
   P.startPick = function (acc) {
     this.phase = 'pick';
@@ -481,6 +513,10 @@
         }
       }
       if (this.phase === 'observe' && now >= this.deadline) this.observeTimeout();
+    } else if (this.phase === 'ready') {
+      if (now >= this.deadline) this.startRound();
+    } else if (this.phase === 'lock') {
+      if (now >= this.deadline) this.startPick(this.players[this.accuser]);
     } else if (this.phase === 'pick') {
       if (now >= this.deadline) {
         var acc = this.players[this.accuser];
@@ -581,6 +617,8 @@
     };
   };
 
+  Game.READY_MS = T_READY;
+  Game.LOCK_MS = T_LOCK;
   Game.ROUNDS = ROUNDS;
   Game.ROUNDS_PER_DECK = ROUNDS_PER_DECK;
   Game.HUMAN = HUMAN;

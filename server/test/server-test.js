@@ -1114,6 +1114,37 @@ async function corsTest() {
   }
 }
 
+// ---------------------------------------------------------------
+// Jeda: READY_MS dan LOCK_MS dibaca dari env, dan room memakai hitung mundur sebelum ronde 1
+// ---------------------------------------------------------------
+async function delayTest() {
+  var delayMs = require('../index').delayMs;
+  ok(delayMs('0', 3000) === 0 && delayMs('1500', 3000) === 1500 && delayMs('10000', 3000) === 10000, 'jeda env: angka sah dipakai (0 mematikan)');
+  ok(delayMs(undefined, 3000) === 3000 && delayMs('abc', 3000) === 3000 && delayMs('-5', 3000) === 3000 && delayMs('10001', 3000) === 3000 && delayMs('1.5', 3000) === 3000 && delayMs('', 3000) === 3000, 'jeda env: salah atau di luar batas = bawaan');
+
+  var srv = createServer({ readyMs: 400, lockMs: 400, rng: mulberry32(4) });
+  await new Promise(function (r) { srv.listen(0, '127.0.0.1', r); });
+  var url = 'http://127.0.0.1:' + srv.httpServer.address().port, c = null;
+  try {
+    c = await connect(url);
+    var made = await call(c, 'create', { nickname: 'Dina', listed: false });
+    ok(made.ok, 'jeda: room dibuat');
+    await waitFor(function () { return last(c) && last(c).phase === 'lobby'; });
+    ok((await call(c, 'settings', { seats: 4, bots: 3 })).ok, 'jeda: 3 bot');
+    var t0 = Date.now();
+    ok((await call(c, 'start')).ok, 'jeda: tuan rumah mulai');
+    await waitFor(function () { return last(c).phase === 'ready'; });
+    var s = last(c);
+    ok(s.round === 0 && s.cards.length === 0 && s.deadline - s.serverNow > 0 && s.deadline - s.serverNow <= 400 && s.phaseTotal === 400, 'jeda: klien melihat hitung mundur, belum ada kartu');
+    ok((await call(c, 'toggle', true)).ok === false, 'jeda: saklar ditolak saat hitung mundur');
+    await waitFor(function () { return last(c).phase === 'observe'; }, 3000);
+    ok(last(c).round === 1 && last(c).cards.length === 4 && Date.now() - t0 >= 380, 'jeda: ronde 1 mulai setelah hitung mundur');
+  } finally {
+    if (c) c.close();
+    await new Promise(function (r) { srv.close(r); });
+  }
+}
+
 socketTest().catch(function (e) { failN++; console.log('FAIL: socket test error', e && e.stack || e); })
   .then(function () { return proxyTest(); })
   .catch(function (e) { failN++; console.log('FAIL: proxy test error', e && e.stack || e); })
@@ -1123,6 +1154,8 @@ socketTest().catch(function (e) { failN++; console.log('FAIL: socket test error'
   .catch(function (e) { failN++; console.log('FAIL: feedback test error', e && e.stack || e); })
   .then(function () { return corsTest(); })
   .catch(function (e) { failN++; console.log('FAIL: cors test error', e && e.stack || e); })
+  .then(function () { return delayTest(); })
+  .catch(function (e) { failN++; console.log('FAIL: delay test error', e && e.stack || e); })
   .then(function () {
     console.log(pass + ' lulus, ' + failN + ' gagal');
     process.exit(failN ? 1 : 0);

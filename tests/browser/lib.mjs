@@ -61,6 +61,9 @@ export async function boot(opts = {}) {
   mkdirSync(S, { recursive: true });
   const env = { ...process.env, PORT: String(SP) };
   for (const k of ['HOST', 'RENDER', 'TRUST_PROXY', 'FEEDBACK_WEBHOOK_URL', 'FEEDBACK_FILE', 'DEV_PAGE']) delete env[k];
+  // The 3 second delays (before round 1, before the accusation) are off by default in tests, so they do not wait.
+  // A test of the delays passes opts.env = { READY_MS: '3000', LOCK_MS: '3000' } and opts.delays = true.
+  env.READY_MS = '0'; env.LOCK_MS = '0';
   Object.assign(env, opts.env || {});
   const srv = spawn(process.execPath, ['index.js'], { cwd: path.join(ROOT, 'server'), env, stdio: 'ignore' });
   for (let i = 0; i < 80; i++) { try { const r = await fetch(`http://127.0.0.1:${SP}/healthz`); if (r.ok) break; } catch (e) { /* belum siap */ } await sleep(100); }
@@ -88,6 +91,8 @@ export async function boot(opts = {}) {
     // The game now starts in English. Most tests check Indonesian text, so every new page starts with g24_lang = id
     // unless the test chose a language itself. A test of the real default passes defaultLang = true.
     if (!opts.defaultLang) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{if(!localStorage.getItem('g24_lang'))localStorage.setItem('g24_lang','id')}catch(e){}` });
+    // Solo delays are off in tests too, unless the test asks for them (opts.delays).
+    if (!opts.delays) await send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.G24 = globalThis.G24 || {}; globalThis.G24.DELAYS = { ready: 0, lock: 0 };` });
     await send('Page.reload');
     const tab = {
       errors, csp,

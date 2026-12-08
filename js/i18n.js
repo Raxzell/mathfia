@@ -5,7 +5,8 @@
   var D = {
     id: {
       subtitle: 'Make 24. Trust no one.', round: 'Ronde', restart: 'Mulai ulang', soundOn: 'Suara: nyala', soundOff: 'Suara: mati',
-      phase_observe: 'Pengamatan', paused: 'Dijeda', phase_pick: 'Penudingan', phase_prove: 'Pembuktian', phase_result: 'Hasil ronde', phase_end: 'Kasus ditutup',
+      phase_observe: 'Pengamatan', paused: 'Dijeda', phase_ready: 'Bersiap', phase_lock: 'Terkunci', readyTitle: 'Bersiap', readyHint: 'Ronde 1 mulai dalam {s}', lockTitle: '{n} yang menuding', lockYou: 'Kamu yang menuding', lockHint: 'Saklar terkunci. Penudingan dalam {s}',
+      phase_pick: 'Penudingan', phase_prove: 'Pembuktian', phase_result: 'Hasil ronde', phase_end: 'Kasus ditutup',
       on: 'Bisa jawab', off: 'Belum',
       meOn: 'Saya bisa jawab', meOff: 'Saya belum nemu', meHint: 'Bisa diubah kapan saja. Lawan melihat lampumu.',
       meLocked: 'Saklar terkunci sampai ronde berikutnya.',
@@ -156,7 +157,8 @@
     },
     en: {
       subtitle: 'Make 24. Trust no one.', round: 'Round', restart: 'Restart', soundOn: 'Sound: on', soundOff: 'Sound: off',
-      phase_observe: 'Observation', paused: 'Paused', phase_pick: 'Accusation', phase_prove: 'Showdown', phase_result: 'Round result', phase_end: 'Case closed',
+      phase_observe: 'Observation', paused: 'Paused', phase_ready: 'Get ready', phase_lock: 'Locked', readyTitle: 'Get ready', readyHint: 'Round 1 starts in {s}', lockTitle: '{n} will accuse', lockYou: 'You will accuse', lockHint: 'Switches are locked. Accusation in {s}',
+      phase_pick: 'Accusation', phase_prove: 'Showdown', phase_result: 'Round result', phase_end: 'Case closed',
       on: 'Can answer', off: 'Not yet',
       meOn: 'I can answer', meOff: 'Not found yet', meHint: 'Change it any time. Rivals can see your lamp.',
       meLocked: 'Switch locked until next round.',

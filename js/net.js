@@ -48,7 +48,9 @@
   /** State baru tiba: perbarui view, jalankan kejadian yang menunggu, lalu gambar ulang. */
   B.push = function (snap) {
     var prev = this.view.phase;
-    var fresh = snap.phase === 'observe' && snap.round === 1 && prev !== 'observe' &&
+    // Game baru dari sisi online: hitung mundur 'ready' (kalau ada), atau langsung ronde 1.
+    var fresh = ((snap.phase === 'ready' && prev !== 'ready') ||
+      (snap.phase === 'observe' && snap.round === 1 && prev !== 'observe' && prev !== 'ready')) &&
       !this.queue.some(function (q) { return q.type === 'newgame'; });
     this.apply(snap);
     var q = this.queue; this.queue = [];
@@ -63,7 +65,7 @@
     var self = this;
     this.mode = 'solo';
     this.observeMs = 90000;
-    this.game = new G.Game({ observeMs: this.observeMs });
+    this.game = new G.Game({ observeMs: this.observeMs, readyMs: G.DELAYS.ready, lockMs: G.DELAYS.lock });
     this.game.on(function (type, d) {
       if (type === 'change') self.push(self.game.snapshotFor(G.Game.HUMAN));
       else self.queue.push({ type: type, data: d });
@@ -111,7 +113,7 @@
     var self = this;
     this.mode = 'solo';
     this.kind = 'blitz';
-    this.game = new G.Blitz();
+    this.game = new G.Blitz({ readyMs: G.DELAYS.ready });
     this.game.on(function (type, d) {
       if (type === 'change') self.push(self.game.snapshotFor(BZ_YOU));
       else self.queue.push({ type: type, data: d });

@@ -281,6 +281,55 @@ Written 2026-12-06. Steps 1 and 2 built on branch `itch` (2026-12-07). Step 3 (u
 
 ---
 
+## 8. Countdowns and player statistics (written 2026-12-08)
+
+### 8.1 Countdown before the accusation (built, branch `pause-delays`)
+
+Problem: when the round locked (one player left OFF, or everyone ON), the accusation started the same instant. Players who were about to press had no time to react, and who pressed last was easy to dispute.
+
+| Rule | Detail |
+|---|---|
+| New phase `lock` | 3 seconds, between `observe` and `pick`. `lockMs` in `js/game.js`, env `LOCK_MS` on the server. |
+| The accuser is fixed when the phase starts | Same rule as before (the one left OFF, or the last one ON), but decided once. |
+| Switches are refused during `lock` | `setOn` only works in `observe`. Without this, the last OFF player could press too, everyone would be ON, and "the last ON accuses" would move the accusation to a different player. |
+| The observation clock stops | `lock` has its own timer, so a round locked one second before time ran out is not reported as "time out". |
+| Bots do nothing during `lock` | Their plans only run in `observe`. |
+| Screen | Banner "X will accuse" / "You will accuse" with the seconds, switch buttons disabled, accuser highlighted, one alarm sound. |
+
+### 8.2 Countdown before round 1 (built, branch `pause-delays`)
+
+New phase `ready` before the first round of Classic and Blitz (solo and online): 3 seconds, no cards on the table, banner "Get ready". Round 1 and its clock start after it. Later rounds already have the 8 second result pause (5 seconds in Blitz). In Blitz this matters most, because the race starts the moment the cards appear. `readyMs` in both engines, env `READY_MS`.
+
+Engines default to 0 (no countdown) so unit tests do not wait. The solo page and the server pass 3000. Browser tests turn both off (`READY_MS=0`, `LOCK_MS=0`, `G24.DELAYS = 0`), except `tests/browser/delays.mjs`, which checks the real countdowns.
+
+### 8.3 Player statistics (planned, wait for accounts)
+
+No statistics are stored anywhere today.
+
+| Statistic | Source | Note |
+|---|---|---|
+| Wins per mode, Classic and Blitz kept apart | Standings at the end (`winner`, `rank`) | Keep solo (against bots) and online apart, because wins against bots inflate the rate |
+| Blitz first blood (times first correct), and its rate over rounds played | `firstPid` and `solvers[].first` in the Blitz result | First correct answer also earns the +20% bonus |
+| Blitz average answer time, correct rate | `solvedMs`, `solves` | |
+| Times accused, times accusing | `result.accuser`, `result.accused` | |
+| Proofs that worked, bluffs caught | `result.success`, `result.reason` (`bluff`, `timeout`, `wrong`) | A bluff that nobody accuses is invisible: the player never writes a formula. So count "bluffs caught" and "lamp ON on an impossible hand" (`pretend`), not all bluffs |
+| Impossible calls, right and wrong | `claims`, `impossible`, `notimpossible` | |
+
+Where to keep it: first in the browser (`localStorage`, key `g24_stats` with a version number), shown in a "Statistics" screen from the profile. The data is already in each round result, so the server does not change. Numbers kept in the browser can be edited by the player, so they are fine for a personal screen and not for a leaderboard.
+
+### 8.4 Server statistics and leaderboard (planned, needs accounts)
+
+Same figures stored on the server per account, so they follow the player across devices, with a database that survives restarts (Render's free disk does not). Belongs with section 4 (Accounts) and section 5 (Ranked ladder).
+
+### Order
+
+| Step | Item | Status |
+|---|---|---|
+| 1 | Countdown before the accusation | Built |
+| 2 | Countdown before round 1 | Built |
+| 3 | Statistics in the browser | Waits for accounts |
+| 4 | Statistics on the server | Waits for accounts |
+
 ## Beta status (2026-12-06)
 
 | Area | Status |

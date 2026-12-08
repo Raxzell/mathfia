@@ -311,7 +311,7 @@
       var isCand = ph === 'pick' && game.candidates.indexOf(i) >= 0;
       if (ph === 'pick' && !isCand && game.accuser !== i) cls += ' dim';
       if (isCand && game.accuser === game.you) cls += ' cand';
-      if ((ph === 'pick' || ph === 'prove') && game.accuser === i) cls += ' accuser';
+      if ((ph === 'lock' || ph === 'pick' || ph === 'prove') && game.accuser === i) cls += ' accuser';
       if (ph === 'prove' && game.accused === i) cls += ' target';
       var offline = p.human && p.connected === false && !p.out;
       if (offline) cls += ' offline';
@@ -376,6 +376,13 @@
   function waiting() { return isBlitz() && Date.now() < (ui.bzWaitUntil || 0); }
 
   function renderCards() {
+    // Hitung mundur sebelum ronde 1: meja masih kosong. Kartu dibagi saat ronde 1 mulai.
+    if (game.phase === 'ready' || !game.cards.length) {
+      $('cards').innerHTML = '';
+      ui.lastRound = -1;
+      $('deckInfo').textContent = '';
+      return;
+    }
     if (game.round !== ui.lastRound) {
       ui.lastRound = game.round;
       $('cards').innerHTML = game.cards.map(function (c, i) {
@@ -574,7 +581,11 @@
   // ---------- pengumuman ----------
   function renderBanner() {
     var b = $('banner'), ph = game.phase, h = '', info = false;
-    if (ph === 'pick') {
+    if (ph === 'ready') {
+      h = '<b>' + T('readyTitle') + '</b><span>' + T('readyHint', { s: '<i id="cdn">' + Math.ceil(game.remaining() / 1000) + '</i>' }) + '</span>'; info = true;
+    } else if (ph === 'lock') {
+      h = '<b>' + (game.accuser === game.you ? T('lockYou') : T('lockTitle', { n: esc(nm(game.accuser)) })) + '</b><span>' + T('lockHint', { s: '<i id="cdn">' + Math.ceil(game.remaining() / 1000) + '</i>' }) + '</span>';
+    } else if (ph === 'pick') {
       if (game.accuser === game.you) h = '<b>' + T('pickTitle') + '</b><span>' + T('pickHint') + '</span>';
       else { h = '<b>' + T('botPicking', { n: esc(nm(game.accuser)) }) + '</b>'; info = true; }
     } else if (ph === 'prove') {
@@ -670,6 +681,13 @@
 
   function renderBannerBlitz() {
     var b = $('banner'), h = '';
+    if (game.phase === 'ready') {
+      h = '<b>' + T('readyTitle') + '</b><span>' + T('readyHint', { s: '<i id="cdn">' + Math.ceil(game.remaining() / 1000) + '</i>' }) + '</span>';
+      b.className = 'banner info';
+      b.innerHTML = h;
+      $('log').classList.add('hidden');
+      return;
+    }
     if (game.phase === 'play' && game.first !== null && game.first !== undefined) {
       h = '<b>' + (game.first === game.you ? T('bzFirstYou') : T('bzFirst', { n: esc(nm(game.first)) })) + '</b>';
     }
@@ -1090,7 +1108,9 @@
     var accP = game.players[game.accuser];
     var botPicking = ph === 'pick' && !(accP && accP.human);
     var timed = ph === 'observe' || ph === 'prove' || ph === 'play' || (ph === 'pick' && !botPicking);
-    $('bar').firstElementChild.style.width = (timed ? (rem / total) * 100 : 0) + '%';
+    var cd = $('cdn');
+    if (cd && (ph === 'ready' || ph === 'lock')) cd.textContent = sec; // hitung mundur di pengumuman
+    $('bar').firstElementChild.style.width = (timed || ph === 'ready' || ph === 'lock' ? (rem / total) * 100 : 0) + '%';
     var warn = (ph === 'observe' || ph === 'prove' || ph === 'play') && sec <= 10;
     $('bar').className = 'bar' + (warn ? ' warn' : '');
     $('clock').className = 'clock' + (warn ? ' warn' : '');
@@ -1105,7 +1125,7 @@
   function syncMood() {
     if (!S.setMood) return;
     var inGame = !$('game').classList.contains('hidden');
-    S.setMood(inGame && (game.phase === 'pick' || game.phase === 'prove' || game.phase === 'play') ? 'tense' : 'calm');
+    S.setMood(inGame && (game.phase === 'lock' || game.phase === 'pick' || game.phase === 'prove' || game.phase === 'play') ? 'tense' : 'calm');
   }
 
   /**
@@ -1128,7 +1148,7 @@
 
   function renderMeta() {
     syncMood();
-    $('rn').textContent = game.round;
+    $('rn').textContent = game.round || 1;
     $('rnTotal').textContent = '/' + game.totalRounds;
     var pl = $('phaseLabel');
     pl.textContent = net.mode === 'solo' && net.game.paused ? T('paused') : T('phase_' + game.phase);
@@ -1475,7 +1495,8 @@
       ui.log = T(d.on ? 'log_on' : 'log_off', { n: nm(d.pid) });
       if (d.pid !== game.you) { bubble(d.pid, I.pick(d.on ? 'quip_on' : 'quip_off')); S[d.on ? 'on' : 'off'](); }
     }
-    if (type === 'pick') { S.alarm(); if (game.accuser !== game.you) bubble(game.accuser, I.pick('quip_think')); else showMe(); }
+    if (type === 'lock') { ui.wasLock = true; S.alarm(); if (game.accuser === game.you) showMe(); }
+    if (type === 'pick') { if (ui.wasLock) ui.wasLock = false; else S.alarm(); if (game.accuser !== game.you) bubble(game.accuser, I.pick('quip_think')); else showMe(); }
     if (type === 'prove' && game.accused === game.you) showMe();
     if (type === 'prove') {
       ui.calc = []; ui.err = null; cbReset();
