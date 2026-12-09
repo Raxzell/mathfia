@@ -75,7 +75,12 @@ export async function boot(opts = {}) {
 
   const tabs = [];
   async function openTab(url, w = 1000, h = 1000, mobile = false, dpr = 1, opts = {}) {
-    const info = await (await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
+    // Chrome's debug port can drop a request on a busy CI machine ("fetch failed"). Try a few times before giving up.
+    let info = null;
+    for (let tryN = 0; tryN < 4 && !info; tryN++) {
+      try { info = await (await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json(); }
+      catch (e) { if (tryN === 3) throw e; await sleep(500 * (tryN + 1)); }
+    }
     const ws = new WebSocket(info.webSocketDebuggerUrl);
     await new Promise((r) => ws.addEventListener('open', r));
     let id = 0; const pend = new Map(); const errors = [], csp = [];
