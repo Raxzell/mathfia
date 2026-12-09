@@ -355,7 +355,9 @@
     if (acc.human) {
       this.setTimer(T_PICK_HUMAN);
     } else {
-      this.setTimer(rand(this.rng, 1600, 2800));
+      // Bot "berpikir" sebentar. Kalau sudah ada hitung mundur penudingan (lockMs), jedanya sudah ada,
+      // jadi bot cukup 0,4 sampai 0,9 detik. Tanpa itu pemain menunggu hitung mundur lalu menunggu bot lagi.
+      this.setTimer(this.lockMs > 0 ? rand(this.rng, 400, 900) : rand(this.rng, 1600, 2800));
       var self = this;
       this.botPick = G.Bot.chooseTarget(this.candidates.map(function (id) { return self.players[id]; }), this.rng);
     }

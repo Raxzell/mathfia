@@ -894,8 +894,13 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   ok(g6.phase === 'lock' && g6.accuser === 2, 'lock: bot yang OFF jadi penuding');
   t6.c.now = 3000; g6.tick();
   ok(g6.phase === 'pick' && g6.accuser === 2 && g6.botPick !== null && g6.botPick !== undefined, 'lock: bot memilih target setelah hitung mundur');
+  ok(g6.deadline - g6.phaseStart >= 400 && g6.deadline - g6.phaseStart <= 900, 'lock: bot yang menuding berpikir 0,4 sampai 0,9 detik (jeda sudah ada di hitung mundur)');
   t6.c.now = g6.deadline + 1; g6.tick();
   ok(g6.phase === 'prove' && g6.accuser === 2, 'lock: alur lanjut ke pembuktian');
+  // tanpa hitung mundur penudingan, bot tetap berpikir lama seperti dulu
+  var t6b = mkD({}), g6b = t6b.g;
+  g6b.setOn(3, true); g6b.setOn(0, true); g6b.setOn(1, true);
+  ok(g6b.phase === 'pick' && g6b.accuser === 2 && g6b.deadline - g6b.phaseStart >= 1600 && g6b.deadline - g6b.phaseStart <= 2800, 'tanpa lock: bot berpikir 1,6 sampai 2,8 detik seperti dulu');
 
   // jeda solo selama lock
   var t7 = mkD({ lockMs: 3000 }), g7 = t7.g;
