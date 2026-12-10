@@ -61,6 +61,9 @@ export async function boot(opts = {}) {
   mkdirSync(S, { recursive: true });
   const env = { ...process.env, PORT: String(SP) };
   for (const k of ['HOST', 'RENDER', 'TRUST_PROXY', 'FEEDBACK_WEBHOOK_URL', 'FEEDBACK_FILE', 'DEV_PAGE']) delete env[k];
+  // The 3 second delays (before round 1, before the accusation) are off by default in tests, so they do not wait.
+  // A test of the delays passes opts.env = { READY_MS: '3000', LOCK_MS: '3000' } and opts.delays = true.
+  env.READY_MS = '0'; env.LOCK_MS = '0';
   Object.assign(env, opts.env || {});
   const srv = spawn(process.execPath, ['index.js'], { cwd: path.join(ROOT, 'server'), env, stdio: 'ignore' });
   for (let i = 0; i < 80; i++) { try { const r = await fetch(`http://127.0.0.1:${SP}/healthz`); if (r.ok) break; } catch (e) { /* belum siap */ } await sleep(100); }
@@ -72,7 +75,12 @@ export async function boot(opts = {}) {
 
   const tabs = [];
   async function openTab(url, w = 1000, h = 1000, mobile = false, dpr = 1, opts = {}) {
-    const info = await (await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
+    // Chrome's debug port can drop a request on a busy CI machine ("fetch failed"). Try a few times before giving up.
+    let info = null;
+    for (let tryN = 0; tryN < 4 && !info; tryN++) {
+      try { info = await (await fetch(`http://127.0.0.1:${PORT}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json(); }
+      catch (e) { if (tryN === 3) throw e; await sleep(500 * (tryN + 1)); }
+    }
     const ws = new WebSocket(info.webSocketDebuggerUrl);
     await new Promise((r) => ws.addEventListener('open', r));
     let id = 0; const pend = new Map(); const errors = [], csp = [];
@@ -88,6 +96,8 @@ export async function boot(opts = {}) {
     // The game now starts in English. Most tests check Indonesian text, so every new page starts with g24_lang = id
     // unless the test chose a language itself. A test of the real default passes defaultLang = true.
     if (!opts.defaultLang) await send('Page.addScriptToEvaluateOnNewDocument', { source: `try{if(!localStorage.getItem('g24_lang'))localStorage.setItem('g24_lang','id')}catch(e){}` });
+    // Solo delays are off in tests too, unless the test asks for them (opts.delays).
+    if (!opts.delays) await send('Page.addScriptToEvaluateOnNewDocument', { source: `globalThis.G24 = globalThis.G24 || {}; globalThis.G24.DELAYS = { lock: 0 };` });
     await send('Page.reload');
     const tab = {
       errors, csp,

@@ -1,7 +1,9 @@
 /*
  * Mesin game. Tidak menyentuh layar dan tidak tahu soal host atau jaringan.
  * UI (solo) atau server (online) memanggil tick() berkala.
- * Fase: idle -> observe -> (pick -> prove) -> result -> observe ... -> end
+ * Fase: idle -> (ready) -> observe -> ((lock) -> pick -> prove) -> result -> observe ... -> end
+ * ready = hitung mundur sebelum ronde 1. lock = hitung mundur setelah ronde terkunci, sebelum penudingan.
+ * Keduanya hanya ada kalau readyMs / lockMs lebih dari 0.
  *
  * Kursi: 2 sampai 4, manusia atau bot. id pemain = indeks di this.players dan
  * tidak pernah berubah. Pemain yang keluar ditandai `out`, tidak dihapus.
@@ -10,6 +12,9 @@
   'use strict';
 
   var T_OBSERVE = 90000, T_PROVE = 30000, T_PICK_HUMAN = 15000, T_RESULT = 8000;
+  // Jeda pendek yang dipakai UI dan server. Mesin sendiri bawaannya 0 (tanpa jeda), supaya tes tidak perlu menunggu.
+  var T_READY = 3000; // sebelum ronde 1: pemain sempat melihat meja
+  var T_LOCK = 3000;  // sebelum penudingan: penuding sudah dikunci, saklar tidak bisa diubah lagi
   var ROUNDS_PER_DECK = 13, MIN_SEATS = 2, MAX_SEATS = 4, MAX_DECKS = 3;
   var ROUNDS = ROUNDS_PER_DECK; // bawaan: 1 dek
   var HUMAN = 3;                // bawaan solo: manusia di kursi 3
@@ -33,6 +38,8 @@
     this.clock = opts.clock || function () { return Date.now(); };
     this.listeners = [];
     this.observeMs = opts.observeMs || T_OBSERVE; // fase membuktikan selalu 30 detik
+    this.readyMs = opts.readyMs > 0 ? opts.readyMs : 0; // 0 = ronde 1 langsung mulai
+    this.lockMs = opts.lockMs > 0 ? opts.lockMs : 0;    // 0 = tudingan langsung mulai
     this.totalRounds = ROUNDS;
     this.phase = 'idle';
     this.paused = false; this.pausedAt = 0;
@@ -73,6 +80,7 @@
     this.pausedAt = 0;
     this.deadline += shift;
     this.phaseStart += shift;
+    if (this.phase === 'lock') { this.obsStart += shift; this.obsDeadline += shift; } // jam mengamati di belakang ikut bergeser
     if (this.proveAt) this.proveAt += shift;
     this.emit('resume');
     return true;
@@ -120,7 +128,17 @@
     this.result = null;
     this.paused = false; this.pausedAt = 0;
     this.emit('newgame');
-    this.startRound();
+    if (this.readyMs > 0) this.startReady(); else this.startRound();
+  };
+
+  /** Hitung mundur sebelum ronde 1. Belum ada kartu. Waktu mengamati mulai setelah ini. */
+  P.startReady = function () {
+    this.phase = 'ready';
+    this.cards = []; this.solution = null; this.candidates = [];
+    this.accuser = null; this.accused = null; this.result = null;
+    this.setTimer(this.readyMs);
+    this.emit('ready');
+    this.emit('change');
   };
 
   /** Kembali ke menu. Game berhenti. online: hanya dipanggil server. */
@@ -253,19 +271,24 @@
    * Pindah dari Bisa jawab ke Mustahil (atau sebaliknya) tidak mengubah urutan menyala.
    */
   P.setOn = function (pid, val) {
-    if (this.phase !== 'observe' || this.paused) return false;
+    var inLock = this.phase === 'lock';
+    if ((this.phase !== 'observe' && !inLock) || this.paused) return false;
     var p = this.players[pid];
     if (!p || p.out) return false;
     var claim = val === 'impossible' ? 'impossible' : (val === true || val === 'answer') ? 'answer' : null;
     if (claim === null && val !== false && val !== 'off') return false;
     if (p.claim === claim) return false;
+    // Selama hitung mundur penudingan hanya satu hal yang boleh: pemain yang lampunya menyala mematikannya (membatalkan).
+    // Menyalakan lampu, atau pindah antara Bisa jawab dan Mustahil, ditolak, supaya penudingnya tidak bisa bergeser.
+    if (inLock && (claim !== null || !p.on)) return false;
     var wasOn = p.on;
     p.claim = claim;
     p.on = claim !== null;
     if (p.on !== wasOn) p.onOrder = p.on ? ++this.onSeq : 0;
     if (p.on !== wasOn) this.emit('toggle', { pid: pid, on: p.on });
     else this.emit('claim', { pid: pid });
-    if (p.on !== wasOn) this.checkTrigger();
+    if (inLock) this.cancelLock();
+    else if (p.on !== wasOn) this.checkTrigger();
     this.emit('change');
     return true;
   };
@@ -289,11 +312,39 @@
     if (act.length >= MIN_SEATS && off.length <= 1) {
       // Tepat 1 OFF: dia menuding. Semua ON: yang ON paling akhir menuding.
       var acc = off.length === 1 ? off[0] : on.reduce(function (a, b) { return b.onOrder > a.onOrder ? b : a; });
-      this.startPick(acc);
+      this.startLock(acc);
     }
   };
 
   // ---------- penudingan dan pembuktian ----------
+
+  /**
+   * Ronde terkunci. Penuding ditentukan SEKARANG (dari urutan menyala saat ini) dan tidak berubah lagi.
+   * Selama hitung mundur saklar tidak bisa diubah (setOn hanya jalan di fase observe) dan waktu mengamati berhenti,
+   * jadi yang paling akhir menekan tidak bisa menggeser siapa penudingnya. Tanpa jeda (lockMs 0): langsung menuding.
+   */
+  P.startLock = function (acc) {
+    if (this.lockMs <= 0) { this.startPick(acc); return; }
+    // Waktu mengamati terus berjalan di belakang layar (tidak berhenti), supaya hitung mundur tidak bisa dipakai menahan ronde.
+    this.obsStart = this.phaseStart; this.obsTotal = this.phaseTotal; this.obsDeadline = this.deadline;
+    this.phase = 'lock';
+    this.accuser = acc.id;
+    this.accused = null;
+    this.candidates = [];
+    this.setTimer(this.lockMs);
+    this.emit('lock');
+  };
+
+  /**
+   * Seseorang mematikan lampunya saat hitung mundur: ronde tidak terkunci lagi (yang OFF kembali 2 atau lebih).
+   * Kembali ke fase mengamati dengan jam yang tadi. Kalau jam itu sudah lewat, ronde berakhir di tick berikutnya.
+   */
+  P.cancelLock = function () {
+    this.phase = 'observe';
+    this.accuser = null;
+    this.phaseStart = this.obsStart; this.phaseTotal = this.obsTotal; this.deadline = this.obsDeadline;
+    this.emit('unlock');
+  };
 
   P.startPick = function (acc) {
     this.phase = 'pick';
@@ -304,7 +355,9 @@
     if (acc.human) {
       this.setTimer(T_PICK_HUMAN);
     } else {
-      this.setTimer(rand(this.rng, 1600, 2800));
+      // Bot "berpikir" sebentar. Kalau sudah ada hitung mundur penudingan (lockMs), jedanya sudah ada,
+      // jadi bot cukup 0,4 sampai 0,9 detik. Tanpa itu pemain menunggu hitung mundur lalu menunggu bot lagi.
+      this.setTimer(this.lockMs > 0 ? rand(this.rng, 400, 900) : rand(this.rng, 1600, 2800));
       var self = this;
       this.botPick = G.Bot.chooseTarget(this.candidates.map(function (id) { return self.players[id]; }), this.rng);
     }
@@ -481,6 +534,13 @@
         }
       }
       if (this.phase === 'observe' && now >= this.deadline) this.observeTimeout();
+    } else if (this.phase === 'ready') {
+      if (now >= this.deadline) this.startRound();
+    } else if (this.phase === 'lock') {
+      if (now >= this.deadline) {
+        this.startPick(this.players[this.accuser]);
+        this.emit('change'); // dari tick tidak ada setOn yang mengirim 'change'; tanpa ini layar tetap di "Terkunci" dan pemain tidak bisa memilih
+      }
     } else if (this.phase === 'pick') {
       if (now >= this.deadline) {
         var acc = this.players[this.accuser];
@@ -581,6 +641,8 @@
     };
   };
 
+  Game.READY_MS = T_READY;
+  Game.LOCK_MS = T_LOCK;
   Game.ROUNDS = ROUNDS;
   Game.ROUNDS_PER_DECK = ROUNDS_PER_DECK;
   Game.HUMAN = HUMAN;

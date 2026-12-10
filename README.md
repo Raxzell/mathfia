@@ -199,6 +199,8 @@ Online, the browser keeps a per-tab token (`sessionStorage`) so a refresh can re
 | `FEEDBACK_WEBHOOK_URL` | empty | Discord webhook for feedback. Empty means feedback is written to `server/data/feedback.jsonl`. |
 | `FEEDBACK_FILE` | `server/data/feedback.jsonl` | Where feedback is written when the webhook is empty or fails |
 | `DEV_PAGE` | off | Set to `1` to also serve the bare `/dev` test page. Keep it off on a public server. |
+| `READY_MS` | `3000` | The 3-2-1 (milliseconds) shown over the lobby before an online game starts. `0` turns it off. The browser tests set it to `0`. |
+| `LOCK_MS` | `3000` | Countdown before the accusation in online Classic rooms. `0` turns it off. |
 
 Copy `server/.env.example` to `server/.env` to set these locally.
 

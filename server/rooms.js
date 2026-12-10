@@ -40,6 +40,8 @@ function Manager(opts) {
   this.clock = opts.clock || function () { return Date.now(); };
   this.rng = opts.rng;
   this.observeMs = opts.observeMs;
+  this.readyMs = opts.readyMs;
+  this.lockMs = opts.lockMs;
   this.graceMs = opts.graceMs;
   this.rooms = {};  // kode -> Room
   this.byConn = {}; // id koneksi -> kode
@@ -80,7 +82,7 @@ M.create = function (connId, ip, nickname, listed, send, cid) {
   var code = this.newCode();
   if (!code) return { ok: false, error: 'busy' };
   var room = new Room({ G: this.G, code: code, listed: listed === true, clock: this.clock, rng: this.rng,
-    observeMs: this.observeMs, graceMs: this.graceMs });
+    observeMs: this.observeMs, readyMs: this.readyMs, lockMs: this.lockMs, graceMs: this.graceMs });
   this.rooms[code] = room;
   var r = room.join(connId, nickname, send, { cid: cid, ip: ip });
   if (!r.ok) { delete this.rooms[code]; return r; }

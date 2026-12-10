@@ -348,6 +348,14 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--lamp); ou
 
 /* ---------- tahap 3: momen ---------- */
 /* Tudingan: pita merah bergaris, dua tokoh masuk dari kiri dan kanan */
+/* Hitung mundur 3-2-1 sebelum game online mulai: angka besar di atas lobby */
+.countdown { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: rgba(8, 11, 28, .93); }
+.countdown b { font: clamp(7rem, 34vmin, 15rem)/1 var(--fD); color: var(--lamp); text-shadow: 0 8px 0 var(--edge); }
+.countdown b.pop { animation: cdPop .55s cubic-bezier(.22, 1, .36, 1); }
+.countdown span { font: clamp(1.3rem, 5vmin, 2.2rem) var(--fD); color: var(--ink); letter-spacing: .04em; text-shadow: 0 3px 0 var(--edge); }
+@keyframes cdPop { from { transform: scale(1.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .countdown b.pop { animation: none; } }
 .splash { position: fixed; inset: 0; z-index: 66; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: rgba(4, 6, 16, .6); }
 .splash.play { animation: splashFade 1.9s both; }

@@ -24,6 +24,8 @@ if (/^https?:$/.test(location.protocol) && /^\/r\//.test(location.pathname)) doc
 <!-- Lembar dinamis (pilih tokoh) -->
 <!-- Layar kilat saat tudingan. Hanya hiasan: teksnya juga diumumkan lewat #banner. -->
 <div class="splash hidden" id="splash" aria-hidden="true"></div>
+<!-- Hitung mundur 3-2-1 sebelum game online mulai. Tampil di atas lobby. -->
+<div class="countdown hidden" id="countdown" role="status" aria-live="polite"><b id="cdBig">3</b><span id="cdTxt"></span></div>
 <div class="overlay hidden" id="overlay"><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
 <!-- Lembar pengaturan: isinya tetap di halaman, hanya ditampilkan saat ikon roda gigi / menu ditekan -->
 <div class="overlay hidden" id="optsOverlay">

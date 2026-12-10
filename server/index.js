@@ -25,6 +25,7 @@
  *   FEEDBACK_WEBHOOK_URL  webhook Discord untuk masukan pemain.
  *   FEEDBACK_FILE         berkas cadangan masukan (bawaan server/data/feedback.jsonl).
  *   DEV_PAGE=1            ikut menyajikan halaman uji /dev. Jangan dinyalakan di server publik.
+ *   READY_MS, LOCK_MS     jeda (ms) sebelum ronde 1 dan sebelum penudingan. Bawaan 3000. 0 = tanpa jeda.
  *   ALLOWED_ORIGINS       situs lain yang boleh memakai API dan socket, dipisah koma. https://html-classic.itch.zone
  *                         (build itch.io) selalu boleh.
  */
@@ -60,7 +61,7 @@ var DEV_PAGE = path.join(__dirname, 'dev-client.html');
 
 function createServer(opts) {
   opts = opts || {};
-  var mgr = new Manager({ G: G, observeMs: opts.observeMs, rng: opts.rng, clock: opts.clock });
+  var mgr = new Manager({ G: G, observeMs: opts.observeMs, readyMs: opts.readyMs, lockMs: opts.lockMs, rng: opts.rng, clock: opts.clock });
   // Masukan: webhook dari opts (tes) atau env. Kosong = tulis ke file.
   var fbStore = new Feedback.Store({
     webhookUrl: opts.feedbackUrl !== undefined ? opts.feedbackUrl : (process.env.FEEDBACK_WEBHOOK_URL || ''),
@@ -231,10 +232,17 @@ function resolveHost(env) {
   return env.HOST || (env.RENDER ? '0.0.0.0' : '127.0.0.1');
 }
 
+/** Angka milidetik dari env: bilangan bulat 0 sampai 10000. Selain itu pakai bawaan. */
+function delayMs(v, dflt) {
+  var n = parseInt(v, 10);
+  return String(n) === String(v).trim() && n >= 0 && n <= 10000 ? n : dflt;
+}
+
 if (require.main === module) {
   var HOST = resolveHost(process.env);
   var PORT = parseInt(process.env.PORT, 10) || 3024;
-  var srv = createServer();
+  // Jeda 3 detik sebelum ronde 1 dan sebelum penudingan. READY_MS / LOCK_MS mengubahnya (0 = mati; dipakai tes browser).
+  var srv = createServer({ readyMs: delayMs(process.env.READY_MS, G.Game.READY_MS), lockMs: delayMs(process.env.LOCK_MS, G.Game.LOCK_MS) });
   srv.listen(PORT, HOST, function () {
     console.log('Mathfia server jalan di http://' + HOST + ':' + PORT);
     if (HOST !== '127.0.0.1' && HOST !== 'localhost') console.log('Peringatan: server terbuka untuk perangkat lain.');
@@ -244,4 +252,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer: createServer, resolveHost: resolveHost };
+module.exports = { createServer: createServer, resolveHost: resolveHost, delayMs: delayMs };

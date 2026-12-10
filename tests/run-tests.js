@@ -810,5 +810,152 @@ var BOTS4 = [B('A', 'honest'), B('B', 'bluffer'), B('C', 'medium'), B('D', 'medi
   ok(g7.phase === 'end' && allOk && g7.round === 20, 'blitz: 8 kursi, 20 ronde, semua kartu bisa jadi 24');
 })();
 
+// =====================================================================
+// Jeda: hitung mundur sebelum ronde 1 (ready) dan sebelum penudingan (lock)
+// =====================================================================
+(function () {
+  function mkD(opts, cfg, seed) {
+    var clock = { now: 0 };
+    var o = { rng: mulberry32(seed || 5), clock: function () { return clock.now; } };
+    Object.keys(opts).forEach(function (k) { o[k] = opts[k]; });
+    var g = new G.Game(o);
+    g.on(function (type, d, gg) { if (type === 'round') gg.players.forEach(function (p) { if (p.plan) p.plan.actions = []; }); }); // bot diam
+    g.newGame(cfg || { seats: [{ human: false, name: 'A', persona: 'honest' }, { human: false, name: 'B', persona: 'honest' }, { human: false, name: 'C', persona: 'honest' }, { human: true, name: 'X' }] });
+    return { g: g, c: clock };
+  }
+  ok(G.Game.READY_MS === 3000 && G.Game.LOCK_MS === 3000 && G.Blitz.READY_MS === 3000, 'jeda: bawaan UI dan server 3 detik');
+
+  // tanpa opsi: sama seperti dulu
+  var t0 = mkD({});
+  ok(t0.g.phase === 'observe' && t0.g.round === 1 && t0.g.cards.length === 4, 'jeda: tanpa opsi, ronde 1 langsung mulai');
+
+  // ready
+  var t1 = mkD({ readyMs: 3000 }), g1 = t1.g;
+  ok(g1.phase === 'ready' && g1.round === 0 && g1.cards.length === 0 && g1.deadline - g1.phaseStart === 3000, 'ready: fase ready, belum ada kartu, 3 detik');
+  var s1 = g1.snapshotFor(3);
+  ok(s1.phase === 'ready' && s1.cards.length === 0 && s1.accuser === null && s1.result === null && s1.deadline === g1.deadline, 'ready: snapshot aman (tanpa kartu)');
+  ok(g1.setOn(3, true) === false && g1.players[3].on === false, 'ready: saklar belum bisa ditekan');
+  t1.c.now = 2999; g1.tick();
+  ok(g1.phase === 'ready', 'ready: belum habis di 2999 ms');
+  t1.c.now = 3000; g1.tick();
+  ok(g1.phase === 'observe' && g1.round === 1 && g1.cards.length === 4, 'ready: habis -> ronde 1 mulai');
+  ok(g1.deadline - g1.phaseStart === g1.observeMs && g1.phaseStart === 3000, 'ready: waktu mengamati mulai setelah hitung mundur');
+  // ronde berikutnya tidak punya ready
+  g1.setOn(0, true); g1.setOn(1, true); g1.setOn(2, true); // semua ON kecuali kamu: tinggal 1 OFF
+  ok(g1.phase !== 'ready', 'ready: hanya sebelum ronde 1');
+
+  // jeda solo selama ready
+  var t2 = mkD({ readyMs: 3000 }), g2 = t2.g;
+  t2.c.now = 1000; ok(g2.pause() === true, 'ready: bisa dijeda');
+  t2.c.now = 9000; g2.tick(); ok(g2.phase === 'ready', 'ready: dijeda, hitung mundur berhenti');
+  ok(g2.resume() === true && g2.remaining() === 2000, 'ready: lanjut, sisa 2 detik');
+  t2.c.now = 11000; g2.tick(); ok(g2.phase === 'observe', 'ready: selesai setelah sisa waktu');
+
+  // lock: penuding terkunci
+  var t3 = mkD({ lockMs: 3000 }), g3 = t3.g;
+  g3.setOn(0, true); g3.setOn(1, true);
+  ok(g3.phase === 'observe', 'lock: sisa 2 OFF, belum terkunci');
+  g3.setOn(2, true); // tinggal kamu (3) yang OFF -> kamu menuding
+  ok(g3.phase === 'lock' && g3.accuser === 3 && g3.deadline - g3.phaseStart === 3000, 'lock: ronde terkunci, hitung mundur 3 detik, kamu penuding');
+  var s3 = g3.snapshotFor(3);
+  ok(s3.phase === 'lock' && s3.accuser === 3 && s3.candidates.length === 0 && s3.accused === null, 'lock: snapshot membawa penuding, belum ada calon');
+  ok(g3.setOn(3, true) === false && g3.players[3].on === false && g3.accuser === 3, 'lock: yang OFF tidak bisa ikut menyalakan, penuding tetap');
+  ok(g3.setOn(0, 'impossible') === false && g3.players[0].claim === 'answer', 'lock: yang ON tidak bisa pindah ke Mustahil, penuding tidak bergeser');
+  t3.c.now = 2999; g3.tick();
+  ok(g3.phase === 'lock', 'lock: belum habis di 2999 ms');
+  var changes3 = 0; g3.on(function (type) { if (type === 'change') changes3++; });
+  t3.c.now = 3000; g3.tick();
+  ok(g3.phase === 'pick' && g3.accuser === 3 && sameSet(g3.candidates, [0, 1, 2]), 'lock: habis -> penudingan, penuding sama, calon = yang ON');
+  ok(changes3 === 1, 'lock: pindah ke penudingan lewat tick mengirim "change" (layar dan server baru tahu dari sini)');
+  ok(g3.snapshotFor(3).phase === 'pick' && g3.snapshotFor(3).candidates.length === 3, 'lock: snapshot sesudahnya sudah fase pick dengan calon');
+
+  // lock: waktu mengamati berhenti, tidak habis saat hitung mundur
+  var t4 = mkD({ lockMs: 3000 }), g4 = t4.g;
+  t4.c.now = g4.observeMs - 1000; g4.tick();
+  g4.setOn(0, true); g4.setOn(1, true); g4.setOn(2, true);
+  ok(g4.phase === 'lock', 'lock: terkunci 1 detik sebelum waktu mengamati habis');
+  t4.c.now += 2500; g4.tick();
+  ok(g4.phase === 'lock', 'lock: waktu mengamati lama tidak ikut menghabiskan hitung mundur');
+  t4.c.now += 600; g4.tick();
+  ok(g4.phase === 'pick' && g4.accuser === 3, 'lock: lalu menuding, bukan "waktu habis"');
+
+  // lock: yang terakhir OFF tidak bisa menyalakan lampu di hitung mundur (kalau bisa, "yang ON paling akhir" bisa pindah orang)
+  var t5 = mkD({ lockMs: 3000 }), g5 = t5.g;
+  g5.setOn(3, true); g5.setOn(0, true); g5.setOn(1, true); // 3, 0, 1 menyala; tinggal 2 yang OFF
+  ok(g5.phase === 'lock' && g5.accuser === 2, 'lock: yang masih OFF jadi penuding');
+  ok(g5.setOn(2, true) === false && g5.players[2].on === false && g5.accuser === 2, 'lock: penuding tidak bisa ikut menyala, tetap penuding');
+  ok(g5.setOn(3, 'impossible') === false && g5.players[3].claim === 'answer', 'lock: pilihan lampu tidak bisa diganti');
+  t5.c.now = 3000; g5.tick();
+  ok(g5.phase === 'pick' && g5.accuser === 2 && sameSet(g5.candidates, [0, 1, 3]), 'lock: tetap yang tadi menuding, calon = yang ON');
+
+  // lock: bot menuding, lalu bot memilih setelah hitung mundur
+  var t6 = mkD({ lockMs: 3000 }), g6 = t6.g;
+  g6.setOn(3, true); g6.setOn(0, true); g6.setOn(1, true); // tinggal bot C (2) yang OFF
+  ok(g6.phase === 'lock' && g6.accuser === 2, 'lock: bot yang OFF jadi penuding');
+  t6.c.now = 3000; g6.tick();
+  ok(g6.phase === 'pick' && g6.accuser === 2 && g6.botPick !== null && g6.botPick !== undefined, 'lock: bot memilih target setelah hitung mundur');
+  ok(g6.deadline - g6.phaseStart >= 400 && g6.deadline - g6.phaseStart <= 900, 'lock: bot yang menuding berpikir 0,4 sampai 0,9 detik (jeda sudah ada di hitung mundur)');
+  t6.c.now = g6.deadline + 1; g6.tick();
+  ok(g6.phase === 'prove' && g6.accuser === 2, 'lock: alur lanjut ke pembuktian');
+  // tanpa hitung mundur penudingan, bot tetap berpikir lama seperti dulu
+  var t6b = mkD({}), g6b = t6b.g;
+  g6b.setOn(3, true); g6b.setOn(0, true); g6b.setOn(1, true);
+  ok(g6b.phase === 'pick' && g6b.accuser === 2 && g6b.deadline - g6b.phaseStart >= 1600 && g6b.deadline - g6b.phaseStart <= 2800, 'tanpa lock: bot berpikir 1,6 sampai 2,8 detik seperti dulu');
+
+  // jeda solo selama lock
+  var t7 = mkD({ lockMs: 3000 }), g7 = t7.g;
+  g7.setOn(0, true); g7.setOn(1, true); g7.setOn(2, true);
+  t7.c.now = 1000; ok(g7.pause() === true, 'lock: bisa dijeda');
+  t7.c.now = 20000; g7.tick(); ok(g7.phase === 'lock', 'lock: dijeda, hitung mundur berhenti');
+  g7.resume(); t7.c.now = 21999; g7.tick(); ok(g7.phase === 'lock', 'lock: sisa waktu tetap setelah lanjut');
+  t7.c.now = 22000; g7.tick(); ok(g7.phase === 'pick', 'lock: lalu menuding');
+
+  // lock: lampu yang menyala masih bisa dimatikan (membatalkan), lalu kembali mengamati dengan jam yang sama
+  var t8 = mkD({ lockMs: 3000 }), g8 = t8.g, obsDeadline = g8.deadline, obsStart = g8.phaseStart;
+  g8.setOn(1, true); g8.setOn(2, true); t8.c.now = 1000; g8.setOn(0, true);
+  ok(g8.phase === 'lock' && g8.accuser === 3, 'batal: terkunci, kamu penuding');
+  t8.c.now = 2500;
+  ok(g8.setOn(0, false) === true && g8.phase === 'observe' && g8.accuser === null && g8.players[0].on === false, 'batal: lampu dimatikan saat hitung mundur -> kembali mengamati');
+  ok(g8.deadline === obsDeadline && g8.phaseStart === obsStart && g8.phaseTotal === g8.observeMs, 'batal: jam mengamati sama seperti sebelum terkunci (tidak bertambah)');
+  t8.c.now = 3000; g8.setOn(0, true);
+  ok(g8.phase === 'lock' && g8.accuser === 3 && g8.deadline === 6000, 'batal: menyalakan lagi mengunci ulang, hitung mundur 3 detik dari awal');
+  t8.c.now = 6000; g8.tick();
+  ok(g8.phase === 'pick' && g8.accuser === 3, 'batal: setelah itu tetap menuding seperti biasa');
+
+  // batal setelah jam mengamati habis: ronde langsung berakhir, hitung mundur tidak dipakai menahan ronde
+  var t9 = mkD({ lockMs: 3000 }), g9 = t9.g;
+  t9.c.now = g9.observeMs - 1000; g9.setOn(1, true); g9.setOn(2, true); g9.setOn(0, true);
+  ok(g9.phase === 'lock', 'batal lambat: terkunci 1 detik sebelum jam habis');
+  t9.c.now += 2000;
+  ok(g9.setOn(0, false) === true && g9.phase === 'observe', 'batal lambat: dibatalkan setelah jam habis');
+  g9.tick();
+  ok(g9.phase === 'result' && g9.result.kind === 'split', 'batal lambat: jam sudah lewat, ronde selesai di tick berikutnya');
+
+  // bot yang menuding, manusia yang menyala membatalkan
+  var t10 = mkD({ lockMs: 3000 }), g10 = t10.g;
+  g10.setOn(3, true); g10.setOn(0, true); g10.setOn(1, true);
+  ok(g10.phase === 'lock' && g10.accuser === 2, 'batal bot: bot C akan menuding');
+  ok(g10.setOn(3, false) === true && g10.phase === 'observe', 'batal bot: kamu mematikan lampumu, tudingan batal');
+
+  // pause saat terkunci, lalu batal: jam mengamati ikut bergeser
+  var t11 = mkD({ lockMs: 3000 }), g11 = t11.g, od = g11.deadline;
+  g11.setOn(0, true); g11.setOn(1, true); g11.setOn(2, true);
+  t11.c.now = 1000; g11.pause(); t11.c.now = 5000; g11.resume();
+  ok(g11.setOn(0, false) === true && g11.deadline === od + 4000, 'batal setelah jeda: jam mengamati bergeser sebesar lama jeda');
+
+  // Blitz ready
+  var clockB = { now: 0 };
+  var zb = new G.Blitz({ rng: mulberry32(8), clock: function () { return clockB.now; }, readyMs: 3000 });
+  zb.newGame({ seats: [{ human: false, name: 'A', persona: 'honest' }, { human: true, name: 'X' }], rounds: 10 });
+  ok(zb.phase === 'ready' && zb.round === 0 && zb.cards.length === 0 && zb.snapshotFor(1).cards.length === 0, 'blitz ready: belum ada kartu');
+  ok(zb.submit(1, [{ t: 'num', v: 1, card: 0 }]).ok === false, 'blitz ready: belum bisa menjawab');
+  clockB.now = 2999; zb.tick(); ok(zb.phase === 'ready', 'blitz ready: belum habis di 2999 ms');
+  clockB.now = 3000; zb.tick();
+  ok(zb.phase === 'play' && zb.round === 1 && zb.cards.length === 4 && zb.roundStart === 3000, 'blitz ready: habis -> ronde 1 mulai, jam ronde mulai dari sini');
+  var zn = new G.Blitz({ rng: mulberry32(8), clock: function () { return 0; } });
+  zn.newGame({ seats: [{ human: false, name: 'A', persona: 'honest' }, { human: true, name: 'X' }], rounds: 10 });
+  ok(zn.phase === 'play', 'blitz: tanpa opsi, langsung main');
+})();
+
 console.log(pass + ' lulus, ' + failN + ' gagal');
 process.exit(failN ? 1 : 0);

@@ -281,6 +281,56 @@ Written 2026-12-06. Steps 1 and 2 built on branch `itch` (2026-12-07). Step 3 (u
 
 ---
 
+## 8. Countdowns and player statistics (written 2026-12-08)
+
+### 8.1 Countdown before the accusation (built, branch `pause-delays`)
+
+Problem: when the round locked (one player left OFF, or everyone ON), the accusation started the same instant. Players who were about to press had no time to react, and who pressed last was easy to dispute.
+
+| Rule | Detail |
+|---|---|
+| New phase `lock` | 3 seconds, between `observe` and `pick`. `lockMs` in `js/game.js`, env `LOCK_MS` on the server. |
+| The accuser is fixed when the phase starts | Same rule as before (the one left OFF, or the last one ON), but decided once. |
+| During `lock` only one change is allowed: a player whose lamp is ON can turn it OFF | That cancels the lock and the round goes back to `observe` (`unlock` event). Turning a lamp ON, or switching between Can answer and Impossible, is refused. Without this, the last OFF player could press too, everyone would be ON, and "the last ON accuses" would move the accusation to a different player. |
+| After a cancel the round continues with the same observation clock | The clock keeps running in the background during `lock` (it is not paused), so the countdown cannot be used to stall a round. If it ran out during the countdown and someone cancels, the round ends on the next tick. |
+| Pressing ON again after a cancel locks again | A new 3 second countdown. The accuser is decided again from the lamps at that moment. |
+| Bots do nothing during `lock` | Their plans only run in `observe`. |
+| Screen | Banner "X will accuse" / "You will accuse" with the seconds and "turn a lamp off to cancel", accuser highlighted, one alarm sound. A player whose lamp is lit sees an enabled button and the hint "Tap your lit lamp to turn it off and cancel." |
+
+### 8.2 Countdown before the game starts (built, branch `pause-delays`)
+
+New phase `ready` before round 1 of **online** games, Classic and Blitz: 3 seconds, shown as a big 3, 2, 1 over the lobby, so the table appears only when the round starts. Round 1 and its clock start after it. Solo has no start countdown (the player pressed Start on the same screen). Later rounds already have the result pause (8 seconds in Classic, 5 in Blitz). In Blitz this matters most, because the race starts the moment the cards appear. `readyMs` in both engines, env `READY_MS` on the server.
+
+Engines default to 0 (no countdown) so unit tests do not wait. The server passes 3000, and so does the solo page for `lock` (`G24.DELAYS.lock`). Browser tests turn both off (`READY_MS=0`, `LOCK_MS=0`, `G24.DELAYS = { lock: 0 }`), except `tests/browser/delays.mjs`, which checks the real countdowns.
+
+### 8.3 Player statistics (planned, wait for accounts)
+
+No statistics are stored anywhere today.
+
+| Statistic | Source | Note |
+|---|---|---|
+| Wins per mode, Classic and Blitz kept apart | Standings at the end (`winner`, `rank`) | Keep solo (against bots) and online apart, because wins against bots inflate the rate |
+| Blitz first blood (times first correct), and its rate over rounds played | `firstPid` and `solvers[].first` in the Blitz result | First correct answer also earns the +20% bonus |
+| Blitz average answer time, correct rate | `solvedMs`, `solves` | |
+| Times accused, times accusing | `result.accuser`, `result.accused` | |
+| Proofs that worked, bluffs caught | `result.success`, `result.reason` (`bluff`, `timeout`, `wrong`) | A bluff that nobody accuses is invisible: the player never writes a formula. So count "bluffs caught" and "lamp ON on an impossible hand" (`pretend`), not all bluffs |
+| Impossible calls, right and wrong | `claims`, `impossible`, `notimpossible` | |
+
+Where to keep it: first in the browser (`localStorage`, key `g24_stats` with a version number), shown in a "Statistics" screen from the profile. The data is already in each round result, so the server does not change. Numbers kept in the browser can be edited by the player, so they are fine for a personal screen and not for a leaderboard.
+
+### 8.4 Server statistics and leaderboard (planned, needs accounts)
+
+Same figures stored on the server per account, so they follow the player across devices, with a database that survives restarts (Render's free disk does not). Belongs with section 4 (Accounts) and section 5 (Ranked ladder).
+
+### Order
+
+| Step | Item | Status |
+|---|---|---|
+| 1 | Countdown before the accusation | Built |
+| 2 | Countdown before round 1 | Built |
+| 3 | Statistics in the browser | Waits for accounts |
+| 4 | Statistics on the server | Waits for accounts |
+
 ## Beta status (2026-12-06)
 
 | Area | Status |
